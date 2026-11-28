@@ -94,6 +94,53 @@ C2 falls on `list` (LoCoMo uncorrected 236 of 239, preview 197 of 200; LongMemEv
 
 **Differences from E002.** (1) Missed-by-design share of answer staleness is the same (97-99.5%) and far from the rarity rule on every input. (2) Rates are lower with the formal writer: answer staleness 517 vs 579 (LoCoMo) and 318 vs 728 (LongMemEval) per 1,000 messages; the writer writes about 3.4 times fewer claims on LongMemEval (19,367 vs 66,736; most LongMemEval messages give an empty change set, 80% vs 36%), so fewer new list members. (3) The citation:answer ratio drops from 1.51 to 0.38 (LoCoMo) and from 0.75 to 0.17 (LongMemEval): the writer records far fewer repeated mentions (126 vs 667; 2,072 vs 30,840), so C6 falls 4-10 fold. (4) C1 is rarer on LongMemEval (1.5 vs 16.8 per 1,000; 83 vs 1,433 supersessions), and C3 (0.04 vs 3.6) and C5 (0 vs 2.5; the writer wrote no correction supersession) nearly vanish. (5) More, smaller views on LoCoMo (241 vs 96) because the writer uses more distinct predicates. (6) The preview correction lowers LoCoMo rates by 15% (answer 440 vs 517) and doubles C1 (12.9 vs 5.4: agent-added endings and supersessions), without changing any qualitative result.
 
+### Read-point bound
+
+Supplementary question approved by the user on 2026-11-29 (worker session `w02-E009`, directed by `s00-super`). E009 counts stale (message, view) pairs. An answer can only change when a read hits a view that is stale at that read. This section bounds the end-to-end accuracy difference between each citation-based strategy and read-time re-query on natural dialogue. Measured on the **uncorrected final-writer graphs** (ingests `1b02`, `ac51`, `8bf2`); the preview correction is not measured. Config `configs/experiments/E009-read-point-bound.yaml`; driver `uv run python -m grace.cli.read_bound`; replay `src/grace/eval/runner/probes/read_point_staleness.py`; totals `src/grace/eval/analysis/metrics/read_point_bound.py`. The bound runs make no model call.
+
+*How the reads were obtained.* The planner LLM decides which view a read hits, and no read run existed on these ingests. Three read runs of the main configuration were made with s00-super's approval: `configs/engines/grace.yaml`, budget 1,024, Qwen3-8B planner and answering on the shared server, `--workers 2`, code `bcfb5c1`. The read traces do not record plans. A read's hits are therefore the engine's `view_hits`: the resident view whose bound query equals the plan's query modulo variable renaming, counted only when its lines were shown in the context. A hit's identity does not depend on the staleness strategy, because the binding and its bound query are fixed.
+
+*Measurement.* Each history's change sets are replayed into the main configuration's resident view store. The replayed resident view set equals the ingest snapshot's for every history. One detail: the engine's view store is built with the seed vocabulary, so writer-added exclusive predicates get `list`/`count` views rather than `current` views, and the replay does the same. Every read is at the end of its history, and the engine repairs marked views lazily at the read. Under a strategy, a view is therefore exact at the read if the strategy marked it at least once after creation; otherwise it still holds its creation-time state. That state is compared with the view re-queried at the read version (two-level fingerprints, `staleness.base.compare`).
+
+Two modes are reported:
+- **Citation only:** the strategy alone, E009's convention.
+- **Engine:** the strategy plus the engine's global invalidation of every resident view on a vocabulary version change or an entity merge (`ViewStore.note_changeset`), as the implemented engine would run it.
+
+Change types are those of E009's decision list, taken from an exact companion store maintained at every version. A read counts once per type among its stale hits.
+
+The share of reads that hit an answer-stale view bounds the accuracy difference in points of a per-read score in [0, 1]. Every other read gets the same view content as re-query.
+
+| | LoCoMo dev (`555a`; 2 histories) | LongMemEval-S dev (`293f`; 98 histories) [95% interval] |
+| --- | --- | --- |
+| Reads | 308 | 98 |
+| Reads with a view hit (shown) | 52 (16.9%): `list` 50, `count` 2 | 6 (6.1%) [2.0, 11.2]: `count` 4, `list` 2 |
+| Hit views stale if never refreshed since creation (answer / citation / none) | 41 / 0 / 11 | 4 / 1 / 1 |
+| **Bound, used claims only, citation only** (reads hitting an answer-stale view) | **41 = 13.3 points**: C2 39, C4 2, C1 2 | **4 = 4.1 points** [1.0, 8.2]: C2 2, C4 2 |
+| **Bound, used claims + patterns, citation only** | **39 = 12.7 points**: C2 39, C1 2 | **2 = 2.0 points** [0, 5.1]: C2 2 |
+| Bound, either strategy, engine mode | 0 | 0 [0, 0] |
+| Reads hitting only citation-stale views (any arm) | 0 | 0 |
+| Resident views at the read; answer-stale under used claims / + patterns, citation only | 241; 124 / 62 | 9,348; 2,885 / 1,507 |
+| Same, engine mode | 0 / 0 | 63 / 31 |
+
+The C1 events in LoCoMo's stale hits occur together with C2 on the same views. They are supersessions of claims that entered the view after its creation, so a creation-time view never cited them. The engine-mode zero has a mechanical cause. The writer extends the vocabulary throughout each history: LoCoMo has 43 and 22 invalidation versions, the latest at 409 of 419 and 487 of 509, and every LongMemEval history has at least 9. So every view hit at the end of a history was invalidated after its creation and was re-queried at the read.
+
+*Within noise?* Not as a bound for the strategies themselves. With the strategy alone, the bound is 12.7-13.3 points on LoCoMo and 2.0-4.1 points on LongMemEval-S (intervals up to 5.1-8.2). The LoCoMo bound is several times larger than E013's 0.003 F1 rerun noise and than typical paired interval half-widths of about 0.02 F1. The LongMemEval-S bound is comparable to that width. The bound is loose, because a stale list view still holds its earlier members and the answer may not need the missing ones. It cannot rule out a real end-to-end difference on LoCoMo; only an end-to-end arm could. In the engine as implemented, the global vocabulary invalidation repairs every hit view before these end-of-history reads. There, the two citation-based strategies and re-query present identical view content on every measured read, so end-to-end F1 differences would be noise. That equivalence comes from the vocabulary invalidation, not from the strategies.
+
+Limits: one ingest per benchmark, uncorrected graphs, development data. Hits whose lines were not shown are not counted. The E010 follow-up on an older ingest had 50 hit presentations against 47 shown hits. Reads at other points of a history are not measured.
+
+By-product: the LoCoMo read run scored F1 **0.341** (308 reads, 1 invalid counted as 0; score run `a76b`). This is the main-configuration reference on the final writer. E013's reference on the older ingest was 0.330. The paired difference is +0.011, read-level interval [−0.007, +0.029] (10,000 resamples, seed 20261128), with 24 reads better and 21 worse. The two runs differ in ingest and code.
+
+Runs (reports `runs/E009/artifacts/w02-E009/E009/<run-id>/report.yaml`; all completed, clean tree):
+
+| Run ID | Stage | Code SHA | What |
+| --- | --- | --- | --- |
+| `E009-20261128T230930Z-dc96` | read | `bcfb5c1` | main configuration, LoCoMo dev, ingest `1b02` |
+| `E009-20261128T230941Z-bf5c` | read | `bcfb5c1` | main configuration, LongMemEval-S dev (67), ingest `ac51` |
+| `E009-20261128T230944Z-5491` | read | `bcfb5c1` | main configuration, LongMemEval-S dev (31), ingest `8bf2` |
+| `E009-20261128T231228Z-a76b` | score | `bcfb5c1` | LoCoMo F1 of `dc96` |
+| `E009-20261128T232106Z-555a` | probe | `fc64fc7` | read-point bound, LoCoMo |
+| `E009-20261128T232117Z-293f` | probe | `fc64fc7` | read-point bound, LongMemEval-S |
+
 ## Conclusion
 
 On the formal writer's graphs, the E002 conclusion holds: the change types citation-based dependencies miss (new matches C2, count/order C4, negation hits C3) are almost all answer staleness (99.5% on LongMemEval, interval 99.4-99.7%; 99.0% on uncorrected LoCoMo; 97.3% on the preview correction), at 317-512 answer-stale events per 1,000 messages against E002's rarity threshold of 1. The used-claims-only strategy misses 97-99.5% of answer staleness; adding negation and aggregation patterns still misses half (LoCoMo) to 62% (LongMemEval), all new matches. Supersessions of a cited claim (C1) are rare (1.5 per 1,000 on LongMemEval, 5-13 on LoCoMo), negation hits nearly absent (0.04 per 1,000) and late corrections absent, so the C3/C5 evidence for RQ2 must come from the controlled sequences and MultiWOZ, as E002 concluded.
@@ -110,3 +157,4 @@ Limits: the LongMemEval extraction is neither corrected nor audited (`audit-samp
 - 2026-11-28: preparation of the corrected LoCoMo input (worker w01-correction, outside this node's runs): correction page `web/human-reviewer/locomo/correction/`, agent pre-review `docs/research/annotations/locomo-correction/proposals-agent-w01.jsonl` of the shared ingest E007-20261128T174115Z-1b02 (final writer), and `python -m grace.cli.annotate.locomo_correction apply`, which writes the corrected change sets in the ingest's format. The human correction itself is pending.
 - 2026-11-28: worker session `w01-E009` (no manager layer; directed by `s00-super`) on `task/E009-natural-staleness` from `main` at `f3765c4`; Issue #188. Design and config written before the first formal run. `staleness measure` generalised to writer ingests and corrected extractions (several upstream runs per measurement, entity-merge handling, bootstrap intervals over histories, `--input` keys of the config, subcommand `locomo-final`); E002's LoCoMo measurement `d589` is reproduced exactly by an in-memory replay on this code. Smoke checks (not runs): conv-26 uncorrected (no soundness violation, 33 s) and preview-corrected; LongMemEval `10d9b85a` (a history with an entity merge). No model server is used.
 - 2026-11-28: formal runs at `3577277` (clean tree, CPU, no model call): LongMemEval-S dev over both shared ingests `E009-20261128T220326Z-0fbe`, LoCoMo uncorrected `E009-20261128T220317Z-f155`, LoCoMo preview correction `E009-20261128T220319Z-de7b` (preview: agent-only correction, human review pending); all completed, 0 soundness violations, reports written. Results and Conclusion from these runs; LoCoMo provisional until `locomo-final` runs on the human export. Status proposal `E009: planned -> review` (LoCoMo final number pending the human correction).
+- 2026-11-29: read-point bound (user-approved supplementary question; worker session `w02-E009`, directed by `s00-super`, branch `task/E009-read-point-bound`). Three read runs of the main configuration on the shared ingests (`dc96`, `bf5c`, `5491`; Qwen3-8B, approved by s00-super), the LoCoMo score run `a76b` (F1 0.341) and two CPU probe runs at `fc64fc7` (`555a` LoCoMo, `293f` LongMemEval-S). All completed, with reports. Results in "Read-point bound". The preview-correction arm was dropped on s00-super's instruction.
