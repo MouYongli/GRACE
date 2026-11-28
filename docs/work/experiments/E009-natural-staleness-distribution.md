@@ -31,23 +31,82 @@ Written on 2026-11-28 before the first formal run (worker session `w01-E009`, di
 
 ## Acceptance
 
-- [ ] Every number traces to a run report.
+- [x] Every number traces to a run report: three measurement runs (`0fbe`, `f155`, `de7b`), each with `report.yaml` (Runs table).
+- [ ] LoCoMo on the human-corrected extraction (plan 6.5): pending the human correction; one command (`locomo-final`, Design) produces it.
 
 ## Runs
 
+Reports are under `$PROJECT_ROOT/runs/E009/artifacts/w01-E009/E009/<run-id>/report.yaml`. CPU only, no model call; all at code `3577277`, clean tree.
+
 | Run ID | Date | Status | Code SHA | Report |
 | --- | --- | --- | --- | --- |
+| `E009-20261128T220326Z-0fbe` | 2026-11-28 | completed | `3577277` | `runs/E009/artifacts/w01-E009/E009/E009-20261128T220326Z-0fbe/report.yaml` (LongMemEval-S dev, 98 histories, ingests `ac51` + `8bf2`) |
+| `E009-20261128T220317Z-f155` | 2026-11-28 | completed | `3577277` | `runs/E009/artifacts/w01-E009/E009/E009-20261128T220317Z-f155/report.yaml` (LoCoMo dev, uncorrected ingest `1b02`; comparison arm) |
+| `E009-20261128T220319Z-de7b` | 2026-11-28 | completed | `3577277` | `runs/E009/artifacts/w01-E009/E009/E009-20261128T220319Z-de7b/report.yaml` (LoCoMo dev, **preview: agent-only correction, human review pending**; correction run `E009-20261128T191606Z-5c5b`) |
 
 ## Results
 
-Not run.
+From completed runs only, numbers copied from `distribution.json` / `report.yaml` of the runs named in each column (code `3577277`). An event is one (message, view) pair; "messages" counts messages with at least one event of the type. Intervals: 95% percentile bootstrap over the 98 LongMemEval histories (2,000 resamples, seed 0); LoCoMo has two histories, so none. Columns "LoCoMo preview" are **preview: agent-only correction, human review pending**. E002 columns are from E002's final runs `d589` (LoCoMo) and `48a7` (LongMemEval) for comparison.
+
+**Graphs measured** (counted from the upstream `changesets.jsonl`; not a run metric).
+
+| | LoCoMo uncorrected (`1b02`) | LoCoMo preview (`5c5b`) | LongMemEval (`ac51`+`8bf2`) | E002 LoCoMo (`dd83`) | E002 LongMemEval (`f084`) |
+| --- | --- | --- | --- | --- | --- |
+| Messages / with empty change set | 928 / 586 | 928 / 623 | 48,781 / 38,788 | 928 / 239 | 48,781 / 17,763 |
+| New claims | 430 | 381 | 19,367 | 439 | 66,736 |
+| Mentions of earlier claims (attributions) | 126 | 94 | 2,072 | 667 | 30,840 |
+| Supersessions (change / correction) | 3 / 0 | 7 / 0 | 83 / 0 | 5 / 0 | 1,318 / 115 |
+| Resident views created (run metric) | 241 | 247 | 9,283 | 96 | 11,182 |
+| Entity merges (versions; stale events at them; outside filter) | 0 | 0 | 14; 24; 0 | 0 | 0 |
+
+**Change types per 1,000 messages** (stale events; messages with an event in parentheses).
+
+| Type | LoCoMo uncorrected | LoCoMo preview | LongMemEval [95% interval of events] | E002 LoCoMo | E002 LongMemEval |
+| --- | --- | --- | --- | --- | --- |
+| C1 state change superseding a cited claim | 5.4 (3.2) | 12.9 (6.5) | 1.5 (1.4) [1.0, 1.9] | 6.5 (5.4) | 16.8 (14.7) |
+| C2 new match | 257.5 (217.7) | 215.5 (187.5) | 196.3 (156.1) [183.2, 208.3] | 292.0 (264.0) | 447.0 (356.2) |
+| C3 negation hit | 0 | 0 | 0.04 (0.04) [0, 0.10] | 0 | 3.6 (3.5) |
+| C4 count or order | 254.3 (214.4) | 212.3 (184.3) | 120.5 (96.9) [111.9, 128.7] | 281.3 (256.5) | 258.1 (223.2) |
+| C5 late correction | 0 | 0 | 0 | 0 | 2.5 (0.9) |
+| C6 repeated mention | 196.1 (91.6) | 156.3 (76.5) | 55.3 (25.4) [50.3, 60.6] | 872.8 (399.8) | 547.5 (268.1) |
+
+C2 falls on `list` (LoCoMo uncorrected 236 of 239, preview 197 of 200; LongMemEval 5,877 of 9,574) and `constraints` (3; 3; 3,695); C4 only on `count`, which mirrors `list`. C3 on LongMemEval: 2 answer-stale `pending` events (plus 3 negation hits with the answer unchanged).
+
+**Answer and citation staleness.**
+
+| | LoCoMo uncorrected | LoCoMo preview | LongMemEval [95% interval] | E002 LoCoMo | E002 LongMemEval |
+| --- | --- | --- | --- | --- | --- |
+| Answer-stale events (per 1,000 messages) | 480 (517.2) | 408 (439.7) | 15,525 (318.3) [297.9, 337.4] | 537 (578.7) | 35,519 (728.1) |
+| Citation-stale events (per 1,000 messages) | 182 (196.1) | 146 (157.3) | 2,698 (55.3) [50.3, 60.6] | 811 (873.9) | 26,704 (547.4) |
+| Citation : answer | 0.379 | 0.358 | 0.174 [0.157, 0.193] | 1.51 | 0.75 |
+| Missed-by-design C2+C3+C4, answer-stale | 475 = 511.9 per 1,000, 99.0% | 397 = 427.8 per 1,000, 97.3% | 15,453 = 316.8 per 1,000 [296.3, 336.1], 99.5% [99.4, 99.7] | 573.3 per 1,000, 99.1% | 708.7 per 1,000, 97.3% |
+| E002 rarity rule (below 1 per 1,000 and below 10%) | not rare | not rare | not rare | not rare | not rare |
+
+**Misses of the citation-based strategies** (answer-stale events not marked; share of answer staleness).
+
+| Strategy | LoCoMo uncorrected | LoCoMo preview | LongMemEval [95% interval of share] | E002 LoCoMo | E002 LongMemEval |
+| --- | --- | --- | --- | --- | --- |
+| Used claims only | 475 (99.0%): C2 239, C4 236 | 397 (97.3%): C2 200, C4 197 | 15,454 (99.5%) [99.4, 99.7]: C2 9,574, C4 5,877, C3 2, C6 1 | 532 (99.1%) | 34,580 (97.4%) |
+| Used claims + negation and aggregation patterns | 239 (49.8%): all C2 | 200 (49.0%): all C2 | 9,575 (61.7%) [60.4, 62.9]: C2 9,574, C6 1 | 271 (50.5%) | 21,843 (61.5%) |
+| Citation-stale missed (used claims; + patterns) | 182; 92 | 145; 73 | 2,697; 1,496 | 810; 431 | 26,700; 17,392 |
+
+**Sound strategies and checks.** Claim-pattern push with local filters missed nothing and over-marked 0 of 662 (LoCoMo uncorrected), 0 of 554 (preview) and 5 of 18,228 (LongMemEval) marked events; predicate level missed nothing and over-marked 683 of 1,345 (50.8%), 571 of 1,125 (50.8%) and 18,931 of 37,154 (51.0%) (E002: 74.5% and 83.5%). The full re-query on LoCoMo found 0 soundness violations; on LongMemEval the 14 merge versions were fully re-queried and every stale view there was inside the filter. Every stale event received a type C1-C6. Type/outcome deviations from change-sequences.md 4.2 (diagnostic): one C1 event with a citation outcome in the preview and on LongMemEval, one C6 event with an answer outcome on LongMemEval.
+
+**Differences from E002.** (1) Missed-by-design share of answer staleness is the same (97-99.5%) and far from the rarity rule on every input. (2) Rates are lower with the formal writer: answer staleness 517 vs 579 (LoCoMo) and 318 vs 728 (LongMemEval) per 1,000 messages; the writer writes about 3.4 times fewer claims on LongMemEval (19,367 vs 66,736; most LongMemEval messages give an empty change set, 80% vs 36%), so fewer new list members. (3) The citation:answer ratio drops from 1.51 to 0.38 (LoCoMo) and from 0.75 to 0.17 (LongMemEval): the writer records far fewer repeated mentions (126 vs 667; 2,072 vs 30,840), so C6 falls 4-10 fold. (4) C1 is rarer on LongMemEval (1.5 vs 16.8 per 1,000; 83 vs 1,433 supersessions), and C3 (0.04 vs 3.6) and C5 (0 vs 2.5; the writer wrote no correction supersession) nearly vanish. (5) More, smaller views on LoCoMo (241 vs 96) because the writer uses more distinct predicates. (6) The preview correction lowers LoCoMo rates by 15% (answer 440 vs 517) and doubles C1 (12.9 vs 5.4: agent-added endings and supersessions), without changing any qualitative result.
 
 ## Conclusion
 
-Pending.
+On the formal writer's graphs, the E002 conclusion holds: the change types citation-based dependencies miss (new matches C2, count/order C4, negation hits C3) are almost all answer staleness (99.5% on LongMemEval, interval 99.4-99.7%; 99.0% on uncorrected LoCoMo; 97.3% on the preview correction), at 317-512 answer-stale events per 1,000 messages against E002's rarity threshold of 1. The used-claims-only strategy misses 97-99.5% of answer staleness; adding negation and aggregation patterns still misses half (LoCoMo) to 62% (LongMemEval), all new matches. Supersessions of a cited claim (C1) are rare (1.5 per 1,000 on LongMemEval, 5-13 on LoCoMo), negation hits nearly absent (0.04 per 1,000) and late corrections absent, so the C3/C5 evidence for RQ2 must come from the controlled sequences and MultiWOZ, as E002 concluded.
+
+The RQ2 hypothesis "citation staleness is far more frequent than answer staleness in natural dialogue" is contradicted more strongly than in E002: the ratio is 0.17 (LongMemEval, interval 0.16-0.19) and 0.36-0.38 (LoCoMo). The change from E002 (0.75, 1.51) is explained by the writer recording about 5-15 times fewer repeated mentions; the hypothesis as stated depends on how often the extractor attributes re-mentions, which should be stated with the result.
+
+**LoCoMo is provisional**: plan 6.5 measures it on the hand-corrected extraction, and only the preview (agent-only correction, human review pending) exists. The preview changes the LoCoMo rates by about 15% and no qualitative result; the final number is one command (`locomo-final`, Design) once the human export exists.
+
+Limits: the LongMemEval extraction is neither corrected nor audited (`audit-sample.tsv` of each run holds up to 20 typed events per type); rates are per resident view at `instantiation_threshold: 1`, with count views mirroring list views (C2 and C4 events largely coincide); the writer reads whole sessions (session units), so a claim committed at its message's version may use later messages of the same session; LongMemEval histories share sessions, and intervals resample histories, not sessions; vocabulary extensions, which make the engine invalidate every resident view, are not counted as staleness.
 
 ## Log
 
 - 2026-11-23: created from the full project DAG.
 - 2026-11-28: preparation of the corrected LoCoMo input (worker w01-correction, outside this node's runs): correction page `web/human-reviewer/locomo/correction/`, agent pre-review `docs/research/annotations/locomo-correction/proposals-agent-w01.jsonl` of the shared ingest E007-20261128T174115Z-1b02 (final writer), and `python -m grace.cli.annotate.locomo_correction apply`, which writes the corrected change sets in the ingest's format. The human correction itself is pending.
 - 2026-11-28: worker session `w01-E009` (no manager layer; directed by `s00-super`) on `task/E009-natural-staleness` from `main` at `f3765c4`; Issue #188. Design and config written before the first formal run. `staleness measure` generalised to writer ingests and corrected extractions (several upstream runs per measurement, entity-merge handling, bootstrap intervals over histories, `--input` keys of the config, subcommand `locomo-final`); E002's LoCoMo measurement `d589` is reproduced exactly by an in-memory replay on this code. Smoke checks (not runs): conv-26 uncorrected (no soundness violation, 33 s) and preview-corrected; LongMemEval `10d9b85a` (a history with an entity merge). No model server is used.
+- 2026-11-28: formal runs at `3577277` (clean tree, CPU, no model call): LongMemEval-S dev over both shared ingests `E009-20261128T220326Z-0fbe`, LoCoMo uncorrected `E009-20261128T220317Z-f155`, LoCoMo preview correction `E009-20261128T220319Z-de7b` (preview: agent-only correction, human review pending); all completed, 0 soundness violations, reports written. Results and Conclusion from these runs; LoCoMo provisional until `locomo-final` runs on the human export. Status proposal `E009: planned -> review` (LoCoMo final number pending the human correction).
