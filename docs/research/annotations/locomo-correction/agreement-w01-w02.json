@@ -1,0 +1,162 @@
+{
+  "kind": "locomo-correction-agreement",
+  "ingest_run_id": "E007-20261128T174115Z-1b02",
+  "files": {
+    "w01": "proposals-agent-w01.jsonl",
+    "w02": "labels-agent-w02-blind.jsonl",
+    "final": "corrections-agent-final.jsonl"
+  },
+  "note": "w02 decided every item blind (without reading w01). Kappa is Cohen kappa on the item decision accept/reject/edit; an edit counts as agreement regardless of its fields (both_edit_identical_fields counts exact edit agreement).",
+  "item_decisions": {
+    "all": {
+      "items": 559,
+      "observed_agreement": 0.8676,
+      "expected_agreement": 0.6505,
+      "cohens_kappa": 0.6213,
+      "confusion_w01_by_w02": {
+        "accept/accept": 404,
+        "accept/edit": 5,
+        "accept/reject": 36,
+        "edit/accept": 4,
+        "edit/edit": 15,
+        "reject/accept": 26,
+        "reject/edit": 3,
+        "reject/reject": 66
+      },
+      "both_edit_identical_fields": 8
+    },
+    "conv-26": {
+      "items": 307,
+      "observed_agreement": 0.899,
+      "expected_agreement": 0.6644,
+      "cohens_kappa": 0.6991,
+      "confusion_w01_by_w02": {
+        "accept/accept": 230,
+        "accept/edit": 1,
+        "accept/reject": 17,
+        "edit/accept": 1,
+        "edit/edit": 8,
+        "reject/accept": 10,
+        "reject/edit": 2,
+        "reject/reject": 38
+      },
+      "both_edit_identical_fields": 4
+    },
+    "conv-49": {
+      "items": 252,
+      "observed_agreement": 0.8294,
+      "expected_agreement": 0.6339,
+      "cohens_kappa": 0.5339,
+      "confusion_w01_by_w02": {
+        "accept/accept": 174,
+        "accept/edit": 4,
+        "accept/reject": 19,
+        "edit/accept": 3,
+        "edit/edit": 7,
+        "reject/accept": 16,
+        "reject/edit": 1,
+        "reject/reject": 28
+      },
+      "both_edit_identical_fields": 4
+    }
+  },
+  "additions": {
+    "w01": {
+      "add_claim": 6,
+      "add_ending": 5,
+      "add_supersession": 2
+    },
+    "w02": {
+      "add_ending": 9,
+      "add_claim": 14,
+      "add_supersession": 1
+    },
+    "matching_rule": "claims: same history and message; endings and supersessions: same ended claim",
+    "matched": [
+      "conv-26|add_claim|D11:4",
+      "conv-26|add_ending|c25.1",
+      "conv-26|add_ending|c86.1",
+      "conv-26|add_ending|c89.1",
+      "conv-49|add_ending|c176.1",
+      "conv-49|add_ending|c72.1"
+    ],
+    "w01_only": [
+      "conv-26|add_claim|D5:4",
+      "conv-49|add_claim|D11:15",
+      "conv-49|add_claim|D23:15",
+      "conv-49|add_claim|D6:1",
+      "conv-49|add_claim|D8:12",
+      "conv-49|add_supersession|c43.1",
+      "conv-49|add_supersession|c43.2"
+    ],
+    "w02_only": [
+      "conv-26|add_claim|D14:4",
+      "conv-26|add_claim|D14:5",
+      "conv-26|add_claim|D16:9",
+      "conv-26|add_claim|D6:16",
+      "conv-26|add_claim|D7:9",
+      "conv-26|add_claim|D8:32",
+      "conv-26|add_claim|D9:17",
+      "conv-49|add_claim|D10:7",
+      "conv-49|add_claim|D11:2",
+      "conv-49|add_claim|D23:23",
+      "conv-49|add_claim|D4:10",
+      "conv-49|add_claim|D7:8",
+      "conv-49|add_ending|c257.2",
+      "conv-49|add_ending|c257.3",
+      "conv-49|add_ending|c347.1",
+      "conv-49|add_ending|c7.1",
+      "conv-49|add_supersession|c80.1"
+    ]
+  },
+  "change_events": {
+    "supersession_items": {
+      "conv-49|s205.1": {
+        "w01": "reject",
+        "w02": "reject",
+        "final": "reject"
+      },
+      "conv-49|s242.1": {
+        "w01": "reject",
+        "w02": "reject",
+        "final": "reject"
+      },
+      "conv-49|s391.1": {
+        "w01": "reject",
+        "w02": "reject",
+        "final": "reject"
+      }
+    },
+    "missed_change_events": {
+      "w01_proposed": 7,
+      "w02_proposed": 10,
+      "matched": [
+        "conv-26|add_ending|c25.1",
+        "conv-26|add_ending|c86.1",
+        "conv-26|add_ending|c89.1",
+        "conv-49|add_ending|c176.1",
+        "conv-49|add_ending|c72.1"
+      ],
+      "w01_only": [
+        "conv-49|add_supersession|c43.1",
+        "conv-49|add_supersession|c43.2"
+      ],
+      "w02_only": [
+        "conv-49|add_ending|c257.2",
+        "conv-49|add_ending|c257.3",
+        "conv-49|add_ending|c347.1",
+        "conv-49|add_ending|c7.1",
+        "conv-49|add_supersession|c80.1"
+      ],
+      "jaccard": 0.4167,
+      "matching_rule": "an ending or supersession matches when both name the same ended claim in the same history"
+    }
+  },
+  "adjudication": {
+    "item_disagreements_including_edit_fields": 81,
+    "final_follows": {
+      "w01": 30,
+      "w02": 51
+    }
+  }
+}
