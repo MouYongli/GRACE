@@ -693,12 +693,12 @@ nodes:
     type: decision
     title: "Phase 4 gate: attribution-guard and open-predicate claims"
     milestone: M4
-    status: proposed
+    status: accepted
     depends_on: [E011, E012, E014]
     issue: null
     owner: null
     start: 2026-11-23
-    finish: null
+    finish: 2026-11-29
     file: ../decisions/D010-gate-attribution-guard-claims.md
   # ---- M5 · Vocabulary evolution
   - id: T032
