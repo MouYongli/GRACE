@@ -1,4 +1,4 @@
-"""E002: replay extracted change sets, re-query the template views after every message, type
+"""E002, E009: replay extracted change sets, re-query the template views after every message, type
 every change (plan 6.5, "Measuring the natural distribution of staleness").
 
 For one history, `measure_history` commits the stored change sets of an extraction run version by
@@ -25,6 +25,12 @@ view built before it (cut-off t-1):
    rendering, no model call), so the next comparison is again between adjacent versions.
 5. **Instantiation.** `ViewStore.materialise` at t (threshold of the view config). Creating a view
    is not a staleness event; creations are counted separately.
+
+Entity merges (GRACE's writer can record them) are outside the filter's soundness condition:
+at a version with a merge every view is re-queried, and a stale view the filter missed is flagged
+on its event (`entity_merge`, `filtered`) instead of counted as a soundness violation. Vocabulary
+extensions are not replayed as invalidations: the engine invalidates every resident view on them,
+but they do not change any view's answer (a new predicate has no earlier claims).
 
 Task families need two fixed speakers (user, assistant). A history with two peers (LoCoMo) is
 measured in both orientations; the entity families are measured once, in orientation 0.
@@ -160,6 +166,7 @@ class HistoryResult:
     counters: Counter = field(default_factory=Counter)
     views_created: Counter = field(default_factory=Counter)      # family -> views
     soundness_violations: list[dict[str, Any]] = field(default_factory=list)
+    entity_merge_versions: int = 0
     seconds: float = 0.0
 
     def summary(self) -> dict[str, Any]:
@@ -167,7 +174,10 @@ class HistoryResult:
                 "counters": {"|".join(map(str, k)): v for k, v in sorted(self.counters.items())},
                 "views_created": dict(sorted(self.views_created.items())),
                 "soundness_violations": self.soundness_violations,
-                "seconds": round(self.seconds, 3)}
+                "seconds": round(self.seconds, 3),
+                # only when present, so that runs without merges (E002) keep their record shape
+                **({"entity_merge_versions": self.entity_merge_versions}
+                   if self.entity_merge_versions else {})}
 
 
 def orientations(speakers: Sequence[str], role_speakers: Mapping[str, str] | None
@@ -209,6 +219,11 @@ def measure_history(history_id: str, changesets: Sequence[ChangeSet], messages: 
                            for name, (s, opts) in STRATEGIES.items()})
     for cs, message in zip(changesets, messages, strict=True):
         graph.commit(cs)
+        # An entity merge can change any view's answer outside the claim-pattern filter (plan
+        # 3.4 assumes no merges): every view is re-queried at such a version, and staleness
+        # outside the filter is flagged on the event instead of counted as a violation.
+        merged = bool(cs.entity_merges)
+        result.entity_merge_versions += merged
         for o, store, strats in zip(orients, stores, strategies, strict=True):
             views = store.views()
             marks = {name: _marks(s, cs, views) for name, s in strats.items()}
@@ -218,7 +233,7 @@ def measure_history(history_id: str, changesets: Sequence[ChangeSet], messages: 
                 filtered = view.view_id in marks["filter"]
                 marked = {name: marks[name].get(view.view_id) for name in REPORTED}
                 evaluation = None
-                if filtered or full_check:
+                if filtered or full_check or merged:
                     evaluation, _ = store.evaluate(view.view_id, graph, cs.version)
                     level = compare(view, evaluation).level
                     after = frozenset(c for r in evaluation.rows for w in r.witnesses
@@ -232,7 +247,7 @@ def measure_history(history_id: str, changesets: Sequence[ChangeSet], messages: 
                                      "unmarked")] += 1
                     continue
                 kind, subs = classify(view, cs, index, after, not view.rows)
-                if level != "none" and not filtered:
+                if level != "none" and not filtered and not merged:
                     result.soundness_violations.append(
                         {"version": cs.version, "view_id": view.view_id,
                          "orientation": o.index, "level": level})
@@ -243,6 +258,7 @@ def measure_history(history_id: str, changesets: Sequence[ChangeSet], messages: 
                         "speaker": message.speaker, "orientation": o.index,
                         "view_id": view.view_id, "family": family, "outcome": level,
                         "type": kind, "subtypes": subs, "marks": marked,
+                        **({"entity_merge": True, "filtered": filtered} if merged else {}),
                         "entries": {"claims": len(cs.claims),
                                     "attributions": len(cs.attributions),
                                     "evidence_links": len(cs.evidence_links),

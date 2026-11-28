@@ -13,12 +13,16 @@ rules). Reported per benchmark (plan 6.5):
   experiment file applied to them;
 - over-marking of the claim-pattern (with local filters) and predicate-level strategies, and the
   type x outcome cross-table with the staleness that received no type C1-C6 (diagnostic).
+
+`intervals` adds percentile intervals from a bootstrap over histories (the history is the unit of
+resampling, because events of one history are not independent); E009 reports them, E002 did not.
 """
 
 from __future__ import annotations
 
+import random
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 TYPES = ("C1", "C2", "C3", "C4", "C5", "C6")
@@ -123,4 +127,96 @@ def summarise(events: Iterable[Mapping[str, Any]], histories: Iterable[Mapping[s
             "crosstab": {k: dict(sorted(v.items())) for k, v in sorted(crosstab.items())},
             "soundness_violations": sum(len(h["soundness_violations"]) for h in hist),
         }
+        merges = sum(h.get("entity_merge_versions", 0) for h in hist)
+        if merges:  # writer graphs only; absent from E002's rough extraction
+            out[benchmark]["entity_merges"] = {
+                "versions": merges,
+                "stale_events": sum(bool(e.get("entity_merge")) for e in stale),
+                "stale_outside_filter": sum(bool(e.get("entity_merge")) and not e["filtered"]
+                                            for e in stale)}
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Intervals (bootstrap over histories)
+
+
+def _history_counts(events: Iterable[Mapping[str, Any]], histories: Iterable[Mapping[str, Any]]
+                    ) -> dict[str, dict[str, list[Counter | int]]]:
+    """benchmark -> history -> [messages, Counter of the stale-event quantities]."""
+    out: dict[str, dict[str, list]] = defaultdict(dict)
+    for h in histories:
+        out[h["benchmark"]][h["history_id"]] = [h["messages"], Counter()]
+    for e in events:
+        if e["outcome"] not in STALE:
+            continue
+        c = out[e["benchmark"]][e["history_id"]][1]
+        c[e["outcome"]] += 1
+        if e["type"] in TYPES:
+            c[f"type:{e['type']}"] += 1
+        if e["outcome"] == "answer" and e["type"] in MISSED_BY_DESIGN:
+            c["by_design"] += 1
+        for s in CITATION_STRATEGIES:
+            if e["outcome"] == "answer" and not e["marks"].get(s):
+                c[f"missed:{s}"] += 1
+    return out
+
+
+def _quantities() -> dict[str, Callable[[int, Counter], float | None]]:
+    def rate(key: str):
+        return lambda n, c: 1000.0 * c[key] / n if n else None
+
+    def ratio(num: str, den: str):
+        return lambda n, c: c[num] / c[den] if c[den] else None
+
+    q = {"answer_stale_per_1k_messages": rate("answer"),
+         "citation_stale_per_1k_messages": rate("citation"),
+         "citation_to_answer_ratio": ratio("citation", "answer"),
+         "missed_by_design_per_1k_messages": rate("by_design"),
+         "missed_by_design_share_of_answer_stale": ratio("by_design", "answer")}
+    for t in TYPES:
+        q[f"{t}_events_per_1k_messages"] = rate(f"type:{t}")
+    for s in CITATION_STRATEGIES:
+        q[f"{s}_missed_answer_per_1k_messages"] = rate(f"missed:{s}")
+        q[f"{s}_missed_answer_share"] = ratio(f"missed:{s}", "answer")
+    return q
+
+
+def _percentile(values: Sequence[float], p: float) -> float:
+    k = (len(values) - 1) * p
+    lo, hi = int(k), min(int(k) + 1, len(values) - 1)
+    return values[lo] + (values[hi] - values[lo]) * (k - lo)
+
+
+def intervals(events: Iterable[Mapping[str, Any]], histories: Iterable[Mapping[str, Any]], *,
+              resamples: int, seed: int, level: float = 0.95, min_histories: int = 10
+              ) -> dict[str, Any]:
+    """Percentile bootstrap intervals over histories for the headline rates and shares, per
+    benchmark. A benchmark with fewer than `min_histories` histories gets no interval (LoCoMo dev
+    has two), only the reason."""
+    counts = _history_counts(events, histories)
+    quantities = _quantities()
+    out: dict[str, Any] = {}
+    for benchmark in sorted(counts):
+        units = [counts[benchmark][h] for h in sorted(counts[benchmark])]
+        if len(units) < min_histories:
+            out[benchmark] = {"histories": len(units),
+                              "skipped": f"fewer than {min_histories} histories"}
+            continue
+        rng = random.Random(seed)
+        draws: dict[str, list[float]] = {k: [] for k in quantities}
+        for _ in range(resamples):
+            n, c = 0, Counter()
+            for i in (rng.randrange(len(units)) for _ in units):
+                n += units[i][0]
+                c.update(units[i][1])
+            for k, f in quantities.items():
+                if (v := f(n, c)) is not None:
+                    draws[k].append(v)
+        lo, hi = (1 - level) / 2, 1 - (1 - level) / 2
+        out[benchmark] = {"histories": len(units), "resamples": resamples, "seed": seed,
+                          "level": level, "unit": "history", "method": "percentile bootstrap",
+                          "intervals": {k: [round(_percentile(sorted(v), lo), 4),
+                                            round(_percentile(sorted(v), hi), 4)]
+                                        for k, v in draws.items() if v}}
     return out
