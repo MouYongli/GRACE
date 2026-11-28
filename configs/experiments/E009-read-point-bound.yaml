@@ -1,0 +1,42 @@
+# E009 supplement · Read-point bound (user-approved question of 2026-11-29; experiment file
+# docs/work/experiments/E009-natural-staleness-distribution.md, Results "Read-point bound").
+# E009 found that the citation-based strategies miss 97-99.5% of answer-stale events. An answer
+# can only change when a read hits a view that is stale at that read. For every read of the
+# main configuration's read runs, the view the read hit is checked at the read version under
+# the two citation-based strategies against read-time re-query. The share of reads hitting an
+# answer-stale view bounds the accuracy difference between a strategy and re-query.
+# Driver: `uv run python -m grace.cli.read_bound --config <this file> --input <key>`.
+# No model call: the hits come from the read runs; views are rendered from templates.
+experiment: E009
+seed: 0
+run_worker: w02-E009     # run directories: runs/E009/artifacts/w02-E009/E009/<run-id>
+
+benchmarks:
+  locomo: {split: dev}
+  longmemeval-s: {split: dev}
+
+# Read runs of the main configuration (configs/engines/grace.yaml, budget 1024, Qwen3-8B planner
+# and answering) on the shared final-writer ingests (uncorrected graphs), relative to runs_root.
+# Each read run's upstream ingest is replayed. The preview correction is not measured.
+inputs:
+  locomo:
+    benchmark: locomo
+    read_runs:
+      - E009/artifacts/w02-E009/E009/E009-20261128T230930Z-dc96      # ingest E007-...174115Z-1b02
+  longmemeval-s:
+    benchmark: longmemeval-s
+    read_runs:
+      - E009/artifacts/w02-E009/E009/E009-20261128T230941Z-bf5c      # ingest E007-...174321Z-ac51
+      - E009/artifacts/w02-E009/E009/E009-20261128T230944Z-5491      # ingest E007-...174321Z-8bf2
+
+# The main configuration's resident views (configs/views/default.yaml as the engine loads it).
+views:
+  base_config: configs/views/default.yaml
+  instantiation_threshold: 1
+  state_speaker: null
+  choice_predicate: selectedService
+
+processes: 32
+
+# Percentile bootstrap over histories, only for benchmarks with at least 10 histories.
+intervals: {resamples: 2000, seed: 0, level: 0.95, min_histories: 10}
