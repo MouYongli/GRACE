@@ -538,12 +538,12 @@ nodes:
     type: experiment
     title: Natural staleness distribution
     milestone: M3
-    status: review
+    status: done
     depends_on: [T022, T024, T019]
     issue: 188
     owner: s00-super
     start: 2026-11-28
-    finish: null
+    finish: 2026-11-29
     file: ../experiments/E009-natural-staleness-distribution.md
   - id: E010
     type: experiment
