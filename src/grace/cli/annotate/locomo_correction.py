@@ -80,9 +80,14 @@ def cmd_summary(args) -> int:
 
 
 def cmd_apply(args) -> int:
+    return run_apply(args)[0]
+
+
+def run_apply(args) -> tuple[int, Path | None]:
+    """`apply`; returns the exit code and the run directory (None when nothing was written)."""
     if not args.corrections and not args.fallback_proposals:
         print("give --corrections and/or --fallback-proposals", file=sys.stderr)
-        return 2
+        return 2, None
     ingest = Path(args.ingest).resolve()
     histories = xc.load_ingest(ingest)
     human = xc.read_records(args.corrections)
@@ -96,7 +101,7 @@ def cmd_apply(args) -> int:
         no_human[hid] = sum((hid, i) not in human_keys for i in ids)
     if args.require_complete and any(undecided.values()):
         print(f"undecided items: {undecided}", file=sys.stderr)
-        return 2
+        return 2, None
 
     up = json.loads((ingest / "run.json").read_text(encoding="utf-8"))
     code = rundir.code_state()
@@ -171,10 +176,10 @@ def cmd_apply(args) -> int:
     run.finish(n)
     print(json.dumps(dict(sorted(report.counts.items())), indent=2))
     print(f"{run.data['status']}: {run_dir}")
-    return 0 if run.data["status"] == "completed" else 1
+    return (0 if run.data["status"] == "completed" else 1), run_dir
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     p_b = sub.add_parser("bundle", help="write the review page's data file")
@@ -194,6 +199,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if getattr(args, "ingest", "unset") is None:
         args.ingest = default_ingest()
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse(argv)
     return {"bundle": cmd_bundle, "summary": cmd_summary, "apply": cmd_apply}[args.command](args)
 
 
