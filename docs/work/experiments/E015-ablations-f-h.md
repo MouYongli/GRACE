@@ -41,3 +41,4 @@ Pending.
 
 - 2026-11-23: created from the full project DAG.
 - 2026-11-29: scope narrowed by D011 (user decision): ablation F only (frozen with aliases, current inline local extension, local extension with the T032 maintenance call), with the maintenance call's trigger precision as the call-type arm; the routing and fusion arms of ablation H are dropped as answered by E012. The Design table is to be revised accordingly before the first formal run.
+- 2026-11-30: worker session `w01-E015` (directed by the integration owner of round 2026-11-29, no manager layer) on `task/E015-ablation-f`; Issue #214. Dependencies T032 (PR #212) and T025 done.
