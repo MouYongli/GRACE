@@ -155,11 +155,11 @@ The last writer round (E007 Log and Results, "Final writer round": updater fix f
 
 ## Conclusion
 
-Written by the integration owner on 2026-11-29 from the final-writer rows above (no new run). Gold is agent labels (T024), so all values are bounds against agent gold, not human gold.
+Written by the integration owner from the final-writer rows above (no new run; see Log). Gold is agent labels (T024), so all values are bounds against agent gold, not human gold.
 
 - **LoCoMo (full history, main configuration):** loose claim precision 0.237-0.253 and recall 0.190-0.260 (`fdc6`); strict matches stay below 0.11. About three in four writer claims have no loose gold match, and about three in four gold claims are missed.
 - **LongMemEval-S (segment-wise, an optimistic bound):** loose precision 0.283-0.398, recall 0.174-0.244 (`d4f3`).
-- **Controlled sequences:** loose claim-occurrence F1 0.648 and 25 of 35 gold endings matched (`9db1`); the final round traded claim F1 (0.756 before) for ending recall (9 of 35 before).
+- **Controlled sequences:** loose claim-occurrence F1 0.648 and 25 of 35 gold endings matched (`9db1`); the two ending rounds together traded claim F1 (0.756 in the formal run `cda5`) for ending recall (9 of 35 there; the ending round `9386` had F1 0.652 and 17 of 35, so the final round itself barely moved F1).
 - **Answer coverage:** the reference's content words all occur in the evidence claims for only 0.156 of LoCoMo questions (`7cdc`); LongMemEval-S coverage (0.154) was measured at the earlier prompt and not rescored.
 
 For D009: extraction quality is low on natural dialogue, so any gain measured on gold graphs is expected to shrink on extracted graphs; the size of that shrinkage is E008's question. Human review of the T024 gold is pending.

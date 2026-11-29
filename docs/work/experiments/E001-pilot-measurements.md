@@ -293,7 +293,7 @@ Still open: the primary judge (DeepSeek-V4-Flash-0731) over the same predictions
 - T003 window question: decided yes and implemented (`prompt_reserve_tokens` 1024); no full-history prompt was rejected in the 11,554 full-history reads of both cells.
 - Natural update density is substantial where gold annotates it (MultiWOZ, HaluMem), so RQ2 need not rest on the controlled sequences alone; LoCoMo's density is left to E002.
 - The compute ratio $c$ was not measured reliably on a shared GPU; a dedicated latency probe on an exclusive GPU (or T030's measurement) should supply it.
-- Secondary judging is done (3,868 verdicts, 0 invalid, USD 0.58). The primary judge and the human calibration of the judge moved to T035 (user decision, see Log); E001 is done without them.
+- Secondary judging is done (3,868 verdicts, 0 invalid, USD 0.58). The primary judge and the human calibration of the judge moved to T035 (user decision, see Log); E001's conclusions do not depend on them.
 
 ## Log
 
