@@ -8,7 +8,8 @@ predicates, exclusivity rules, aliases). This module holds the namespaces and th
 A `Vocabulary` is immutable. A vocabulary change (an alias, a new predicate) produces a new
 `Vocabulary` with a new version label; the old one stays valid for reads at earlier versions.
 Vocabulary changes fall outside the soundness proposition (plan 3.4); the change set records the
-version in force so that the engine can invalidate views when it changes.
+version in force so that the view store can follow it and invalidate the views on a predicate
+whose properties change (`ViewStore.note_changeset`).
 """
 
 from __future__ import annotations

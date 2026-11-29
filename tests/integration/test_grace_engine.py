@@ -298,7 +298,36 @@ class ScriptedEngineTest(unittest.TestCase):
         result = e.read(self.task(4), 256)
         self.assertEqual(result.trace.view_hits, ("current:user:livesIn",))
         self.assertIn("Berlin", result.context.text)
-        self.assertTrue(result.trace.staleness_decisions)  # vocabulary change: full rebuild
+        self.assertTrue(result.trace.staleness_decisions)  # the supersession at 2 marked it
+
+    def test_views_follow_the_writer_vocabulary(self):
+        # Regression (2026-11-29): the view store was built with the seed vocabulary, so a
+        # predicate the writer adds as exclusive (`prefersDrink`) got list/count views.
+        self.ingest()
+        store = self.engine.views.store
+        ids = {v.view_id for v in store.views()}
+        self.assertIn("current:user:prefersDrink", ids)
+        self.assertNotIn("list:user:prefersDrink", ids)
+        self.assertNotIn("count:user:prefersDrink", ids)
+        self.assertEqual(store.vocabulary.version, self.engine.updater.vocabulary.version)
+        # adding a predicate invalidates no view (per-predicate rule)
+        self.assertEqual(store.invalidations, [])
+
+    def test_replay_views_reproduces_the_ingest_views(self):
+        self.ingest()
+        e = self.engine
+        directory = self.tmp / "snapshot"
+        directory.mkdir()
+        e.save(directory)
+        again = GraceEngine(self.components())
+        again.restore(directory)
+        self.assertEqual(again.views.store.vocabulary.version, e.updater.vocabulary.version)
+        self.assertEqual(again.replay_views(), 4)
+
+        def state(store):
+            return {v.view_id: (v.cutoff, v.rows, v.fingerprints, store.flags(v.view_id))
+                    for v in store.views()}
+        self.assertEqual(state(again.views.store), state(e.views.store))
 
     def test_a_fallback_plan_issues_no_query_and_lists_no_open_item(self):
         # E013 decisions 3 and 4: for a fallback plan the demand is the request itself; the

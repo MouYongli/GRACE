@@ -5,8 +5,9 @@ T018 documented in `views/store.py`:
 
 - `write(changeset, graph)` is called once per committed change set, in version order, after the
   commit (and after `ViewStore.materialise`). It always passes the change set to
-  `ViewStore.note_changeset` first, so a vocabulary change or an entity merge invalidates every
-  resident view whatever the strategy (plan 5.2); an invalidated view is rebuilt in full at its
+  `ViewStore.note_changeset` first, so an entity merge (every resident view) or a vocabulary
+  change (the views on a predicate whose profile changed) invalidates views whatever the
+  strategy (plan 5.2); an invalidated view is rebuilt in full at its
   next maintenance. It then sets the strategy's dirty marks (`ViewStore.mark`) and, for "rebuild
   every turn", maintains every view at once.
 - `read(graph, version, read_id=...)` is called before a read uses the views. It selects the views

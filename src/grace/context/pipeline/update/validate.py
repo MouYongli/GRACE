@@ -127,6 +127,22 @@ class LocalVocabulary:
     def is_exclusive(self, predicate: str) -> bool:
         return self.current.predicates[predicate].exclusive
 
+    def at(self, label: str) -> Vocabulary:
+        """The vocabulary that carried the version label `label` in this history (the seed or
+        one of its extensions); the view store follows these labels (`ViewStore.note_changeset`).
+        Raises VocabularyError for a label this history never had."""
+        if label == self.seed.version:
+            return self.seed
+        if label == self.current.version:
+            return self.current
+        vocabulary = self.seed
+        for item in self.added:
+            vocabulary = vocabulary.extend(item["vocabulary_version"],
+                                           predicates={item["name"]: item["exclusive"]})
+            if item["vocabulary_version"] == label:
+                return vocabulary
+        raise VocabularyError(f"vocabulary version {label!r} is not one of this history's")
+
     def to_record(self) -> dict:
         return {"seed": self.seed.version, "policy": self.policy, "added": list(self.added),
                 "uses": dict(sorted(self.uses.items()))}

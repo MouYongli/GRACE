@@ -226,6 +226,16 @@ class ReadTimeViews:
         self.rewriter = (Rewriter(client, load_pinned(REWRITE_PROMPT, _registry()), decoding)
                          if source == "rewrite" else None)
 
+    def follow_vocabulary(self, vocabularies) -> None:
+        """Bind at each read with the vocabulary in force (`vocabularies(None)`, given by the
+        engine), not with the one given at construction (the seed, when the engine opened the
+        history): predicates the writer adds keep their own exclusivity."""
+        self._vocabularies = vocabularies
+
+    def _vocabulary(self):
+        source = getattr(self, "_vocabularies", None)
+        return source(None) if source is not None else self.vocabulary
+
     # -- the view-slot interface ---------------------------------------------------------------
 
     def on_commit(self, changeset, graph: ClaimStore):
@@ -307,10 +317,11 @@ class ReadTimeViews:
         text), the number of candidate bindings at the read version, and the closest near
         binding with its bound query and difference class (`near_class`; `NEAR_CLASSES`
         order)."""
+        vocabulary = self._vocabulary()
         bindings = candidate_bindings(graph.state(version), self.families, self.config,
-                                      self.vocabulary)
+                                      vocabulary)
         store = ViewStore(self.history_id, self.template, config=self.config,
-                          families=self.families, vocabulary=self.vocabulary)
+                          families=self.families, vocabulary=vocabulary)
         near: list[str] = []
         best: tuple[int, str, str] | None = None
         tokens = set(_tokens(query_text))

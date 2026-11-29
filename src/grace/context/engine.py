@@ -230,13 +230,19 @@ class Views:
                 return hitrule.for_plan(view, plan.query, mapping)
         return None
 
+    def follow_vocabulary(self, vocabularies: Callable[[str | None], Any]) -> None:
+        """Let the store follow the history's vocabulary: `vocabularies(label)` is the
+        vocabulary of a version label (`ViewStore.note_changeset`)."""
+        self.store.vocabularies = vocabularies
+
     def save(self, directory: Path) -> list[Path]:
         return self.store.save(directory)
 
     def restore(self, directory: Path, graph: ClaimStore) -> None:
         self.store = ViewStore.restore(directory, self.store.history_id, self.store.renderer,
                                        config=self.store.config, families=self.store.families,
-                                       vocabulary=self.store.vocabulary)
+                                       vocabulary=self.store.vocabulary,
+                                       vocabularies=self.store.vocabularies)
         self.strategy = make_strategy(self.strategy_name, self.store, **self.options)
         self.strategy.prime(graph.changesets())
 
@@ -471,7 +477,40 @@ class GraceEngine(api.ContextEngine):
         self.store = ClaimStore(history.history_id)
         self.extension = self.c.extension(history)
         self._make_updater(history)
-        self.views = self.c.views(history, self.updater.vocabulary.current)
+        self._make_views(history, self.updater.vocabulary.current)
+
+    def _make_views(self, history: api.HistoryInfo, vocabulary) -> None:
+        """The view component, following the history's vocabulary: the writer extends the
+        vocabulary during the history, and the view store must bind the predicates it adds with
+        their own exclusivity (`current` views for an exclusive one), not with the seed's
+        default (no rule). A component without `follow_vocabulary` keeps `vocabulary`."""
+        self.views = self.c.views(history, vocabulary)
+        follow = getattr(self.views, "follow_vocabulary", None)
+        if follow is not None:
+            follow(self._vocabulary_at)
+
+    def _vocabulary_at(self, label: str | None = None):
+        """The vocabulary of version label `label` in this history (`None`: the one in force);
+        read through the current updater, which `restore` replaces."""
+        local = self.updater.vocabulary
+        return local.current if label is None else local.at(label)
+
+    def replay_views(self) -> int:
+        """Rebuild the view component from the committed change sets, as an ingest with this
+        code would have built it (write side; used to re-derive the resident views of a saved
+        snapshot after a view-code change without rerunning the writer, `grace.cli.replay_views`).
+
+        Every change set is handed to a fresh view component in version order, exactly as
+        `write`/`finish` hand them after each commit (`Views.on_commit`: strategy write, then
+        `materialise` at the change set's version). Views are evaluated at each change set's
+        version, which the bitemporal store answers exactly although its head is further on, and
+        no read happens in between, as in an ingest run. Returns the number of change sets."""
+        history = self._history()
+        self._make_views(history, self.updater.vocabulary.seed)
+        changesets = self.store.changesets()
+        for changeset in changesets:
+            self.views.on_commit(changeset, self.store)
+        return len(changesets)
 
     def _make_updater(self, history: api.HistoryInfo) -> None:
         self.updater = Updater(history, self.log, self.store,
@@ -634,7 +673,7 @@ class GraceEngine(api.ContextEngine):
             self.extension.restore(directory / "extension")
         self._make_updater(history)
         self.updater.restore_state(directory / "writer")
-        self.views = self.c.views(history, self.updater.vocabulary.current)
+        self._make_views(history, self.updater.vocabulary.current)
         if (directory / "views").exists():
             self.views.restore(directory / "views", self.store)
         vectors = {}
