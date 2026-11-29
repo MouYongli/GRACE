@@ -3,7 +3,7 @@
 # Nodes are the work items; an edge A -> B (B.depends_on contains A) means A must be resolved before
 # B starts. Nodes with no unresolved dependency can run in parallel. Milestones only group nodes.
 project: GRACE
-updated: 2026-11-29
+updated: 2026-11-30
 repo: https://github.com/MouYongli/GRACE   # used to link Issues
 
 end: T036                      # the end node: every milestone node leads to a deliverable
@@ -705,22 +705,22 @@ nodes:
     type: task
     title: Vocabulary maintenance call
     milestone: M5
-    status: active
+    status: done
     depends_on: [D011, T022]
     issue: 209
     owner: w01-T032
     start: 2026-11-29
-    finish: null
+    finish: 2026-11-30
     file: ../tasks/T032-vocabulary-maintenance.md
   - id: E015
     type: experiment
     title: Ablations F and H; call-type invocation arm of G
     milestone: M5
-    status: planned
+    status: active
     depends_on: [T032, T025]
-    issue: null
-    owner: null
-    start: null
+    issue: 214
+    owner: w01-E015
+    start: 2026-11-30
     finish: null
     file: ../experiments/E015-ablations-f-h.md
   - id: D011
