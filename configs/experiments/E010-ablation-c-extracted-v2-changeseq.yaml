@@ -7,7 +7,8 @@
 # (same sequences, schedule, population, scorer), only the code differs, writer side included.
 # Arms, budget, seed, read-side prompts and comparison unchanged. Comment header corrected after
 # the runs (2026-11-29 review); no value changed. Driver: `uv run python -m
-# grace.cli.ablation_c_extracted --config <this file>`. Written before the first formal change-seq run of the addendum.
+# grace.cli.ablation_c_extracted --config <this file>`. Written before the first formal
+# change-seq run of the addendum.
 # Development data only.
 experiment: E010
 seed: 0                       # decoding seed of every model call (temperature 0)
