@@ -40,3 +40,4 @@ Pending.
 ## Log
 
 - 2026-11-23: created from the full project DAG.
+- 2026-11-29: worker session `w01-E008` (directed by the integration owner of round 2026-11-29, no manager layer) on `task/E008-ablation-a-extracted`; Issue #202. Dependencies T022, T019, E003 done. User decision of the same day: runs on development data before T016's human audit, with T016's agent-flagged mismatching messages as a sensitivity analysis.

@@ -427,12 +427,12 @@ nodes:
     type: experiment
     title: Ablation A on gold graphs
     milestone: M2
-    status: active
+    status: done
     depends_on: [T015, T019]
     issue: 197
     owner: w01-E003
     start: 2026-11-29
-    finish: null
+    finish: 2026-11-29
     file: ../experiments/E003-ablation-a-gold.md
   - id: E004
     type: experiment
@@ -527,11 +527,11 @@ nodes:
     type: experiment
     title: Ablation A on extracted graphs
     milestone: M3
-    status: planned
+    status: active
     depends_on: [T022, T019, E003]
-    issue: null
-    owner: null
-    start: null
+    issue: 202
+    owner: w01-E008
+    start: 2026-11-29
     finish: null
     file: ../experiments/E008-ablation-a-extracted.md
   - id: E009
