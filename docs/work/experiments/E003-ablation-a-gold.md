@@ -40,3 +40,4 @@ Pending.
 ## Log
 
 - 2026-11-23: created from the full project DAG.
+- 2026-11-29: user decision (integration owner round 2026-11-29): E003 no longer depends on T016. Gold graphs are built from the event log and E003 reads no generated text, so the sequence audit does not bear on its validity; T016 gates E016 instead. Worker session `w01-E003` (directed by the integration owner, no manager layer) on `task/E003-ablation-a-gold`; Issue #197.

@@ -40,3 +40,4 @@ Pending.
 ## Log
 
 - 2026-11-23: created from the full project DAG.
+- 2026-11-29: T016 (sequence audit) added to `depends_on` (user decision, integration owner round 2026-11-29): the human audit of the generated text must exist before the formal run.
