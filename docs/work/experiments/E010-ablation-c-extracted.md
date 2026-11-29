@@ -34,7 +34,7 @@ Written on 2026-11-28 before the first formal run (worker session `w01-E010`, Is
 
 ## Runs
 
-Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/report.yaml`; arm and benchmark in brackets. Qwen3-8B (8252), Qwen3-32B writer (8253) and Qwen3-Embedding-0.6B (8251) shared servers of s00-super. Code `d42c721` for the change-seq system runs and the LoCoMo template-src read; `91640c6` for the other LoCoMo runs (differs from `d42c721` only in `compare`, which no run executes); score runs at `91640c6`.
+Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/report.yaml`; arm and benchmark in brackets. Qwen3-8B (8252), Qwen3-32B writer (8253) and Qwen3-Embedding-0.6B (8251) shared servers of s00-super. Code `d42c721` for the change-seq system runs and the LoCoMo template-src read; `91640c6` for the other LoCoMo runs (differs from `d42c721` only in `compare`, which no run executes); score runs at `91640c6`, except the score run of the E006 reference read (`4b40`), which ran at `d42c721`.
 
 | Run ID | Date | Status | Code SHA | Report |
 | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/repo
 | `E010-20261128T095009Z-9af8` | 2026-11-28 | completed | `91640c6` | score of 4c16 |
 | `E010-20261128T095010Z-07b9` | 2026-11-28 | completed | `91640c6` | score of 5bb1 |
 | `E010-20261128T095010Z-f1e7` | 2026-11-28 | completed | `91640c6` | score of 428b |
-| `E010-20261128T092540Z-4b40` | 2026-11-28 | completed | `91640c6` | score of the E006 reference read `E006-20261128T083248Z-24b4` (main configuration, code `bd232a9`) |
+| `E010-20261128T092540Z-4b40` | 2026-11-28 | completed | `d42c721` | score of the E006 reference read `E006-20261128T083248Z-24b4` (main configuration, code `bd232a9`) |
 | `E010-20261128T094246Z-9309` | 2026-11-28 | completed | `91640c6` | score of 0b6e |
 | `E010-20261128T094258Z-3a12` | 2026-11-28 | completed | `91640c6` | score of c1cd |
 | `E010-20261128T094249Z-5c7b` | 2026-11-28 | completed | `91640c6` | score of 404a |
@@ -102,7 +102,7 @@ From completed runs only; budget 1024; numbers from the score runs' `metrics.jso
 | rewrite-src − llm-src | +0.014 [−0.005, +0.034], 24 / 18 | +0.008 [−0.024, +0.038], 10 / 8 | [−0.023, +0.038] |
 | template-src − template-nosrc | −0.009 [−0.021, +0.001], 10 / 14 | +0.008 [0.000, +0.015], 6 / 4 | [−0.015, +0.031] |
 | llm-src − llm-nosrc | −0.009 [−0.019, −0.000], 7 / 12 | +0.023 [−0.019, +0.061], 11 / 5 | [−0.008, +0.053] |
-| rewrite-src − rewrite-nosrc | −0.007 [−0.019, +0.005], 11 / 10 | +0.008 [−0.012, +0.027], 7 / 5 | [−0.019, +0.034] |
+| rewrite-src − rewrite-nosrc | −0.006 [−0.019, +0.005], 11 / 10 | +0.008 [−0.012, +0.027], 7 / 5 | [−0.019, +0.034] |
 | template-src − raw | not a result on LoCoMo (see note); +0.324 [+0.279, +0.369], 156 / 7 | −0.019 [−0.082, +0.030], 23 / 28 | [−0.073, +0.034] |
 
 **Note on the LoCoMo raw arm (diagnosis of 2026-11-28, requested by s00-super).** The 0.014 F1 is a real effect of how the arm is defined, not a defect. Run files of `E010-20261128T094900Z-428b`: every read is at the end of the history (versions 419 and 509), and each context is the newest messages that fit 1,024 tokens (about 1,006 tokens; for conv-26, D18:23 to D19:15 out of 419 messages). All gold evidence messages are inside that window for only 5 of the 302 reads that have evidence. On those 5 reads the arm answers 4 and scores F1 0.257. On the other 297 it answers `unknown` 269 times and scores F1 0.008. Outputs are 274 `unknown`, 34 `answer` and 0 invalid, so parsing and the answer prompt behave correctly. The arm is the E005 reference, a recency window (`full-history.yaml` truncated to the budget, newest first). It is neither raw-text retrieval (rrf, 0.347) nor the unbounded full history (0.359). At end-of-history reading it holds almost no evidence. template-src − raw on LoCoMo therefore measures recency against retrieval plus graph, not views against raw text, and is not stated as a result of E010. On the controlled sequences the window is informative, because reads are interleaved and recent: raw 0.603. The E014 near-zero rows for last-k are plausibly the same recency effect; the summary-rewrite and slot-table rows were not diagnosed here.
