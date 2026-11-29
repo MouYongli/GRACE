@@ -103,6 +103,18 @@ class LocalVocabularyStepsTest(unittest.TestCase):
         self.assertEqual(set(local.added[0]), {"name", "exclusive", "version",
                                                "vocabulary_version"})
 
+    def test_off_path_resolves_as_before_t032(self):
+        """Without maintenance aliases, a surface variant of a seed alias is not matched in its
+        normalised form (review of PR #212): `plays.` stays unmapped and is added inline as
+        `plays`, as on main before T032."""
+        from grace.context.memory.graph.vocabulary import load_vocabulary
+        local = LocalVocabulary(load_vocabulary())
+        self.assertEqual(local.current.resolve("plays"), "playsInstrument")   # the seed alias
+        self.assertIsNone(local.resolve("plays."))
+        self.assertIsNone(local.resolve("Plays!"))
+        self.assertEqual(local.resolve("Lives In"), "livesIn")
+        self.assertEqual(local.add("plays.", False, 1), "plays")
+
     def test_a_proposal_that_redefines_is_refused(self):
         local = self.build()
         with self.assertRaises(VocabularyError):

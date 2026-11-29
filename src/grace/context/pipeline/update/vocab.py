@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import Any
 
 from grace.context.api import Message
+from grace.context.memory.graph.vocabulary import VocabularyError
 from grace.context.pipeline.update.patch import PatchClaim
 from grace.context.pipeline.update.validate import LocalVocabulary, predicate_name
 from grace.llm.client import ChatClient, LLMCallFailed
@@ -484,10 +485,14 @@ class Maintainer:
                 elif change.empty:
                     record.update(outcome="none", reason=None)
                 else:
-                    vocabulary.commit(message.version, change.predicates, change.aliases,
-                                      change.splits)
-                    used = change.use
-                    record.update(outcome="committed", reason=None)
+                    try:
+                        vocabulary.commit(message.version, change.predicates, change.aliases,
+                                          change.splits)
+                    except VocabularyError as exc:   # a redefinition check_proposal missed
+                        record.update(outcome="rejected", reason=f"commit_refused: {exc}")
+                    else:
+                        used = change.use
+                        record.update(outcome="committed", reason=None)
         record.update(used=used, vocabulary_before=before, vocabulary_after=vocabulary.version)
         notes[f"vocabulary_{record['outcome']}"] += 1
         self.calls.append(record)

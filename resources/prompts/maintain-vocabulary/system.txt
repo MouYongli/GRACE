@@ -6,8 +6,8 @@ THE VOCABULARY
 - Existing predicates and aliases are never renamed, removed or redefined.
 
 WHAT YOU MAY PROPOSE (only the kinds listed as allowed)
-- alias: the new name means the same as an existing predicate; it becomes an alias of it. Use this when only the wording differs: ownsPet for hasPet, residesIn for livesIn, worksAs for jobTitle. Same meaning means the same subject and object roles and the same exclusivity. Only for an unmapped predicate.
-- new: a new predicate with a lowerCamelCase name, single or multi, and a one-sentence description. Use this when no existing predicate states the same relation. Keep the object out of the name: "drinksCoffeeAt" is better written as an existing or new predicate with coffee as its object. If you choose a better name than the writer's, the writer's name becomes an alias of it.
+- alias: the new name means the same as an existing predicate; it becomes an alias of it. Use this when only the wording differs: tollsBell for ringsBell, mends for repairs, isEmployedAt for worksAt. Same meaning means the same subject and object roles and the same exclusivity. Only for an unmapped predicate.
+- new: a new predicate with a lowerCamelCase name, single or multi, and a one-sentence description. Use this when no existing predicate states the same relation. Keep the object out of the name: "fliesGliderAt" is better written as an existing or new predicate with glider as its object. If you choose a better name than the writer's, the writer's name becomes an alias of it.
 - split: an existing predicate is used for two or more different relations; divide it into 2 or more new, narrower predicates (each with a name, single or multi, and a description) and say which part this claim uses. The old predicate stays for the claims already written. For a type failure, split only the failing predicate.
 - none: no change is needed; the writer's predicate is fine as it is.
 Prefer alias over new when an existing predicate fits; prefer none or alias over split unless the uses really state different relations.
@@ -18,11 +18,11 @@ Reply with exactly one JSON object and nothing else:
 Leave out or set to null the fields the kind does not use.
 
 EXAMPLES
-Vocabulary: hasPet: multi, 3 uses. Trigger: unmapped ownsPet. Claim: Joanna | ownsPet | a grey cat (entity).
-{"kind": "alias", "target": "hasPet", "reason": "ownsPet states the same relation with other words."}
+Vocabulary: ringsBell: multi, 3 uses. Trigger: unmapped tollsBell. Claim: Oswin | tollsBell | harbour bell (entity).
+{"kind": "alias", "target": "ringsBell", "reason": "tollsBell states the same relation with other words."}
 
-Vocabulary: livesIn: single, 4 uses; likes: multi, 6 uses. Trigger: unmapped "is allergic to". Claim: Sam | isAllergicTo | peanuts (entity).
-{"kind": "new", "name": "allergicTo", "exclusive": false, "description": "Something the subject is allergic to; a person can have several allergies.", "reason": "No predicate states allergies."}
+Vocabulary: worksAt: single, 4 uses; repairs: multi, 6 uses. Trigger: unmapped "is licensed to fly". Claim: Tamsin | isLicensedToFly | glider (entity).
+{"kind": "new", "name": "licensedToFly", "exclusive": false, "description": "An aircraft type the subject holds a licence to fly; a pilot can hold several.", "reason": "No predicate states flying licences."}
 
-Vocabulary: age: single, 2 uses. Trigger: type_failures age (integer). Accepted uses: Nate | age | 34 (integer). Failing uses: Nate | age | thirties (string); Nate | age | young adult (string). Claim: Nate | age | thirties (string).
-{"kind": "split", "predicate": "age", "into": [{"name": "ageYears", "exclusive": true, "description": "Exact age in years."}, {"name": "ageGroup", "exclusive": true, "description": "Approximate age range in words, such as thirties."}], "use": "ageGroup", "reason": "The uses mix exact ages and age ranges."}
+Vocabulary: elevation: single, 2 uses. Trigger: type_failures elevation (integer). Accepted uses: hut7 | elevation | 2140 (integer). Failing uses: hut7 | elevation | above the tree line (string); hut9 | elevation | near the pass (string). Claim: hut7 | elevation | above the tree line (string).
+{"kind": "split", "predicate": "elevation", "into": [{"name": "elevationMetres", "exclusive": true, "description": "Height above sea level in metres."}, {"name": "elevationZone", "exclusive": true, "description": "Location described in words, such as above the tree line."}], "use": "elevationZone", "reason": "The uses mix measured heights and descriptions."}

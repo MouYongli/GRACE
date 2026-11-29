@@ -121,10 +121,13 @@ class LocalVocabulary:
             return None
         if normalised in self.current:
             return normalised
-        try:
-            return self.current.resolve(normalised)   # an alias in its normalised form (T032)
-        except VocabularyError:
-            return None
+        # An alias the maintenance call committed (T032; stored in normalised form) also matches
+        # a surface variant of it. Seed aliases are not matched this way, so that the behaviour
+        # without the call is exactly as before T032.
+        for item in self.aliases:
+            if item["alias"] == normalised and item["target"] in self.current:
+                return item["target"]
+        return None
 
     def _next_label(self) -> str:
         return f"{self.seed.version}+{len(self.steps()) + 1}"

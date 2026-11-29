@@ -215,6 +215,28 @@ class BudgetAndFallbackTest(unittest.TestCase):
                          ["ok", "invalid_output", "failed"])
 
 
+    def test_a_commit_refused_by_the_vocabulary_is_rejected_and_falls_back(self):
+        from unittest import mock
+
+        from grace.context.pipeline.update.validate import LocalVocabulary
+        h = "t032-refused"
+        msgs = [message(h, 1, "Sam", "I collect stamps.")]
+        script = [patch(claim(1, "Sam", "collects", "stamps")),
+                  {"kind": "new", "name": "collectsItem", "exclusive": False, "reason": "-"}]
+        rig = Rig(msgs, script, config=config())
+        self.addCleanup(rig.close)
+        with mock.patch.object(LocalVocabulary, "commit",
+                               side_effect=VocabularyError("simulated redefinition")):
+            (result,) = rig.write_all()
+        (record,) = result.maintenance
+        self.assertEqual(record["outcome"], "rejected")
+        self.assertTrue(record["reason"].startswith("commit_refused: simulated redefinition"))
+        self.assertIsNone(record["used"])
+        self.assertEqual(result.notes["vocabulary_rejected"], 1)
+        self.assertEqual(predicates(rig), ["collects"])                # inline extension
+        self.assertEqual(rig.updater.vocabulary.steps(), [("v1+1", 1)])
+
+
 # ---------------------------------------------------------------------------------------------
 
 AGE = "t032-age"
