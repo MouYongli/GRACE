@@ -206,7 +206,7 @@ class ReflectionTest(unittest.TestCase):
     def test_citation_change_uses_claim_message_pairs(self):
         ch = metrics.gold_change(self.BEFORE, self.MENTION)
         self.assertEqual(ch["e_plus"], {("c1", "m3")})
-        rows_ok = metrics.view_content([(("w1",), ("m1", "m3"))], {"w1": "c1"})
+        rows_ok = metrics.view_content([(("w1",), ("m1", "m3#char=0,19"))], {"w1": "c1"})
         rows_old = metrics.view_content([(("w1",), ("m1",))], {"w1": "c1"})
         self.assertTrue(metrics.reflects("citation", ch, *rows_ok))
         self.assertFalse(metrics.reflects("citation", ch, *rows_old))

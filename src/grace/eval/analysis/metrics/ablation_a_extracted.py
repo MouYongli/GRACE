@@ -129,13 +129,14 @@ def gold_content(value: Mapping[str, Any]) -> tuple[frozenset[str], frozenset[tu
 def view_content(rows: Iterable[tuple[Iterable[str], Iterable[str]]],
                  claim_map: Mapping[str, str]) -> tuple[frozenset[str], frozenset[tuple]]:
     """(mapped gold claims, evidence pairs) of a writer view given per row its witness claims and
-    evidence messages; writer claims without a gold counterpart drop out."""
+    evidence; writer claims without a gold counterpart drop out. Writer evidence IDs may carry a
+    span (`m0039#char=0,19`); the message ID is the part before `#`."""
     claims: set[str] = set()
     pairs: set[tuple[str, str]] = set()
     for row_claims, row_evidence in rows:
         cs = {claim_map[c] for c in row_claims if c in claim_map}
         claims |= cs
-        pairs |= {(c, m) for c in cs for m in row_evidence}
+        pairs |= {(c, m.split("#", 1)[0]) for c in cs for m in row_evidence}
     return frozenset(claims), frozenset(pairs)
 
 
