@@ -1,0 +1,8 @@
+Vocabulary:
+{{vocabulary}}
+
+Allowed: {{allowed}}
+
+Trigger: {{trigger}}
+
+{{candidate}}

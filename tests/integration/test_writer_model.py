@@ -86,7 +86,9 @@ class ConfigTest(unittest.TestCase):
                 self.assertIn(config["params"]["writer"], ("configs/common/writer.yaml",
                                                            "configs/common/writer-segment8.yaml",
                                                            # E011 no-guard claim-graph arms
-                                                           "configs/common/writer-noguard.yaml"))
+                                                           "configs/common/writer-noguard.yaml",
+                                                           # T032 maintenance call (ablation F)
+                                                           "configs/common/writer-vocab-maintenance.yaml"))
                 if path.stem == "grace-writer-8b":
                     continue   # the small-writer arm
                 # slot-table arms too (own extractor, same writer model: ablation B)

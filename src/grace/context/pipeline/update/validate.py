@@ -17,8 +17,10 @@ fails a check is dropped with a reason (`Dropped`); the rest of the patch stands
   the name is reduced to lowerCamelCase and, under the `local` policy, added to a history-local
   extension of the vocabulary with the writer's exclusivity proposal (default multi-valued, the
   side that never supersedes); it is never redefined afterwards (plan 5.2: old definitions are
-  kept). Under the `drop` policy the item is dropped. Vocabulary maintenance by an LLM call
-  (aliases, splits; T032) is out of scope here.
+  kept). Under the `drop` policy the item is dropped. With the vocabulary-maintenance call
+  (T032, `vocab.py`; off in the main configuration) an unmapped predicate, or a predicate that
+  keeps failing its type check, first goes to the call, which may commit an alias, a new
+  predicate or a split; the item falls back to the rule above when nothing is committed.
 - **Objects.** Literal objects must have the canonical lexical form of their datatype; a few
   unambiguous forms are normalised (`20:45` -> `20:45:00`, `+3` -> `3`, `True` -> `true`).
 - **Valid time.** Bounds must be ISO dates or date-times of one datatype with start before end;
@@ -82,9 +84,15 @@ def predicate_name(text: str) -> str | None:
 class LocalVocabulary:
     """The seed vocabulary plus the predicates first used in this history.
 
-    Every extension produces a new `Vocabulary` with the label `<seed>+<n>`; change sets record the
-    label in force (contracts.md, "Claim graph": `vocabulary_version`), so that the engine can
-    invalidate views when it changes (plan 3.2, 5.2).
+    Every extension produces a new `Vocabulary` with the label `<seed>+<n>` (the n-th change of
+    this history); change sets record the label in force (contracts.md, "Claim graph":
+    `vocabulary_version`), so that the engine can invalidate views when it changes (plan 3.2,
+    5.2). A change is either one predicate added inline (`add`, today's local extension) or one
+    committed proposal of the vocabulary-maintenance call (`commit`, T032: predicates, aliases
+    and a split under one label). `added` lists every added predicate (`{name, exclusive,
+    version, vocabulary_version}`, plus `description` and `source` for those of the call);
+    `aliases` and `splits` list the call's aliases and splits. `at(label)` replays the changes,
+    so every label of the history stays readable.
     """
 
     def __init__(self, seed: Vocabulary, policy: str = "local"):
@@ -93,7 +101,9 @@ class LocalVocabulary:
         self.seed = seed
         self.policy = policy
         self.current = seed
-        self.added: list[dict] = []          # {name, exclusive, version}
+        self.added: list[dict] = []          # {name, exclusive, version, vocabulary_version}
+        self.aliases: list[dict] = []        # {alias, target, version, vocabulary_version}
+        self.splits: list[dict] = []         # {predicate, into, version, vocabulary_version}
         self.uses: Counter = Counter()
 
     @property
@@ -107,9 +117,27 @@ class LocalVocabulary:
         except VocabularyError:
             pass
         normalised = predicate_name(name)
-        if normalised is not None and normalised in self.current:
+        if normalised is None:
+            return None
+        if normalised in self.current:
             return normalised
+        # An alias the maintenance call committed (T032; stored in normalised form) also matches
+        # a surface variant of it. Seed aliases are not matched this way, so that the behaviour
+        # without the call is exactly as before T032.
+        for item in self.aliases:
+            if item["alias"] == normalised and item["target"] in self.current:
+                return item["target"]
         return None
+
+    def _next_label(self) -> str:
+        return f"{self.seed.version}+{len(self.steps()) + 1}"
+
+    def steps(self) -> list[tuple[str, int]]:
+        """(label, message version) of every change of this history, in order."""
+        seen: dict[str, int] = {}
+        for item in (*self.added, *self.aliases, *self.splits):
+            seen.setdefault(item["vocabulary_version"], item["version"])
+        return sorted(seen.items(), key=lambda kv: _label_index(kv[0]))
 
     def add(self, name: str, exclusive: bool, version: int) -> str | None:
         """Add predicate `name` (normalised) under the local policy; None under `drop`."""
@@ -118,14 +146,63 @@ class LocalVocabulary:
             return None
         if normalised in self.current:
             return normalised
-        label = f"{self.seed.version}+{len(self.added) + 1}"
+        label = self._next_label()
         self.current = self.current.extend(label, predicates={normalised: bool(exclusive)})
         self.added.append({"name": normalised, "exclusive": bool(exclusive), "version": version,
                            "vocabulary_version": label})
         return normalised
 
+    def commit(self, version: int, predicates: Sequence[Mapping] = (),
+               aliases: Mapping[str, str] | None = None,
+               splits: Mapping[str, Sequence[str]] | None = None) -> str:
+        """Commit one validated proposal of the vocabulary-maintenance call as one new version:
+        `predicates` are `{name, exclusive, description}` with normalised names. Returns the new
+        label. Raises VocabularyError when the proposal would redefine anything."""
+        label = self._next_label()
+        self.current = self.current.extend(
+            label, predicates={p["name"]: bool(p["exclusive"]) for p in predicates},
+            aliases=dict(aliases or {}), splits={k: tuple(v) for k, v in (splits or {}).items()})
+        for p in predicates:
+            self.added.append({"name": p["name"], "exclusive": bool(p["exclusive"]),
+                               "version": version, "vocabulary_version": label,
+                               "description": p.get("description") or "",
+                               "source": "maintenance"})
+        for alias, target in (aliases or {}).items():
+            self.aliases.append({"alias": alias, "target": target, "version": version,
+                                 "vocabulary_version": label})
+        for name, parts in (splits or {}).items():
+            self.splits.append({"predicate": name, "into": list(parts), "version": version,
+                                "vocabulary_version": label})
+        return label
+
+    def descriptions(self) -> dict[str, str]:
+        """Descriptions of the predicates the maintenance call added."""
+        return {a["name"]: a["description"] for a in self.added if a.get("description")}
+
     def is_exclusive(self, predicate: str) -> bool:
         return self.current.predicates[predicate].exclusive
+
+    def _replay(self, upto: str | None = None) -> Vocabulary:
+        groups: dict[str, dict] = {}
+        for item in self.added:
+            groups.setdefault(item["vocabulary_version"], {"p": {}, "a": {}, "s": {}})[
+                "p"][item["name"]] = item["exclusive"]
+        for item in self.aliases:
+            groups.setdefault(item["vocabulary_version"], {"p": {}, "a": {}, "s": {}})[
+                "a"][item["alias"]] = item["target"]
+        for item in self.splits:
+            groups.setdefault(item["vocabulary_version"], {"p": {}, "a": {}, "s": {}})[
+                "s"][item["predicate"]] = tuple(item["into"])
+        vocabulary = self.seed
+        for label in sorted(groups, key=_label_index):
+            g = groups[label]
+            vocabulary = vocabulary.extend(label, predicates=g["p"], aliases=g["a"],
+                                           splits=g["s"])
+            if label == upto:
+                return vocabulary
+        if upto is not None:
+            raise VocabularyError(f"vocabulary version {upto!r} is not one of this history's")
+        return vocabulary
 
     def at(self, label: str) -> Vocabulary:
         """The vocabulary that carried the version label `label` in this history (the seed or
@@ -135,17 +212,16 @@ class LocalVocabulary:
             return self.seed
         if label == self.current.version:
             return self.current
-        vocabulary = self.seed
-        for item in self.added:
-            vocabulary = vocabulary.extend(item["vocabulary_version"],
-                                           predicates={item["name"]: item["exclusive"]})
-            if item["vocabulary_version"] == label:
-                return vocabulary
-        raise VocabularyError(f"vocabulary version {label!r} is not one of this history's")
+        return self._replay(label)
 
     def to_record(self) -> dict:
-        return {"seed": self.seed.version, "policy": self.policy, "added": list(self.added),
-                "uses": dict(sorted(self.uses.items()))}
+        record = {"seed": self.seed.version, "policy": self.policy, "added": list(self.added),
+                  "uses": dict(sorted(self.uses.items()))}
+        if self.aliases:
+            record["aliases"] = list(self.aliases)
+        if self.splits:
+            record["splits"] = list(self.splits)
+        return record
 
     @classmethod
     def from_record(cls, seed: Vocabulary, record: Mapping) -> LocalVocabulary:
@@ -153,12 +229,20 @@ class LocalVocabulary:
             raise ValueError(f"local vocabulary was built on seed {record.get('seed')!r}, not "
                              f"{seed.version!r}")
         out = cls(seed, record.get("policy", "local"))
-        for item in record.get("added", ()):
-            out.current = out.current.extend(item["vocabulary_version"],
-                                             predicates={item["name"]: item["exclusive"]})
-            out.added.append(dict(item))
+        out.added = [dict(item) for item in record.get("added", ())]
+        out.aliases = [dict(item) for item in record.get("aliases", ())]
+        out.splits = [dict(item) for item in record.get("splits", ())]
+        out.current = out._replay()
         out.uses.update(record.get("uses", {}))
         return out
+
+
+def _label_index(label: str) -> int:
+    """n of a history-local label `<seed>+<n>`."""
+    try:
+        return int(label.rsplit("+", 1)[1])
+    except (IndexError, ValueError):
+        raise VocabularyError(f"{label!r} is not a history-local vocabulary label") from None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -430,13 +514,17 @@ def _span(message: Message, quote: str | None, notes: Counter) -> Span | None:
 
 
 def resolve_patch(patch: ClaimPatch, messages: Sequence[Message], vocabulary: LocalVocabulary,
-                  entities: EntityTable, handles: Mapping[str, str]) -> Resolution:
-    """Resolve every item of `patch` against the unit `messages` (numbered from 1)."""
+                  entities: EntityTable, handles: Mapping[str, str],
+                  maintenance=None) -> Resolution:
+    """Resolve every item of `patch` against the unit `messages` (numbered from 1).
+
+    `maintenance` is the vocabulary-maintenance call of the history (`vocab.Maintainer`, T032),
+    or None (the main configuration: the behaviour is then exactly as before T032)."""
     out = Resolution()
     local_messages: dict[str, int] = {}
     for i, item in enumerate(patch.claims, start=1):
         where = f"claims[{i}]"
-        resolved = _resolve_claim(item, where, messages, vocabulary, entities, out)
+        resolved = _resolve_claim(item, where, messages, vocabulary, entities, out, maintenance)
         if resolved is not None:
             out.claims.append(resolved)
             if item.local_id is not None:
@@ -458,7 +546,7 @@ def resolve_patch(patch: ClaimPatch, messages: Sequence[Message], vocabulary: Lo
 
 def _resolve_claim(item: PatchClaim, where: str, messages: Sequence[Message],
                    vocabulary: LocalVocabulary, entities: EntityTable,
-                   out: Resolution) -> ResolvedClaim | None:
+                   out: Resolution, maintenance=None) -> ResolvedClaim | None:
     message = messages[item.message - 1]
     try:
         if item.object_type == "entity":
@@ -467,8 +555,15 @@ def _resolve_claim(item: PatchClaim, where: str, messages: Sequence[Message],
             obj = resolve_value(item.object, item.object_type)
     except EntryError as exc:
         out.dropped.append(Dropped(where, "bad_object", str(exc)))
+        if maintenance is not None:   # a type failure of the item's predicate (T032)
+            maintenance.note_bad_object(vocabulary.resolve(item.predicate), item, message)
         return None
     predicate = vocabulary.resolve(item.predicate)
+    if maintenance is not None:   # T032: may commit an alias, a new predicate or a split
+        if predicate is None:
+            predicate = maintenance.unmapped(item, message, vocabulary, out.notes)
+        else:
+            predicate = maintenance.check_type(predicate, item, message, vocabulary, out.notes)
     if predicate is None:   # only an item that passed every other check extends the vocabulary
         predicate = vocabulary.add(item.predicate, bool(item.exclusive), message.version)
         if predicate is None:
@@ -476,6 +571,8 @@ def _resolve_claim(item: PatchClaim, where: str, messages: Sequence[Message],
             return None
         out.notes["new_predicate"] += 1
     vocabulary.uses[predicate] += 1
+    if maintenance is not None:
+        maintenance.accepted(predicate, item)
     valid_time, note = resolve_valid_time(item.valid_from, item.valid_until,
                                           item.time_expression)
     if note:

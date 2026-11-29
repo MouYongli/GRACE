@@ -206,3 +206,18 @@ prompts:
       assistant offer of a value for something the user required is also written on the subject
       and predicate of the requirement with function offer (D010 option B), so that the guard
       compares them.
+  maintain-vocabulary:
+    call_type: vocabulary
+    sha256: 0f40aca67eb43790c4a70a1009fc8be1c640a36e31b5bf8d91b22c25ac936613
+    schema: llm/maintain-vocabulary  # resources/schemas/llm/maintain-vocabulary.json
+    schema_sha256: 35db5d0ed1656b1b3eb041d2bebc622ba52cfb28a0dac73d1f4c99119a98f653
+    note: >-
+      Vocabulary-maintenance call (T032, plan 5.2 and 5.6; src/grace/context/pipeline/update/
+      vocab.py), off in the main configuration (writer config key vocabulary_maintenance). Called
+      when a claim item names a predicate with no mapping, or a predicate keeps failing its type
+      check; at most one call per message. Variables: vocabulary (the vocabulary in force: name,
+      single or multi, uses, aliases, splits, descriptions), allowed (proposal kinds), trigger,
+      candidate (the item, its quote and message; for a type trigger also accepted and failing
+      uses). Output: one proposal (alias, new, split or none), validated and committed by the
+      program. Examples use invented names and facts, checked against every benchmark
+      history and the change-sequence templates (PR #212 review).

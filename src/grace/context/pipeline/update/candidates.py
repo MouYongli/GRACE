@@ -6,7 +6,9 @@ comes from views, staleness marks or fingerprints, which `pipeline/update/` cann
 (structure.md: `update/` imports only `memory/`).
 
 - **Predicates**: every predicate of the vocabulary in force (seed plus history-local), with its
-  exclusivity and aliases, the most used first, at most `max_predicates`.
+  exclusivity and aliases, the most used first, at most `max_predicates`. A predicate the
+  vocabulary-maintenance call split (T032) is listed with its parts, which the writer should use
+  instead; without splits the lines are exactly as before.
 - **Entities**: entity IDs that occur as subject, entity object or speaker of a currently accepted
   claim, ranked by word overlap with the unit and then by recency, at most `max_entities`.
 - **Known claims**: currently accepted claims, each under a handle `k<i>` valid for this call only,
@@ -20,7 +22,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from grace.context.memory.graph.entries import Claim, Entity, Value
 from grace.context.memory.graph.store import GraphState
@@ -77,6 +79,7 @@ class Candidates:
     predicates: tuple[tuple[str, bool, tuple[str, ...]], ...]
     entities: tuple[str, ...]
     claims: tuple[KnownClaim, ...]
+    splits: Mapping[str, tuple[str, ...]] = field(default_factory=dict)   # T032
 
     @property
     def handles(self) -> dict[str, str]:
@@ -88,6 +91,8 @@ class Candidates:
             line = f"- {name}: {'single' if exclusive else 'multi'}"
             if aliases:
                 line += " (also: " + ", ".join(aliases) + ")"
+            if name in self.splits:
+                line += " (split into " + ", ".join(self.splits[name]) + "; use those)"
             out.append(line)
         return "\n".join(out) or "(none yet)"
 
@@ -159,7 +164,8 @@ def build_candidates(state: GraphState, vocabulary: Vocabulary, unit_text: str, 
             if e is not None:
                 entity_touch[e] = max(entity_touch.get(e, 0), touched)
     ranked = sorted(entity_touch, key=lambda e: (-len(unit_words & words(e)), -entity_touch[e], e))
-    return Candidates(predicates, tuple(sorted(ranked[:max_entities])), tuple(known))
+    splits = {p: tuple(v) for p, v in vocabulary.splits.items() if p in names}
+    return Candidates(predicates, tuple(sorted(ranked[:max_entities])), tuple(known), splits)
 
 
 def unit_text(texts: Sequence[str]) -> str:

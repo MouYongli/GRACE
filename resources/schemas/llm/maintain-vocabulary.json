@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grace/llm/maintain-vocabulary.json",
+  "title": "Output of the vocabulary-maintenance call (plan 5.2, 5.6; T032): one proposal, an alias, a new predicate, a split or none",
+  "type": "object",
+  "properties": {
+    "kind": {"enum": ["alias", "new", "split", "none"]},
+    "target": {"type": ["string", "null"], "minLength": 1, "maxLength": 80},
+    "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 80},
+    "exclusive": {"type": ["boolean", "null"]},
+    "description": {"type": ["string", "null"], "maxLength": 300},
+    "predicate": {"type": ["string", "null"], "minLength": 1, "maxLength": 80},
+    "into": {
+      "type": ["array", "null"],
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 80},
+          "exclusive": {"type": "boolean"},
+          "description": {"type": "string", "maxLength": 300}
+        },
+        "required": ["name", "exclusive"],
+        "additionalProperties": false
+      }
+    },
+    "use": {"type": ["string", "null"], "minLength": 1, "maxLength": 80},
+    "reason": {"type": "string", "maxLength": 300}
+  },
+  "required": ["kind", "reason"],
+  "additionalProperties": false
+}
