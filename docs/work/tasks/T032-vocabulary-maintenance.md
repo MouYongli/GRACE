@@ -31,3 +31,4 @@ The vocabulary-maintenance call of plan sections 5.2 and 5.6: triggered when a c
 
 - 2026-11-23: created from the full project DAG.
 - 2026-11-24: renamed from `T032-vocabulary-role.md` and retitled to follow the plan terminology (an LLM call, not a role).
+- 2026-11-29: D011 accepted with a narrowed scope (user decision). Worker session `w01-T032` (directed by the integration owner of round 2026-11-29, no manager layer) on `task/T032-vocabulary-maintenance`; Issue #209. Note: since PR #195 a vocabulary change invalidates only the views of predicates whose profile changed (entity merges still invalidate the whole store); the scope line above about invalidating all standing views predates that change.

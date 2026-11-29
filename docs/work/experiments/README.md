@@ -29,6 +29,7 @@ The design is written before the first formal run and is not changed afterwards 
 | [E019](E019-formal-longmemeval.md) | Formal run: LongMemEval-S | Three strata of the adverse single-read setting |
 | [E020](E020-formal-optional.md) | Formal run: optional benchmarks and systems | HaluMem-Medium, MemoryAgentBench, Mem0g and Graphiti (optional) |
 | [E021](E021-robustness.md) | Robustness checks | Main conclusions under other models and settings |
+| [E022](E022-reader-scale.md) | Reader scale: Qwen3-32B planning and answering | All systems read with Qwen3-32B on development data, before the configuration lock |
 
 
 ## Template
