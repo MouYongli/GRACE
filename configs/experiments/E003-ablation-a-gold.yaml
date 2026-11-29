@@ -1,0 +1,136 @@
+# E003 · Ablation A on gold graphs (plan 3.4, 5.4, 6.4, 7.3 ablation A; RQ2; experiment file
+# docs/work/experiments/E003-ablation-a-gold.md). Driver: `uv run python -m grace.cli.ablation_a`.
+# Stage `probe`, CPU only, no model call, no question: the replay probe checks every binding's
+# resident view at every read point (docs/research/change-sequences.md section 5).
+# Written before the first formal run; later changes are logged in the experiment file.
+experiment: E003
+seed: 0                  # the replay is deterministic; recorded in run.json (bootstrap seed below)
+run_worker: w01-E003     # run directories: runs/E003/artifacts/w01-E003/E003/<run-id>
+
+benchmark:
+  slug: change-seq
+  split: dev
+  # As E005: configs/benchmarks/change-seq.yaml is not bound yet, so the development set of run
+  # T015-devmodel-20261125T192037Z (generator changeseq-generator-2, development families only)
+  # is read with this inline benchmark config. Paths are relative to PROJECT_ROOT. E003 reads only
+  # the event log (events.jsonl), the bindings, the generator's labels and meta.json of each
+  # sequence; no message text, no rendered surface (so the T016 sequence audit does not bear on
+  # it; user decision 2026-11-29).
+  config:
+    benchmark: change-seq
+    version: dataset
+    data_root: runs/T015/artifacts/T015-devmodel-20261125T192037Z
+    manifest_sha256: 9b147185381de5982ad94560e27d8eb1b20e1d7c41347db6cc66a736355c515a
+    splits:
+      dev:
+        kind: development
+        rule: every sequence of the T015 model-rendered development set
+        counts: {histories: 25, messages: 5000, read_tasks: 1145, gold: 9422}
+        histories:
+          - train-travel-rho10-L200-000
+          - train-travel-rho10-L200-001
+          - flight-travel-rho10-L200-000
+          - flight-travel-rho10-L200-001
+          - car-rental-rho10-L200-000
+          - car-rental-rho10-L200-001
+          - hotel-stay-rho10-L200-000
+          - hotel-stay-rho10-L200-001
+          - apartment-search-rho10-L200-000
+          - apartment-search-rho10-L200-001
+          - train-travel-rho1-L200-000
+          - train-travel-rho3-L200-000
+          - train-travel-rho30-L200-000
+          - flight-travel-rho1-L200-000
+          - flight-travel-rho3-L200-000
+          - flight-travel-rho30-L200-000
+          - car-rental-rho1-L200-000
+          - car-rental-rho3-L200-000
+          - car-rental-rho30-L200-000
+          - hotel-stay-rho1-L200-000
+          - hotel-stay-rho3-L200-000
+          - hotel-stay-rho30-L200-000
+          - apartment-search-rho1-L200-000
+          - apartment-search-rho3-L200-000
+          - apartment-search-rho30-L200-000
+
+# Gold graph: built from the event log (`eval/datasets/changeseq/gold.build_store`, one change
+# set per version), cross-checked against the stored graph/changesets.jsonl of the sequence. The
+# generator's per-message labels (labels.jsonl) are cross-checked against `gold_staleness`
+# recomputed from the log. Entity IDs of the generator are kept (no surface labels: no text is
+# read, and staleness does not depend on labels).
+gold:
+  check_stored_graph: true
+  check_labels: true
+
+# Resident views: one per gold binding (bindings.jsonl, 15 per sequence; V1..V6 -> list, current,
+# count, constraints, pending, choice), built with the frozen view code at the end of the setup
+# episode (version L0 = meta.world.setup_length) and kept for the rest of the sequence. View
+# settings as E005 (the gold-graph convention of the T019 replay): configs/views/default.yaml
+# with the entity families reading the `inform` of the authority speaker `user`, and the choice
+# predicate of the generator grammar. Template rendering only (no model call); LLM rendering cost
+# is estimated from E005 (rebuild_tokens below).
+views:
+  base_config: configs/views/default.yaml
+  state_speaker: user
+  choice_predicate: selectedService
+  rendering: template
+
+# The nine arms of configs/views/staleness.yaml (eight strategies; claim-pattern push without and
+# with local filters). Each arm runs on its own view store over the same gold graph.
+arms_config: configs/views/staleness.yaml
+reference_arm: requery          # exact reference w.r.t. the claim graph (plan 5.4, 6.4)
+rebuild_arm: rebuild_every_turn # "agreement with full rebuild"
+
+# Read schedules. An instance is (read point r_j, view b) with interval (r_{j-1}, r_j]
+# (change-sequences.md section 5; the first interval starts at L0).
+#   per_turn: every version r > L0 (single-message intervals: every instance has one change type
+#             or none; the maximal decision surface). Primary.
+#   native:   the primary schedule of each sequence (meta.primary_schedule: A20d1 at density 10,
+#             the anchored schedule made for ablation A; U10 otherwise); read points are the
+#             distinct read_version values of the schedule file. Multi-message intervals, so a
+#             missed staleness carries to later reads; "mixed" stratum.
+schedules: [per_turn, native]
+primary_schedule: per_turn
+
+# Definitions (per arm, per instance; the reference is computed on the arm's own views, as they
+# were after the previous read, by re-query and fingerprint comparison, staleness.base.compare):
+#   stale       reference level answer or citation
+#   missed      stale and the view was not maintained at the read (or eagerly in the interval),
+#               or answer-stale and the arm decided citation only
+#   carried     stale and already missed at the previous read (unsound arms only); the primary
+#               miss rate excludes carried instances, the exposure rate includes them
+#   over-marked reference none and the arm decided stale (its flags from the write-side marks of
+#               the interval, an eager rebuild, or its fingerprint verdict if it re-queries)
+# Secondary, end-to-end reference: the generator's gold staleness from the event log
+# (GoldStaleness.stale(binding, cut-off, r)); finding F1 of T019 may separate the two references.
+sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters, requery,
+             push_confirm]   # must show 0 misses; any miss stops the report (bug)
+
+# Rebuild tokens: rebuilds (full + local) per arm, and units rendered times the mean LLM tokens
+# (input + output) per rendered unit measured in E005's llm arm at budget 1024 (rerun with the
+# fixed rendering check; system run below, relative to runs_root): render calls of calls.jsonl
+# over units rendered of views/view_events.jsonl. Template serialisation: 0 LLM tokens.
+rebuild_tokens:
+  e005_llm_run: E005/artifacts/manager/E005/E005-20261126T024149Z-4287
+
+# D008 overturn test (plan 4.2 RQ2; phase-2 gate): over-marking rate of claim-pattern-level
+# decisions against predicate-level decisions, paired over the same fresh instances. The RQ2
+# granularity hypothesis is overturned if claim-pattern push without local filters does not
+# over-mark less than predicate level, i.e. the upper bound of the 95% interval of
+# (claim_pattern - predicate_level) on the primary schedule is >= 0. Reported also for
+# claim_pattern_filters and for the native schedule.
+d008:
+  contrasts:
+    - [claim_pattern, predicate_level]
+    - [claim_pattern_filters, predicate_level]
+    - [claim_pattern_filters, claim_pattern]
+  decision_contrast: [claim_pattern, predicate_level]
+
+comparison:
+  bootstrap:
+    resamples: 10000
+    seed: 20261129
+    cluster_unit: family       # configs/common/scorers.yaml change-seq cluster_unit (D002)
+    sensitivity_units: [sequence]
+
+processes: 25                  # sequences replayed in parallel (CPU)
