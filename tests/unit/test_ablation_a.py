@@ -109,10 +109,21 @@ class LoaderAndReplayTest(unittest.TestCase):
         self.assertTrue(all(e["missed"] for e in es if e["ref"] != "none"))
         self.assertTrue(any(e["carried"] for e in es))
 
-    def test_reference_arm_does_not_over_mark_and_ladder_holds(self):
+    def test_construction_check_confirming_arms_cannot_over_mark(self):
+        # By construction: the verdict of requery and push_confirm is the same fingerprint
+        # comparison as the reference, so 0 over-marking and 0 misses are not findings.
+        for arm in ("requery", "push_confirm"):
+            es = self.entries(arm)
+            self.assertEqual(sum(e["over"] for e in es), 0, arm)
+            self.assertTrue(all(e["decided"] == e["ref"] for e in es if e["checked"]), arm)
+        # push_confirm's informative number is its flag rate (views sent to confirmation).
+        flagged = sum(e["flag"] != "none" for e in self.entries("push_confirm")
+                      if e["ref"] == "none")
+        filters = sum(e["over"] for e in self.entries("claim_pattern_filters"))
+        self.assertEqual(flagged, filters)
+
+    def test_ladder_holds(self):
         over = {a: sum(e["over"] for e in self.entries(a)) for a in self.arms}
-        self.assertEqual(over["requery"], 0)
-        self.assertEqual(over["push_confirm"], 0)
         self.assertGreaterEqual(over["predicate_level"], over["claim_pattern"])
         self.assertGreaterEqual(over["claim_pattern"], over["claim_pattern_filters"])
         fresh = sum(e["ref"] == "none" for e in self.entries("rebuild_every_turn"))
@@ -137,6 +148,31 @@ class LoaderAndReplayTest(unittest.TestCase):
         s = next(x for x in self.summaries if x["arm"] == "rebuild_every_turn")
         reads = self.seq.length - self.seq.setup_length
         self.assertEqual(s["events_by_action"], {"full_rebuild": reads * len(self.seq.bindings)})
+
+
+class NativeScheduleTest(unittest.TestCase):
+    """Read points of the stored schedule: multi-write intervals and carried misses."""
+
+    def test_multi_write_intervals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            seq_dir = write_dataset(Path(tmp)) / "sequences" / SID
+            seq = load_gold_sequence(seq_dir)
+            config = cli.load_experiment(CONFIG)
+            arms = load_arms(REPO_ROOT / config["arms_config"])
+            points = cli.schedule_points(seq, seq_dir, "native")
+            self.assertTrue(any(b - a > 1 for a, b in zip(points, points[1:], strict=False)))
+            instances, _ = cli.replay_sequence(
+                seq, points, arms, cli.view_config(config), reference_arm="requery",
+                rebuild_arm="rebuild_every_turn", schedule="native",
+                repaired=config["repaired_variants"])
+        self.assertEqual(len(instances), len(points) * len(seq.bindings))
+        self.assertTrue(any(r["version"] - r["previous"] > 1 for r in instances))
+        for arm in config["sound_arms"]:
+            es = [metrics.arm_entry(r, arm) for r in instances]
+            self.assertEqual(sum(e["missed"] for e in es), 0, arm)
+            self.assertTrue(all(e["agree_all"] for e in es), arm)
+        stale = [metrics.arm_entry(r, "never_invalidate") for r in instances]
+        self.assertTrue(any(e["carried"] for e in stale))
 
 
 class ProbeRunTest(unittest.TestCase):
@@ -168,6 +204,11 @@ class ProbeRunTest(unittest.TestCase):
             self.assertEqual(m["rebuild_cost"]["e005"]["tokens_per_call"], 250.0)
             self.assertIn("overturned", m["d008"]["overturn_test"])
             self.assertEqual(m["rebuild_cost"]["arms"]["never_invalidate"]["rebuilds"], 0)
+            # Negative: an unsound arm declared sound makes the soundness check fail.
+            wrong = {**config, "sound_arms": [*config["sound_arms"], "never_invalidate"]}
+            bad = metrics.summarise(run_dir, wrong, root / "e005")
+            self.assertFalse(bad["soundness"]["ok"])
+            self.assertGreater(bad["soundness"]["misses"]["never_invalidate"], 0)
 
     def test_refuses_a_held_out_split(self):
         config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))

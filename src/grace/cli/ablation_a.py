@@ -258,6 +258,11 @@ def replay_sequence(seq: GoldSequence, points: Sequence[int], arms: Mapping[str,
                                      bool(check.checked), maintained, action, missed, carried,
                                      over]
                 missed_before[arm][vid] = missed
+                # An arm that did not miss must serve the reference state after the read (guards
+                # against an eager arm that skipped a write inside a multi-write interval).
+                if not missed and compare(after, evaluations[vid]).level != "none":
+                    raise AssertionError(f"{sid} v{r} {vid} {arm}: not missed, but the view after "
+                                         "the read differs from the re-query reference")
         full = stores[rebuild_arm]
         for vid in gold_id:
             target = full.get(vid)
@@ -419,7 +424,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     if args.command == "probe":
-        run_dir, status = run_probe(args.config, args.schedule, processes=args.processes)
+        command = " ".join(["python", "-m", "grace.cli.ablation_a",
+                            *(shlex.quote(a) for a in (argv if argv is not None
+                                                       else sys.argv[1:]))])
+        run_dir, status = run_probe(args.config, args.schedule, processes=args.processes,
+                                    command=command)
         print(f"{run_dir}: {status}")
         return 0 if status == "completed" else 1
     config = load_experiment(args.config)
