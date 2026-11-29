@@ -34,7 +34,7 @@ Written on 2026-11-28 before the first formal run (worker session `w01-E010`, Is
 
 ## Runs
 
-Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/report.yaml`; arm and benchmark in brackets. Qwen3-8B (8252), Qwen3-32B writer (8253) and Qwen3-Embedding-0.6B (8251) shared servers of s00-super. Code `d42c721` for the change-seq system runs and the LoCoMo template-src read; `91640c6` for the other LoCoMo runs (differs from `d42c721` only in `compare`, which no run executes); score runs at `91640c6`, except the score run of the E006 reference read (`4b40`), which ran at `d42c721`.
+Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/report.yaml` (addendum runs of 2026-11-29: `.../w02-E010/E010/<run-id>/report.yaml`); arm and benchmark in brackets. Qwen3-8B (8252), Qwen3-32B writer (8253) and Qwen3-Embedding-0.6B (8251) shared servers of s00-super. Code `d42c721` for the change-seq system runs and the LoCoMo template-src read; `91640c6` for the other LoCoMo runs (differs from `d42c721` only in `compare`, which no run executes); score runs at `91640c6`, except the score run of the E006 reference read (`4b40`), which ran at `d42c721`.
 
 | Run ID | Date | Status | Code SHA | Report |
 | --- | --- | --- | --- | --- |
@@ -75,8 +75,31 @@ Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w01-E010/E010/<run-id>/repo
 | `E010-20261128T111556Z-9725` | 2026-11-28 | completed | `b209e4c` | follow-up: score of 8b84 |
 | `E010-20261128T111658Z-ce33` | 2026-11-28 | completed | `b209e4c` | follow-up: rescoring of 8465 at the current scorer (identical per read to 9a60) |
 | `E010-20261128T111659Z-4117` | 2026-11-28 | completed | `b209e4c` | follow-up: rescoring of the E006 reference read 24b4 (identical per read to 4b40) |
+| `E010-20261129T190031Z-e4f7` | 2026-11-29 | completed | `264b821` | addendum v2: read, template-src, LoCoMo, view replay `1e53` |
+| `E010-20261129T190033Z-3043` | 2026-11-29 | completed | `264b821` | addendum v2: read, template-nosrc, LoCoMo, `1e53` |
+| `E010-20261129T190035Z-0425` | 2026-11-29 | completed | `264b821` | addendum v2: read, llm-src, LoCoMo, `1e53` |
+| `E010-20261129T190143Z-fbfc` | 2026-11-29 | completed | `264b821` | addendum v2: read, llm-nosrc, LoCoMo, `1e53` |
+| `E010-20261129T190145Z-35cd` | 2026-11-29 | completed | `264b821` | addendum v2: read, rewrite-src, LoCoMo, `1e53` |
+| `E010-20261129T190147Z-32f5` | 2026-11-29 | completed | `264b821` | addendum v2: read, rewrite-nosrc, LoCoMo, `1e53` |
+| `E010-20261129T190149Z-d336` | 2026-11-29 | completed | `264b821` | addendum, supplementary: read, template-src, LoCoMo, v1 ingest `21cb`, current code |
+| `E010-20261129T190908Z-39f3` | 2026-11-29 | completed | `7a31044` | addendum, supplementary: read, llm-src, LoCoMo, v1 ingest `21cb`, current code |
+| `E010-20261129T190429Z-466e` | 2026-11-29 | failed | `264b821` (dirty) | addendum: score of e4f7, started with an uncommitted doc edit, not formal; replaced by aff5 |
+| `E010-20261129T190432Z-a89d` | 2026-11-29 | failed | `264b821` (dirty) | addendum: score of 3043, not formal (dirty); replaced by 3c76 |
+| `E010-20261129T190433Z-2c6d` | 2026-11-29 | failed | `264b821` (dirty) | addendum: score of d336, not formal (dirty); replaced by c706 |
+| `E010-20261129T190434Z-efc2` | 2026-11-29 | failed | `264b821` (dirty) | addendum: score of the E009 reference read 58b6, not formal (dirty); replaced by 3fb0 |
+| `E010-20261129T190444Z-aff5` | 2026-11-29 | completed | `7a31044` | addendum: score of e4f7 |
+| `E010-20261129T190445Z-3c76` | 2026-11-29 | completed | `7a31044` | addendum: score of 3043 |
+| `E010-20261129T190802Z-9dbd` | 2026-11-29 | completed | `7a31044` | addendum: score of 0425 |
+| `E010-20261129T190803Z-0bda` | 2026-11-29 | completed | `7a31044` | addendum: score of fbfc |
+| `E010-20261129T190804Z-14a3` | 2026-11-29 | completed | `7a31044` | addendum: score of 35cd |
+| `E010-20261129T190805Z-9977` | 2026-11-29 | completed | `7a31044` | addendum: score of 32f5 |
+| `E010-20261129T190447Z-3fb0` | 2026-11-29 | completed | `7a31044` | addendum: score of the E009 reference read `E009-20261129T063957Z-58b6` (main configuration on `1e53`, code `655059b`) |
+| `E010-20261129T190446Z-c706` | 2026-11-29 | completed | `7a31044` | addendum: score of d336 |
+| `E010-20261129T191210Z-26f0` | 2026-11-29 | completed | `7a31044` | addendum: score of 39f3 |
 
 ## Results
+
+**Superseded on LoCoMo by the addendum of 2026-11-29** (fixed view vocabulary, alpha-equivalent hit rule, final-writer ingest; section "Addendum 2026-11-29" below). The LoCoMo numbers in this section are kept as measured on `21cb` at `d42c721`/`91640c6`; the change-seq numbers were not rerun and stand as measured on the old engine.
 
 From completed runs only; budget 1024; numbers from the score runs' `metrics.json` and the two `summary.json` files. Intervals: 95% percentile bootstrap, 10,000 resamples, seed 20261128. With two LoCoMo conversations the conversation-cluster interval is degenerate, so the read-level interval is the one to read; on change-seq the family-cluster interval (5 families) is primary.
 
@@ -130,11 +153,63 @@ Template arms make no render call. On LoCoMo most fallbacks come from render cal
 
 ## Conclusion
 
+The LoCoMo part of this conclusion is superseded by the addendum of 2026-11-29 (below): on the fixed engine and the final-writer ingest, LLM rendering is worse than the template on LoCoMo and the view hit rate is 18%, not 0.
+
 As measured on development data at budget 1024, with extracted graphs and the main configuration's planner, the view content source made no measurable difference to the answering LLM. On LoCoMo, LLM rendering − template was −0.004 F1 [−0.020, +0.012], and on the controlled sequences +0.011 [−0.007, +0.028]. LLM rewriting from raw text was nominally best on both benchmarks (+0.011 and +0.019 against the template), but every interval includes zero. Source annotation did not help either: removing the message IDs from the state lines changed accuracy by less than one point in each source, with signs that differ between benchmarks. The LLM sources cost about 0.3 render calls per LoCoMo read (about 205 tokens per read for llm, 260 for rewrite) and 0.6 per change-seq read (about 290 and 340 tokens), against none for the template. This is consistent with E005's conclusion on gold graphs: template serialisation is not worse.
 
 Why the source barely matters here: standing views never served a read (hit rate 0 on both benchmarks), and the state lines that the sources rewrite are ad hoc query answers. They reach the context on only a quarter (LoCoMo) to three fifths (change-seq) of the reads, and about half of the presented queries return no rows. On the controlled sequences the extracted-graph views no longer beat the raw-text window (template − raw −0.019 [−0.082, +0.030]; E005 on gold graphs: +0.289). On LoCoMo the raw arm is a recency window that holds the gold evidence for only 5 of 302 reads at end of history (note under Results), so template-src − raw is not a comparison of views with raw text and is not stated as a result.
 
 The zero hit rate is largely an artefact of the hit rule, not a lack of views. On the controlled sequences, for 54% of reads the planner wrote a family's query with other variable names. A hit test modulo variable renaming would have matched them. On LoCoMo the corresponding figure is 18%, or 27% when the speaker in the attribution is also ignored. On this evidence the maintenance conclusions cannot yet rest on natural data. The hit rule is a design decision outside E010 and is listed under open items. Limits: one seed, one budget, development data; 5 of 25 controlled sequences; writer output differs between the change-seq arms in 5 to 8% of change sets; no judge; LoCoMo has only two conversations.
+
+## Addendum 2026-11-29: rerun on the fixed engine
+
+Approved by the user on 2026-11-29 before decision D009 (worker session `w02-E010`, branch `task/E010-fixed-engine`, Issue #170). PR #195 fixed the view store (it bound with the seed vocabulary instead of the writer's, so writer-added exclusive predicates got list/count views; vocabulary changes now invalidate per predicate), and the alpha-equivalent hit rule (`b209e4c`) had landed after E010. The v1 runs used the old view code and the pre-final-writer ingest `21cb`.
+
+**Design.** Config `configs/experiments/E010-ablation-c-extracted-v2.yaml` (committed at `264b821` before the runs): v1 with only the LoCoMo input changed. Arms, budget 1024, seed 0, prompts, answering model (Qwen3-8B, 8252), embeddings (8251), scorer and comparison are those of v1. LoCoMo input: the view replay `E009-20261129T063359Z-1e53` (code `ca46551`) of the final-writer shared ingest `E007-20261128T174115Z-1b02` (Qwen3-32B, session units, prompt `44bf11d6`). The read-time sources bind at read time with the vocabulary in force, so they depend on the code, not on the replayed `views/`. Reference row: the E009 main-configuration read on the same replay, `E009-20261129T063957Z-58b6` (resident views, code `655059b`). No writer call was made.
+
+**Deviations from v1.** (1) The change-seq target was not rerun. Each change-seq arm is a `system` run with per-turn reading, which needs the Qwen3-32B writer for every arm (no ingest snapshot exists for per-turn reading, so `replay_views` does not apply). The addendum assignment excluded writer calls. The v1 change-seq results stand as measured on the old engine and are not evidence for the fixed engine. (2) The LoCoMo raw arm was not rerun. It reads no snapshot and no view code (`full-history.yaml`), so the v1 run `428b` (score `f1e7`) is reused in the v2 comparison. It is still not a result (note under Results). (3) Two supplementary read runs on the v1 ingest `21cb` with current code (template-src `d336`, llm-src `39f3`) separate the code change from the input change. (4) Four score runs failed as not formal: they started while a documentation edit was uncommitted. They were rerun at `7a31044`, which differs from `264b821` only in this file.
+
+**Evidence.** Reports are under `$PROJECT_ROOT/runs/E010/artifacts/w02-E010/E010/<run-id>/report.yaml`. The paired statistics are in `.../w02-E010/E010-summary/locomo-1024-v2/summary.json`. The supplementary comparisons are in `.../E010-summary/locomo-1024-21cb-current-code/` and `.../locomo-1024-21cb-current-code-pair/`. Intervals are read-level (95% percentile, 10,000 resamples, seed 20261128), as in v1.
+
+**Answer accuracy, LoCoMo dev (308 reads), F1 [read CI]; invalid outputs in brackets.**
+
+| Arm | v1 (`21cb`, old code) | v2 (`1e53`, current code) | Score run (v2) |
+| --- | --- | --- | --- |
+| template-src | 0.338 [0.294, 0.383] | 0.343 [0.298, 0.387] (1) | `aff5` |
+| template-nosrc | 0.348 [0.304, 0.392] | 0.340 [0.296, 0.384] (0) | `3c76` |
+| llm-src | 0.335 [0.291, 0.380] | 0.324 [0.281, 0.368] (2) | `9dbd` |
+| llm-nosrc | 0.344 [0.300, 0.389] | 0.330 [0.286, 0.374] (0) | `0bda` |
+| rewrite-src | 0.349 [0.305, 0.394] | 0.354 [0.310, 0.399] (0) | `14a3` |
+| rewrite-nosrc | 0.356 [0.311, 0.401] | 0.357 [0.313, 0.402] (3) | `9977` |
+| main configuration (reference) | 0.342 (E006 `24b4`) | 0.339 [0.296, 0.383] (1) (E009 `58b6`) | `3fb0` |
+
+**Paired differences, old against new** (a − b, read CI; discordant reads a only / b only):
+
+| Pair | v1 LoCoMo | v2 LoCoMo | Stratum with state lines, v2 (reads) |
+| --- | --- | --- | --- |
+| llm-src − template-src (primary) | −0.004 [−0.020, +0.012], 17 / 12 | **−0.018 [−0.033, −0.006]**, 7 / 15 | −0.055 (101) |
+| rewrite-src − template-src | +0.011 [−0.005, +0.026], 25 / 11 | +0.012 [−0.007, +0.031], 29 / 14 | +0.035 (103) |
+| rewrite-src − llm-src | +0.014 [−0.005, +0.034], 24 / 18 | **+0.030 [+0.015, +0.046]**, 33 / 8 | +0.089 (104) |
+| template-src − template-nosrc | −0.009 [−0.021, +0.001], 10 / 14 | +0.003 [−0.007, +0.014], 12 / 9 | +0.007 (102) |
+| llm-src − llm-nosrc | −0.009 [−0.019, −0.000], 7 / 12 | −0.006 [−0.017, +0.004], 8 / 12 | −0.015 (104) |
+| rewrite-src − rewrite-nosrc | −0.006 [−0.019, +0.005], 11 / 10 | −0.003 [−0.012, +0.005], 14 / 13 | −0.010 (102) |
+
+**View hit rate, LoCoMo.** v1: 0 of 308 reads in every arm. v2: 53 to 55 of 308 reads (17% to 18%) across the view arms; template-src 54 (17.5%). The main configuration with resident views had 53. No read was served entirely by views. Hit presentations in template-src: 56 (`list` 53, `count` 2, `current` 1). Of the 242 view-eligible presentations, 186 had no hit: 36 had a near binding that differs also in attribution, 92 differed in more, and 58 had no near binding. Reads with a presented state line: 97 to 101 per arm (v1: 77 to 82). Empty query results: 144 to 152 of about 248 presentations.
+
+**Rendering check, wrong citations, cost, v2 LoCoMo** (`views/presentations.jsonl`, `calls.jsonl`):
+
+| Arm | Check: failed / checked LLM sentences | Fallback units / units | Rewrite sources outside the given messages | Answer citations outside the context | Render calls (invalid output) | Render input / output tokens |
+| --- | --- | --- | --- | --- | --- | --- |
+| llm-src | 30 / 563 (0.053) | 713 / 1,549 (0.460) | n/a | 2 / 491 | 167 (25) | 97,650 / 40,556 |
+| llm-nosrc | 74 / 669 (0.111) | 1,270 / 2,455 (0.517) | n/a | 2 / 505 | 224 (45) | 141,308 / 62,898 |
+| rewrite-src | n/a | 138 / 1,519 (0.091) | 9 / 993 | 2 / 462 | 166 (12) | 137,342 / 29,209 |
+| rewrite-nosrc | n/a | 185 / 1,546 (0.120) | 8 / 948 | 1 / 458 | 164 (15) | 138,737 / 29,513 |
+
+The units presented per arm roughly tripled against v1 (llm-src 561 → 1,549; template-nosrc and llm-nosrc present about 2,450). The final-writer graph returns more rows per query, and list-view hits present whole lists.
+
+**Code change or input change.** On the v1 ingest `21cb` with current code, template-src scores 0.348 with 49 hit reads. Against v1 `8465` that is +0.010 [+0.004, +0.018], 15 / 5. Against the hit-rule follow-up `f0fe` (alpha rule only, 47 hit reads) it is +0.004 [+0.001, +0.010], 6 / 2. On the same ingest, llm-src − template-src is 0.000 [−0.012, +0.013], 7 / 12, with 121 / 559 fallback units and 7 invalid of 97 render calls, close to v1. The view-vocabulary fix itself adds 2 hit reads on LoCoMo and no `current` view (hits stay `list`). The larger deficit of LLM rendering in v2 comes with the final-writer input: three times the rendered units, 15% of render calls rejected by the schema (v1: 6%), and 46% of units falling back to the template.
+
+**Addendum conclusion.** On the fixed engine with the final-writer ingest, on LoCoMo dev at budget 1024: LLM rendering − template is −0.018 F1 [−0.033, −0.006]. This has the same sign as v1, but the interval now excludes zero, so the template is better. LLM rewriting from raw text is still nominally best (+0.012 [−0.007, +0.031] against the template) and is now clearly better than LLM rendering (+0.030 [+0.015, +0.046]). Source annotation still makes no measurable difference in any source. Standing views now serve 17% to 18% of reads (v1: 0), almost all through list views. The change in the primary contrast is explained by the input, not the code: on the old ingest with current code it is 0.000. The change-seq evidence for the fixed engine is missing; it needs Qwen3-32B writer runs per arm. Limits: one seed, one budget, development data, two LoCoMo conversations, no judge.
 
 ## Log
 
@@ -146,3 +221,5 @@ The zero hit rate is largely an artefact of the hit rule, not a lack of views. O
 - 2026-11-28: recorded done with a remark by the integration owner (s00-super): PR #177 merged. Remark: budget 1,024 only and 5 of 25 controlled sequences; the view hit rule (exact query text) is an open design question put to the user; the LoCoMo raw-window arm is a recency window and not a comparator.
 - 2026-11-28: user decision on the view hit rule: a plan query hits a view when it equals the bound query modulo consistent variable renaming (alpha-equivalence); speaker, constants and structure must match. Implemented on `task/view-hit-rule`.
 - 2026-11-28: follow-up of the open hit-rule item (user decision 2026-11-28; worker session `w01-hitrule`, branch `task/view-hit-rule`): a plan's query now hits a view when it equals the bound query modulo a consistent, bijective renaming of variables (`src/grace/context/views/hitrule.py`, used by the resident store, the template-serialisation variant and the read-time sources). Read runs on the same ingest snapshot at `b209e4c` (reports under `$PROJECT_ROOT/runs/E010/artifacts/w01-hitrule/artifacts/E010/`): LoCoMo template-src view hit rate 0 -> 47 of 308 reads (15%; `list` 44, `count` 2, `current` 1), F1 0.338 -> 0.344 (paired +0.006, read CI [-0.001, +0.013], 14 better / 6 worse; on the 47 hit reads 0.342 -> 0.391); main configuration (resident views) 0 -> 49 of 308 reads, F1 0.342 -> 0.346 (paired +0.003 [-0.006, +0.014], 9 / 9), no read served entirely by views. Staleness on hits: of the 49 resident hits, 1 view was answer-stale and rebuilt at the read, 48 carried no stale mark; on all 47 reads that hit in both runs the resident view's state lines equal, as a set, the read-time lines from executing the plan's query at the read version (no stale view served). Before-runs are E010 `8465` and the E006 reference read `24b4`; rerun noise is about 0.003 F1 (E013). The change-seq template-src system run was not repeated: it needs a Qwen3-32B rewrite per run (156 extraction calls, about 670k tokens, about 15 min in E010); an offline replay of E010's presentations with the new rule gives 209 hit presentations on 183 of 338 change-seq reads (54%) and 54 LoCoMo reads, matching the variable-names class counted above (an upper bound: the replay does not recheck the instantiation threshold, and in the LoCoMo rerun 50 reads had a hit presentation and 47 a hit line in the context, the trace's count; 21 of about 245 plan queries differ from E010's run, as the planner's output varies slightly between runs).
+- 2026-11-29: result check correction: score run `4b40` ran at `d42c721` (its run.json), not `91640c6` as listed; LoCoMo rewrite-src − rewrite-nosrc is −0.006 (summary −0.00647), not −0.007. Runs table, Runs note and paired table corrected; no other number changed.
+- 2026-11-29: addendum before D009 (user approval 2026-11-29; worker session `w02-E010`, branch `task/E010-fixed-engine`): v2 config committed at `264b821`; six LoCoMo read runs on the view replay `1e53` of the final-writer ingest, two supplementary reads on `21cb` with current code, nine score runs (four further score runs failed as not formal, dirty tree, rerun). LoCoMo view hit rate 0 -> 17-18%; primary llm-src − template-src −0.004 -> −0.018 [−0.033, −0.006] (same sign, explained by the input change: 0.000 on `21cb` with current code). Change-seq not rerun (needs the Qwen3-32B writer per arm, excluded by the assignment); the LoCoMo results and conclusion of v1 are marked superseded.
