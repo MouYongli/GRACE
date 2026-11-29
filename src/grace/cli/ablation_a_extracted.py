@@ -233,6 +233,7 @@ def replay_extracted(seq: GoldSequence, writer: ClaimStore, vocabulary: LocalVoc
             graph.commit(cs)
     label = changesets[start - 1].vocabulary_version
     claim_map = alignment["claim_map"]
+    candidates = alignment.get("claim_candidates") or {c: [g] for c, g in claim_map.items()}
     aligned_gold = frozenset(claim_map.values())
     view_of: dict[str, str | None] = {}
     writer_bindings: dict[str, Binding] = {}
@@ -276,7 +277,9 @@ def replay_extracted(seq: GoldSequence, writer: ClaimStore, vocabulary: LocalVoc
             continue
         ref_store = stores[reference_arm]
         evaluations = {vid: ref_store.evaluate(vid, graph, r)[0] for vid in vids}
-        q_content = {vid: analysis.view_content(_rows(evaluations[vid].rows), claim_map)
+        q_rows = {vid: _rows(evaluations[vid].rows) for vid in vids}
+        q_content = {vid: analysis.view_content(q_rows[vid], claim_map) for vid in vids}
+        q_lenient = {vid: analysis.view_content_lenient(q_rows[vid], candidates)
                      for vid in vids}
         per_arm: dict[str, dict[str, list]] = {}
         for arm in arms:
@@ -314,7 +317,9 @@ def replay_extracted(seq: GoldSequence, writer: ClaimStore, vocabulary: LocalVoc
             for vid in vids:
                 view, target = stores[arm].get(vid), full.get(vid)
                 fp, tfp = dict(view.fingerprints), dict(target.fingerprints)
-                served[arm][vid] = (analysis.view_content(_rows(view.rows), claim_map), [
+                rows = _rows(view.rows)
+                served[arm][vid] = (analysis.view_content(rows, claim_map),
+                                    analysis.view_content_lenient(rows, candidates), [
                     fp.get("answers") == tfp.get("answers"), fp == tfp,
                     view.text(r) == target.text(r)])
         for b in seq.bindings:
@@ -336,10 +341,19 @@ def replay_extracted(seq: GoldSequence, writer: ClaimStore, vocabulary: LocalVoc
             stale = level in analysis.STALE
             if vid is not None:
                 mapped_q, qe = q_content[vid]
+                lc, lm = q_lenient[vid]
                 q_ok = analysis.reflects(level, change, mapped_q, qe) if stale else None
+                q_len = (analysis.reflects_lenient(level, change, mapped_q, qe, lc, lm)
+                         if stale else None)
+                q_multi = bool(stale and (change["w_plus"] & (lc - mapped_q)))
+                q_unaligned = bool(stale and any(c not in claim_map
+                                                 for cs, _ in q_rows[vid] for c in cs))
             else:
                 mapped_q, q_ok = None, (False if stale else None)
+                q_len, q_multi, q_unaligned = q_ok, False, False
             row["q_reflects"] = q_ok
+            row.update({"q_reflects_lenient": q_len, "q_multi": q_multi,
+                        "q_unaligned": q_unaligned})
             row["cause"] = (analysis.cause(level, change, mapped_q, aligned_gold)
                             if stale and not q_ok else None)
             arms_out = {}
@@ -347,9 +361,11 @@ def replay_extracted(seq: GoldSequence, writer: ClaimStore, vocabulary: LocalVoc
                 if vid is None:
                     arms_out[arm] = None
                     continue
-                (mapped, se), agree = served[arm][vid]
+                (mapped, se), (lc, lm), agree = served[arm][vid]
                 ok = analysis.reflects(level, change, mapped, se) if stale else None
-                arms_out[arm] = per_arm[arm][vid] + agree + [ok]
+                ok_len = (analysis.reflects_lenient(level, change, mapped, se, lc, lm)
+                          if stale else None)
+                arms_out[arm] = per_arm[arm][vid] + agree + [ok, ok_len]
             row["arms"] = arms_out
             instances.append(row)
         for arm in arms:
@@ -519,6 +535,8 @@ def run_probe(config_path: Path, ingest_dir: Path, schedule: str, *,
                 write_jsonl(handle, {"history_id": sid, "binding_map": a["binding_map"],
                                      "support": a["support"], "counts": a["counts"],
                                      "claim_map_size": len(a["claim_map"]),
+                                     "claim_map": a["claim_map"],
+                                     "claim_candidates": a["claim_candidates"],
                                      "flagged": flags[sid]})
         log.write(json.dumps({"alignment": {s: a["counts"] for s, a in alignment.items()}})
                   + "\n")

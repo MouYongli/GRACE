@@ -203,6 +203,26 @@ class ReflectionTest(unittest.TestCase):
                                        frozenset({"c1", "c2"})), "removal_not_reflected")
         self.assertEqual(metrics.cause("answer", ch, None, frozenset()), "unbound")
 
+    def test_lenient_diagnostic_and_evidence_only_cause(self):
+        ch = metrics.gold_change(self.BEFORE, self.AFTER)
+        # writer claim w1 matched to c1 (majority) and c2: strict misses the addition of c2
+        strict = metrics.view_content([(("w1",), ("m2",))], {"w1": "c1"})
+        lenient = metrics.view_content_lenient([(("w1",), ("m2",))], {"w1": ["c1", "c2"]})
+        self.assertFalse(metrics.reflects("answer", ch, *strict))
+        self.assertFalse(metrics.reflects_lenient("answer", ch, *strict, *lenient))  # c1 kept
+        strict2 = metrics.view_content([(("w2",), ("m2",))], {})
+        lenient2 = metrics.view_content_lenient([(("w2",), ("m2",))], {"w2": ["c2"]})
+        self.assertTrue(metrics.reflects_lenient("answer", ch, *strict2, *lenient2))
+        # citation: an unaligned witness citing the new message passes the lenient test only
+        mention = metrics.gold_change(self.BEFORE, self.MENTION)
+        s3 = metrics.view_content([(("w9",), ("m1", "m3"))], {})
+        l3 = metrics.view_content_lenient([(("w9",), ("m1", "m3"))], {})
+        self.assertFalse(metrics.reflects("citation", mention, *s3))
+        self.assertTrue(metrics.reflects_lenient("citation", mention, *s3, *l3))
+        empty = {k: frozenset() for k in ("w_plus", "w_minus", "e_plus", "e_minus")}
+        self.assertEqual(metrics.cause("answer", empty, frozenset(), frozenset()),
+                         "answer_evidence_only")
+
     def test_citation_change_uses_claim_message_pairs(self):
         ch = metrics.gold_change(self.BEFORE, self.MENTION)
         self.assertEqual(ch["e_plus"], {("c1", "m3")})
@@ -266,9 +286,13 @@ class ProbeRunTest(unittest.TestCase):
             self.assertEqual(req["counts"].get("missed", 0), 0)
             self.assertEqual(m["sensitivity"]["s1"]["dropped_instances"], len(seq.bindings))
             self.assertIn("graph_quality", m)
+            self.assertEqual(m["shared_writer_view_instances"], 0)
+            self.assertEqual(req["counts"].get("missed_lenient", 0), 0)
             align = [json.loads(x) for x in
                      (run_dir / "alignment.jsonl").read_text(encoding="utf-8").splitlines()]
             self.assertEqual(align[0]["flagged"]["s1"], [30])
+            self.assertTrue(align[0]["claim_map"])
+            self.assertEqual(align[0]["counts"]["writer_claims_multi_gold"], 0)
             self.assertEqual(m["narrowing"]["contrasts"][0]["same_stale_instances"], True)
 
 

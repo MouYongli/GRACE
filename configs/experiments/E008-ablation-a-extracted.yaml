@@ -99,8 +99,9 @@ alignment:
 # Resident views: one per gold binding, on its aligned writer binding (family from the gold
 # template: V1..V6 -> list, current, count, constraints, pending, choice), built at L0 on the
 # extracted graph and resident for the rest of the sequence. View settings as E003 (the store
-# follows the writer's vocabulary in force, PR #195). Template rendering only; gold views (the
-# event-log truth) are built with the same settings on the gold graph.
+# follows the writer's vocabulary in force, PR #195). Template rendering only. (Comment amended
+# before the first probe, comment only: the event-log truth is not a gold view but the
+# generator's per-binding value GoldStaleness.value; see end_to_end below.)
 views:
   base_config: configs/views/default.yaml
   state_speaker: user
@@ -117,10 +118,13 @@ sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_f
 repaired_variants: [never_invalidate, used_claims, used_claims_patterns]
 
 # End-to-end reference (experiment file, Design, "End-to-end"): the event log. Per instance the
-# gold view of the binding is evaluated on the gold graph at the previous read and at r; its
-# change (gold witness claims added and removed; for citation staleness, evidence messages added
-# and removed) must be reflected by the served writer view after the arm's read, through the claim
-# alignment. Not reflected = end-to-end miss. Extraction-induced = the re-query of the writer view
+# generator's value of the gold binding from the event log (GoldStaleness.value: answers,
+# witnesses, per-answer evidence) at the previous read and at r; its change (gold witness claims
+# added and removed; for citation staleness, (claim, message) evidence pairs added and removed)
+# must be reflected by the served writer view after the arm's read, through the claim alignment.
+# (Comment amended before the first probe to match the code; comment only, no setting changed.
+# It first read "the gold view of the binding is evaluated on the gold graph" and "evidence
+# messages".) Not reflected = end-to-end miss. Extraction-induced = the re-query of the writer view
 # at r does not reflect it either; detection-induced = re-query reflects it and the served view
 # does not. Primary e2e comparison on the arms on the re-query trajectory (sound arms and the
 # repaired variants).

@@ -37,13 +37,13 @@ from grace.eval.analysis.metrics.graph_sequences import (
 )
 
 ARM_FIELDS = ("ref", "decided", "flag", "checked", "maintained", "action", "missed", "carried",
-              "over", "agree_answer", "agree_all", "agree_text", "reflects")
+              "over", "agree_answer", "agree_all", "agree_text", "reflects", "reflects_lenient")
 STALE = base.STALE
 TYPES = base.TYPES
 TASK = re.compile(r"^k\d+$")
 GOLD_CLAIM = re.compile(r"^c\d+$")
 CAUSES = ("unbound", "add_unextracted", "add_not_in_view", "removal_not_reflected",
-          "citation_not_reflected", "other")
+          "answer_evidence_only", "citation_not_reflected", "other")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -65,8 +65,10 @@ def align_sequence(sequence_dir: Path, graph: WriterGraph, bindings: Sequence[Ma
 
     `bindings`: the gold bindings (`binding_id`, `template`, `subject`, `predicate`);
     `representatives`: writer entity -> its representative at the end of the sequence.
-    Returns `claim_map` (writer claim -> gold claim), `binding_map` (gold binding ID -> writer
-    (subject, predicate or None), or None when unbound) and coverage counts."""
+    Returns `claim_map` (writer claim -> gold claim, the majority), `claim_candidates` (writer
+    claim -> every gold claim it was matched to, for the lenient diagnostic), `binding_map`
+    (gold binding ID -> writer (subject, predicate or None), or None when unbound) and coverage
+    counts."""
     gold, _ = gold_occurrences(sequence_dir)
     writer, _ = writer_occurrences(graph)
     pairs = match_occurrences(gold, writer, matcher)
@@ -97,11 +99,14 @@ def align_sequence(sequence_dir: Path, graph: WriterGraph, bindings: Sequence[Ma
             support[b["binding_id"]] = counter.get(pair, 0)
             support[b["binding_id"] + ":all"] = sum(counter.values())
     gold_claims = {g["claim_id"] for g in gold}
-    return {"claim_map": claim_map, "binding_map": binding_map, "support": support,
+    candidates = {c: sorted(n) for c, n in sorted(by_claim.items())}
+    return {"claim_map": claim_map, "claim_candidates": candidates,
+            "binding_map": binding_map, "support": support,
             "counts": {"gold_occurrences": len(gold), "writer_occurrences": len(writer),
                        "matched_pairs": len(pairs), "gold_claims": len(gold_claims),
                        "gold_claims_aligned": len(set(claim_map.values()) & gold_claims),
                        "writer_claims": len(graph.claims), "writer_claims_aligned": len(claim_map),
+                       "writer_claims_multi_gold": sum(len(v) > 1 for v in candidates.values()),
                        "bindings": len(bindings),
                        "bindings_bound": sum(v is not None for v in binding_map.values())}}
 
@@ -140,6 +145,18 @@ def view_content(rows: Iterable[tuple[Iterable[str], Iterable[str]]],
     return frozenset(claims), frozenset(pairs)
 
 
+def view_content_lenient(rows: Iterable[tuple[Iterable[str], Iterable[str]]],
+                         candidates: Mapping[str, Sequence[str]]
+                         ) -> tuple[frozenset[str], frozenset[str]]:
+    """Lenient diagnostic content of a writer view: every gold claim any of its witness claims was
+    matched to (no majority collapse), and the messages its rows cite, aligned or not (no
+    claim x message cross product)."""
+    claims = frozenset(g for row_claims, _ in rows for c in row_claims
+                       for g in candidates.get(c, ()))
+    messages = frozenset(m.split("#", 1)[0] for _, ev in rows for m in ev)
+    return claims, messages
+
+
 def gold_change(before: Mapping[str, Any], after: Mapping[str, Any]) -> dict[str, frozenset]:
     w0, e0 = gold_content(before)
     w1, e1 = gold_content(after)
@@ -155,6 +172,16 @@ def reflects(level: str, change: Mapping[str, frozenset], mapped: frozenset[str]
     return change["e_plus"] <= evidence and not (change["e_minus"] & evidence)
 
 
+def reflects_lenient(level: str, change: Mapping[str, frozenset], mapped: frozenset[str],
+                     evidence: frozenset[tuple], lenient_claims: frozenset[str],
+                     messages: frozenset[str]) -> bool:
+    """The lenient diagnostic: additions through any matched gold claim, added evidence by
+    message only; removals as the strict test (an upper bound of what the strict test misses)."""
+    if level == "answer" and (change["w_plus"] or change["w_minus"]):
+        return change["w_plus"] <= lenient_claims and not (change["w_minus"] & mapped)
+    return {m for _, m in change["e_plus"]} <= messages and not (change["e_minus"] & evidence)
+
+
 def cause(level: str, change: Mapping[str, frozenset], mapped_q: frozenset[str] | None,
           aligned_gold: frozenset[str]) -> str:
     """Why the re-query of the writer view does not reflect the change (first that applies)."""
@@ -168,6 +195,8 @@ def cause(level: str, change: Mapping[str, frozenset], mapped_q: frozenset[str] 
         if change["w_minus"] & mapped_q:
             return "removal_not_reflected"
         return "other"
+    if level == "answer":
+        return "answer_evidence_only"   # answer-stale without a witness-claim change
     return "citation_not_reflected"
 
 
@@ -220,6 +249,18 @@ class EndToEnd:
         elif not row["q_reflects"]:
             c["served_not_requery"] += 1
         c["unbound"] += not row["bound"]
+        # diagnostics of the strict test (review of PR #205)
+        if not served and not row["q_reflects"]:
+            c["extraction_multi_gold"] += bool(row.get("q_multi"))
+            c["extraction_unaligned_witness"] += bool(row.get("q_unaligned"))
+            c["extraction_multi_or_unaligned"] += bool(row.get("q_multi") or
+                                                       row.get("q_unaligned"))
+        lenient = bool(e and e.get("reflects_lenient"))
+        if not lenient:
+            c["missed_lenient"] += 1
+            c[f"missed_lenient_{level}"] += 1
+            if not row.get("q_reflects_lenient"):
+                c["extraction_lenient"] += 1
 
     def total(self) -> Counter:
         out: Counter = Counter()
@@ -243,6 +284,8 @@ def _e2e_rates(t: EndToEnd, units: Mapping[str, Mapping[str, str]], boot: Mappin
         "extraction_share": ("extraction", "missed"),
         "extraction_rate_answer": ("extraction_answer", "stale_answer"),
         "extraction_rate_citation": ("extraction_citation", "stale_citation"),
+        "miss_rate_lenient": ("missed_lenient", "stale"),
+        "extraction_rate_lenient": ("extraction_lenient", "stale"),
     }
     out: dict[str, Any] = {"counts": {k: int(v) for k, v in sorted(total.items())}}
     for name, (num, den) in ratios.items():
@@ -253,8 +296,8 @@ def _e2e_rates(t: EndToEnd, units: Mapping[str, Mapping[str, str]], boot: Mappin
 
 
 def _paired(a: EndToEnd, b: EndToEnd, units: Mapping[str, Mapping[str, str]],
-            boot: Mapping[str, Any], seqs: Sequence[str]) -> dict[str, Any]:
-    na, nb, den = a.series("missed", seqs), b.series("missed", seqs), a.series("stale", seqs)
+            boot: Mapping[str, Any], seqs: Sequence[str], key: str = "missed") -> dict[str, Any]:
+    na, nb, den = a.series(key, seqs), b.series(key, seqs), a.series("stale", seqs)
     if den != b.series("stale", seqs):
         return {"same_stale_instances": False}
     diff = {s: na[s] - nb[s] for s in seqs}
@@ -319,13 +362,20 @@ def _subset_metrics(rows: Sequence[Mapping[str, Any]], arms: Sequence[str],
     narrowing = []
     for a, b in config["end_to_end"]["narrowing_contrasts"]:
         if a in e2e and b in e2e:
-            narrowing.append({"a": a, "b": b, **_paired(e2e[a], e2e[b], units, boot, seqs)})
+            narrowing.append({"a": a, "b": b, **_paired(e2e[a], e2e[b], units, boot, seqs),
+                              "lenient": _paired(e2e[a], e2e[b], units, boot, seqs,
+                                                 "missed_lenient")})
     narrowed = None
     if narrowing and all(n.get("same_stale_instances") for n in narrowing):
         uppers = [n["difference"]["family"]["ci95"][1] for n in narrowing
                   if n["difference"]["family"]]
         narrowed = any(u >= 0 for u in uppers) if uppers else None
+    shared: Counter = Counter()
+    for row in rows:
+        if row["bound"]:
+            shared[(row["history_id"], row["version"], row["view_id"])] += 1
     return {"instances": len(rows),
+            "shared_writer_view_instances": sum(n for n in shared.values() if n > 1),
             "soundness": {"sound_arms": sound, "misses": violations,
                           "ok": all(v == 0 for v in violations.values())},
             "confusion_event_log_vs_graph": dict(sorted(confusion.items())),
