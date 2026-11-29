@@ -705,11 +705,11 @@ nodes:
     type: task
     title: Vocabulary maintenance call
     milestone: M5
-    status: planned
+    status: active
     depends_on: [D011, T022]
-    issue: null
-    owner: null
-    start: null
+    issue: 209
+    owner: w01-T032
+    start: 2026-11-29
     finish: null
     file: ../tasks/T032-vocabulary-maintenance.md
   - id: E015
@@ -727,12 +727,12 @@ nodes:
     type: decision
     title: Whether to run vocabulary evolution
     milestone: M5
-    status: proposed
+    status: accepted
     depends_on: [D009]
     issue: null
     owner: null
     start: 2026-11-23
-    finish: null
+    finish: 2026-11-29
     file: ../decisions/D011-vocabulary-go-no-go.md
   # ---- M6 · Lock and formal evaluation
   - id: T033
@@ -828,7 +828,7 @@ nodes:
     title: Configuration lock
     milestone: M6
     status: proposed
-    depends_on: [D007, D009, D010, E015]
+    depends_on: [D007, D009, D010, E015, E022]
     issue: null
     owner: null
     start: 2026-11-23
@@ -846,6 +846,17 @@ nodes:
     start: null
     finish: null
     file: ../tasks/T036-paper.md
+  - id: E022
+    type: experiment
+    title: "Reader scale: Qwen3-32B planning and answering"
+    milestone: M6
+    status: active
+    depends_on: [D009, E014]
+    issue: 210
+    owner: w01-E022
+    start: 2026-11-29
+    finish: null
+    file: ../experiments/E022-reader-scale.md
   - id: E021
     type: experiment
     title: Robustness checks
