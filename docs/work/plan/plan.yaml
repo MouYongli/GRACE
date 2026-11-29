@@ -527,12 +527,12 @@ nodes:
     type: experiment
     title: Ablation A on extracted graphs
     milestone: M3
-    status: active
+    status: done
     depends_on: [T022, T019, E003]
     issue: 202
     owner: w01-E008
     start: 2026-11-29
-    finish: null
+    finish: 2026-11-29
     file: ../experiments/E008-ablation-a-extracted.md
   - id: E009
     type: experiment
