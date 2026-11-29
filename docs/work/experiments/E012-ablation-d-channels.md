@@ -69,7 +69,7 @@ All runs under `runs/E012/artifacts/w01-E012/E012/<run-id>/` (report in `report.
 
 ## Results
 
-Development data only; one seed; no judge. Every number below is copied from `channels.json` of the named per-arm run (`metrics.json` of the F1 score runs for F1). Differences are paired against the arm `full` on the same snapshot; brackets give a 95% bootstrap interval over reads (seed 0, 2,000 resamples; reads, not histories, are resampled, so the intervals are optimistic for two LoCoMo histories). Rerun noise: a repeat of `full` differs by +0.001 F1 [-0.001, +0.003], 6 of 308 contexts differ (planner outputs vary at temperature 0).
+Development data only; one seed; no judge in this table (uncalibrated local judge runs were added later; see "Judge (uncalibrated, T035 pending)"). Every number below is copied from `channels.json` of the named per-arm run (`metrics.json` of the F1 score runs for F1). Differences are paired against the arm `full` on the same snapshot; brackets give a 95% bootstrap interval over reads (seed 0, 2,000 resamples; reads, not histories, are resampled, so the intervals are optimistic for two LoCoMo histories). Rerun noise: a repeat of `full` differs by +0.001 F1 [-0.001, +0.003], 6 of 308 contexts differ (planner outputs vary at temperature 0).
 
 ### What the arms switch
 
@@ -115,7 +115,7 @@ Verification switch: contexts differ from `full` in 7 of 308 reads with the filt
 
 ### LongMemEval-S dev (per-arm runs E012-20261128T102529Z-38cd, main-text strata, 67 reads; E012-20261128T102541Z-8574, other strata, 31 reads)
 
-All 98 development histories, read at code 83905a9 (main's snapshot-restore fixes; an earlier pass on 61 + 30 restorable histories is superseded and gave the same picture). No answer accuracy (no judge run). Path recall and unknown share; abstention questions have no evidence and count only in `unknown`.
+All 98 development histories, read at code 83905a9 (main's snapshot-restore fixes; an earlier pass on 61 + 30 restorable histories is superseded and gave the same picture). No answer accuracy in this pass (judge accuracy added later in "Judge (uncalibrated, T035 pending)"). Path recall and unknown share; abstention questions have no evidence and count only in `unknown`.
 
 | Arm | path recall (main) | dPath (main) | unknown (main) | path recall (other) | dPath (other) | unknown (other) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -172,3 +172,4 @@ Development evidence, before D012. On LoCoMo and LongMemEval-S dev at 1,024 toke
 - 2026-11-28: both restore defects were fixed on main meanwhile (aa2c9fc, 81e51d7, E013). After merging main, all LongMemEval arms were rerun on all 98 histories at 83905a9; the Results use these runs, the partial runs stay in the Runs table as superseded.
 - 2026-11-28: recorded done with a remark by the integration owner (s00-super): PR #178 merged. Decision: the MultiWOZ arms are not run (nine per-turn system runs re-run the Qwen3-32B writer, arm differences would mix with writer noise, and the graph channel showed no gain on LoCoMo or LongMemEval-S; MultiWOZ evidence for the guard comes from E011). Remark: the verification LLM call of plan 5.6 is not implemented, so the graph-versus-verification split is not testable; stale-value use needs the controlled sequences.
 - 2026-11-28: judge (uncalibrated, T035 pending): the local primary judge (DeepSeek-V4-Flash-0731, D006) judged the 18 LongMemEval-S read runs and `judge-accuracy` was scored (session w01-judge; Results, "Judge (uncalibrated, T035 pending)"). Removing dense costs 0.051 accuracy; the other arms stay within 3 of 98 reads of `full`.
+- 2026-11-29: integration owner (round 2026-11-29, result check): statements that no judge was run are marked as written before the uncalibrated local judge runs of 2026-11-28 (section "Judge (uncalibrated, T035 pending)"); no number changes.

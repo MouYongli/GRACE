@@ -155,7 +155,14 @@ The last writer round (E007 Log and Results, "Final writer round": updater fix f
 
 ## Conclusion
 
-Pending.
+Written by the integration owner on 2026-11-29 from the final-writer rows above (no new run). Gold is agent labels (T024), so all values are bounds against agent gold, not human gold.
+
+- **LoCoMo (full history, main configuration):** loose claim precision 0.237-0.253 and recall 0.190-0.260 (`fdc6`); strict matches stay below 0.11. About three in four writer claims have no loose gold match, and about three in four gold claims are missed.
+- **LongMemEval-S (segment-wise, an optimistic bound):** loose precision 0.283-0.398, recall 0.174-0.244 (`d4f3`).
+- **Controlled sequences:** loose claim-occurrence F1 0.648 and 25 of 35 gold endings matched (`9db1`); the final round traded claim F1 (0.756 before) for ending recall (9 of 35 before).
+- **Answer coverage:** the reference's content words all occur in the evidence claims for only 0.156 of LoCoMo questions (`7cdc`); LongMemEval-S coverage (0.154) was measured at the earlier prompt and not rescored.
+
+For D009: extraction quality is low on natural dialogue, so any gain measured on gold graphs is expected to shrink on extracted graphs; the size of that shrinkage is E008's question. Human review of the T024 gold is pending.
 
 ## Log
 
@@ -185,3 +192,4 @@ Pending.
 - 2026-11-28: recorded done with a remark by the integration owner (s00-super): formal runs at the main configuration complete (PRs #168, #169). Remark: gold is the agent pair pending the human review, so precision and recall are bounds; writer, planner and fragment-selection errors are not yet separated. The merged review file was regenerated with the tightened matcher (699 rows; 24 former pairs are now two single claims each).
 - 2026-11-28: rescored at the final writer prompt by worker session `w02-E007` (E007 ending round, Issue #141): controlled sequences `b09d`/`9386`, segment-wise `fa8b`/`d4d2`, LoCoMo full history `87ea` and answer coverage `aa0b` on the new shared ingest `E007-20261128T112542Z-c8d3` (numbers in Results, "At the final writer prompt"). The new shared ingests (`E007-20261128T112542Z-c8d3` LoCoMo, `E007-20261128T112648Z-1453` and `E007-20261128T112653Z-065d` LongMemEval-S) supersede `21cb`, `6288` and `ee92`. `5f3a` and `824d` were extracted with a prompt iteration that E007 rejected on its tuning set and were never scored.
 - 2026-11-28: rescored with the final writer by worker session `w03-E007` (E007 final round, Issue #141): controlled sequences `ee5e`/`9db1`, segment-wise `d899`/`d4f3`, LoCoMo full history `fdc6` and answer coverage `7cdc` on the new shared ingest `E007-20261128T174115Z-1b02` (Results, "With the final writer"). The new shared ingests (`E007-20261128T174115Z-1b02` LoCoMo, `E007-20261128T174321Z-ac51` and `E007-20261128T174321Z-8bf2` LongMemEval-S) supersede `c8d3`, `1453` and `065d`.
+- 2026-11-29: integration owner (round 2026-11-29, result check): Conclusion written from the final-writer rows (it was still 'Pending' although the node is done); no new run.
