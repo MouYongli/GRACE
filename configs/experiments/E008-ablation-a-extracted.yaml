@@ -1,0 +1,170 @@
+# E008 · Ablation A on extracted graphs (plan 3.4, 5.4, 6.4, 7.3 ablation A, section 9 phase 3;
+# RQ2; feeds D009). Experiment file docs/work/experiments/E008-ablation-a-extracted.md.
+# Driver: `uv run python -m grace.cli.ablation_a_extracted` (subcommands `ingest`, `probe`,
+# `summary`); the replay and metrics extend E003's (`grace.cli.ablation_a`,
+# `eval/analysis/metrics/ablation_a.py`), which stay unchanged.
+# Written before the first formal run; later changes are logged in the experiment file.
+experiment: E008
+seed: 0                  # decoding seed of every model call (temperature 0); the replay is
+                         # deterministic given the ingest and the judge verdicts
+run_worker: w01-E008     # run directories: runs/E008/artifacts/w01-E008/E008/<run-id>
+
+benchmark:
+  slug: change-seq
+  split: dev
+  # As E003/E005: configs/benchmarks/change-seq.yaml is not bound yet, so the development set of
+  # run T015-devmodel-20261125T192037Z (generator changeseq-generator-2, development families
+  # only) is read with this inline benchmark config (paths relative to PROJECT_ROOT).
+  config: &dataset
+    benchmark: change-seq
+    version: dataset
+    data_root: runs/T015/artifacts/T015-devmodel-20261125T192037Z
+    manifest_sha256: 9b147185381de5982ad94560e27d8eb1b20e1d7c41347db6cc66a736355c515a
+    splits:
+      dev:
+        kind: development
+        rule: every sequence of the T015 model-rendered development set
+        counts: {histories: 25, messages: 5000, read_tasks: 1145, gold: 9422}
+        histories: &histories
+          - train-travel-rho10-L200-000
+          - train-travel-rho10-L200-001
+          - flight-travel-rho10-L200-000
+          - flight-travel-rho10-L200-001
+          - car-rental-rho10-L200-000
+          - car-rental-rho10-L200-001
+          - hotel-stay-rho10-L200-000
+          - hotel-stay-rho10-L200-001
+          - apartment-search-rho10-L200-000
+          - apartment-search-rho10-L200-001
+          - train-travel-rho1-L200-000
+          - train-travel-rho3-L200-000
+          - train-travel-rho30-L200-000
+          - flight-travel-rho1-L200-000
+          - flight-travel-rho3-L200-000
+          - flight-travel-rho30-L200-000
+          - car-rental-rho1-L200-000
+          - car-rental-rho3-L200-000
+          - car-rental-rho30-L200-000
+          - hotel-stay-rho1-L200-000
+          - hotel-stay-rho3-L200-000
+          - hotel-stay-rho30-L200-000
+          - apartment-search-rho1-L200-000
+          - apartment-search-rho3-L200-000
+          - apartment-search-rho30-L200-000
+
+# Extracted graphs: one shared `ingest` run (harness stage `ingest`, `stages.run_ingest`) of the
+# 25 sequences with GRACE's main configuration: writer Qwen3-32B at --writer-url, session units,
+# prompt extract-claims 44bf11d6 (configs/common/writer.yaml, configs/common/prompts.yaml), the
+# current engine (PR #195 view-vocabulary fixes). The run's base model (Qwen3-8B, --base-url) and
+# embeddings (--embed-url) serve the engine's other components; an ingest makes no planner or
+# answer call and renders views from templates. Every message is written, then `finish()`; no read
+# happens during the ingest, so extraction units are whole sessions (no flush before a read). No
+# E006/E007/E011 run covers all 25 development sequences with the final writer (E006 `ee5e` and
+# E007 `456a` together cover 15, at code dee3edb).
+ingest:
+  engine: configs/engines/grace.yaml
+  models:
+    answer: configs/models/qwen3-8b.yaml     # the run's model (--base-url)
+    writer: configs/models/qwen3-32b.yaml    # named by the engine config (writer_model)
+  workers: 5                                 # sequences written in parallel (shared server)
+
+# Gold graph and labels exactly as E003 (event log -> gold store, cross-checked against the stored
+# graph and the generator's labels).
+gold:
+  check_stored_graph: true
+  check_labels: true
+
+# Alignment of the extracted graph to gold keys (experiment file, Design, "Alignment"): E006's
+# claim-occurrence matching (`eval/analysis/metrics/graph_sequences.match_occurrences`, loose
+# level: same message, same object by `same_name`, same subject unless the gold subject is a task
+# entity, equivalent predicate by E006's `PredicateMatcher` with the registered `judge` method:
+# lexical first, then the Qwen3-8B predicate judge, prompt predicate-judge, at --judge-url).
+# From the matched pairs: writer claim -> gold claim (majority), and gold binding -> one writer
+# binding (majority of the writer (subject representative, predicate) over the pairs of the gold
+# (subject, predicate); for a task binding the majority writer subject over the pairs of the gold
+# task, speaker entities excluded). A gold binding without a matched pair has no writer view
+# (`unbound`). The judge settings are E006's (configs/experiments/E006-graph-quality-sequences.yaml).
+alignment:
+  level: loose
+  predicate_match: judge
+  task_subject_exclude: [user, assistant]
+  judge:
+    model_config: configs/models/qwen3-8b.yaml
+    prompt: predicate-judge
+    max_tokens: 4
+    temperature: 0.0
+    seed: 0
+  workers: 8                                 # parallel judge calls
+
+# Resident views: one per gold binding, on its aligned writer binding (family from the gold
+# template: V1..V6 -> list, current, count, constraints, pending, choice), built at L0 on the
+# extracted graph and resident for the rest of the sequence. View settings as E003 (the store
+# follows the writer's vocabulary in force, PR #195). Template rendering only; gold views (the
+# event-log truth) are built with the same settings on the gold graph.
+views:
+  base_config: configs/views/default.yaml
+  state_speaker: user
+  choice_predicate: selectedService
+  rendering: template
+
+arms_config: configs/views/staleness.yaml
+reference_arm: requery          # graph-level reference: re-query on the extracted graph
+rebuild_arm: rebuild_every_turn
+schedules: [per_turn, native]
+primary_schedule: per_turn
+sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters, requery,
+             push_confirm]   # 0 graph-level misses required; any miss stops the report (bug)
+repaired_variants: [never_invalidate, used_claims, used_claims_patterns]
+
+# End-to-end reference (experiment file, Design, "End-to-end"): the event log. Per instance the
+# gold view of the binding is evaluated on the gold graph at the previous read and at r; its
+# change (gold witness claims added and removed; for citation staleness, evidence messages added
+# and removed) must be reflected by the served writer view after the arm's read, through the claim
+# alignment. Not reflected = end-to-end miss. Extraction-induced = the re-query of the writer view
+# at r does not reflect it either; detection-induced = re-query reflects it and the served view
+# does not. Primary e2e comparison on the arms on the re-query trajectory (sound arms and the
+# repaired variants).
+end_to_end:
+  primary_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters,
+                 requery, push_confirm, never_invalidate@repaired, used_claims@repaired,
+                 used_claims_patterns@repaired]
+  # RQ2 narrowing (plan 4.2): narrowed if the end-to-end miss rate of claim-pattern-level
+  # decisions is no lower than that of a citation-based strategy: the upper bound of the 95%
+  # family interval of the paired difference (claim_pattern - X) over the same event-log-stale
+  # instances is >= 0 for X = used_claims@repaired or used_claims_patterns@repaired.
+  narrowing_contrasts:
+    - [claim_pattern, used_claims@repaired]
+    - [claim_pattern, used_claims_patterns@repaired]
+
+# Sensitivity (user decision 2026-11-29): instances whose interval (r_prev, r] contains a flagged
+# message are dropped (all bindings of that sequence and read point). S1: the messages T016's
+# agent pre-annotation labels `missing` or `extra` (8 messages; `unnatural` is a wording judgement,
+# not a mismatch). S2: S1 plus the program-scan pattern of the T016 Log (a `past` message whose
+# events add a livesIn or homeAirport claim and whose text says "was/were in/at").
+sensitivity:
+  agent_labels: docs/research/annotations/sequence-audit/labels-agent-m01-T016.csv
+  mismatch_labels: [missing, extra]
+  program_scan:
+    predicates: [livesIn, homeAirport]
+    skeleton: past
+    pattern: '\b(?:was|were)\s+(?:in|at)\b'
+
+rebuild_tokens:
+  e005_llm_run: E005/artifacts/manager/E005/E005-20261126T024149Z-4287
+
+# D008 contrasts recomputed on extracted graphs (graph-level over-marking; secondary).
+d008:
+  contrasts:
+    - [claim_pattern, predicate_level]
+    - [claim_pattern_filters, predicate_level]
+    - [claim_pattern_filters, claim_pattern]
+  decision_contrast: [claim_pattern, predicate_level]
+
+comparison:
+  bootstrap:
+    resamples: 10000
+    seed: 20261129
+    cluster_unit: family       # configs/common/scorers.yaml change-seq cluster_unit (D002)
+    sensitivity_units: [sequence]
+
+processes: 25                  # sequences replayed in parallel (CPU)
