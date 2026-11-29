@@ -40,6 +40,7 @@ from grace.cli.staleness import (
 from grace.config.paths import shared_dir
 from grace.context.memory.graph.changeset import ChangeSet
 from grace.context.memory.graph.vocabulary import load_vocabulary
+from grace.context.pipeline.update.validate import LocalVocabulary
 from grace.eval.analysis.metrics import read_point_bound as metrics
 from grace.eval.runner.harness import drive, rundir
 from grace.eval.runner.probes import read_point_staleness as rp
@@ -76,19 +77,28 @@ def _replay_one(args: Mapping[str, Any]) -> dict[str, Any]:
     config = view_config(args["views"])
     changesets = [ChangeSet.from_record(r) for r in args["changesets"]]
     reads = [rp.ReadPoint(r["read_id"], tuple(r["view_hits"])) for r in args["reads"]]
-    out = rp.replay_history(args["history_id"], changesets, load_vocabulary(), config, reads,
-                            args["version"])
+    local = LocalVocabulary.from_record(load_vocabulary(), args["writer_vocabulary"])
+    out = rp.replay_history(args["history_id"], changesets, local.seed, config, reads,
+                            args["version"], vocabularies=local.at)
     reads_out = [{"benchmark": args["benchmark"], "read_run": args["read_run"], **r}
                  for r in out.reads]
     return {"reads": reads_out,
             "history": {"benchmark": args["benchmark"], "history_id": out.history_id,
                         "read_run": args["read_run"], "version": out.version,
                         "reads": len(out.reads), "resident": out.resident,
-                        "invalidation_versions": out.invalidation_versions,
+                        "invalidation_versions_global_rule": out.invalidation_versions,
+                        "invalidations": out.invalidations,
+                        "vocabulary_rule_violations": out.vocabulary_rule_violations,
                         "resident_view_ids_sha256": hashlib.sha256(
                             "\n".join(out.resident_view_ids).encode("utf-8")).hexdigest(),
                         "snapshot_views_match": args["snapshot_views"] == out.resident_view_ids,
                         "seconds": round(out.seconds, 3)}}
+
+
+def writer_vocabulary(ingest: Path, history_id: str) -> dict[str, Any]:
+    """The writer's local vocabulary record of one history (labels the view store follows)."""
+    path = ingest / "snapshot" / history_id / "writer" / "writer.json"
+    return json.loads(path.read_text(encoding="utf-8"))["vocabulary"]
 
 
 def snapshot_view_ids(ingest: Path, history_id: str) -> list[str]:
@@ -123,6 +133,7 @@ def run(config_path: Path, key: str, *, processes: int | None = None,
                          "reads": [{"read_id": r.read_id, "view_hits": list(r.view_hits)}
                                    for r in reads],
                          "views": config["views"],
+                         "writer_vocabulary": writer_vocabulary(ingest, h),
                          "snapshot_views": snapshot_view_ids(ingest, h)})
     if len({j["history_id"] for j in jobs}) != len(jobs):
         raise ValueError("read runs share histories")
@@ -132,8 +143,9 @@ def run(config_path: Path, key: str, *, processes: int | None = None,
                 "benchmark": benchmark, "split": config["benchmarks"][benchmark]["split"],
                 "read_runs": [r["run_id"] for r, _, _ in loaded],
                 "histories": sorted(j["history_id"] for j in jobs), "views": config["views"],
-                "view_vocabulary": "seed vocabulary (the engine's view store is built with the "
-                                   "updater's vocabulary at engine construction)",
+                "view_vocabulary": "the writer's vocabulary in force at each version (labels "
+                                   "from snapshot/<history>/writer/writer.json); per-predicate "
+                                   "invalidation (ViewStore.note_changeset, 2026-11-29)",
                 "arms": list(rp.ARMS), "intervals": config["intervals"],
                 "processes": processes}
     run_dir, run_json = start_run(config_path, resolved, "probe", data, int(config["seed"]),
@@ -170,6 +182,12 @@ def run(config_path: Path, key: str, *, processes: int | None = None,
             bound[b]["intervals"] = value
         mismatched = [h["history_id"] for h in histories if not h["snapshot_views_match"]]
         bound[benchmark]["snapshot_view_mismatches"] = mismatched
+        rule = sum(len(h["vocabulary_rule_violations"]) for h in histories)
+        bound[benchmark]["vocabulary_rule_violations"] = rule
+        bound[benchmark]["invalidation_events"] = {
+            "per_predicate_rule": sum(len(h["invalidations"]) for h in histories),
+            "global_rule_versions": sum(len(h["invalidation_versions_global_rule"])
+                                        for h in histories)}
         (run_dir / "bound.json").write_text(json.dumps(bound, indent=2, sort_keys=True) + "\n",
                                             encoding="utf-8")
         expected = sum(len(t) for _, _, t in loaded)
@@ -177,6 +195,8 @@ def run(config_path: Path, key: str, *, processes: int | None = None,
             failure = f"{n} of {expected} reads measured"
         elif mismatched:
             failure = f"replayed views differ from the ingest snapshot in {mismatched[:5]}"
+        elif rule:
+            failure = f"{rule} views left valid at a vocabulary change changed family"
     except Exception as exc:  # noqa: BLE001 - recorded as the run's failure
         failure = f"{type(exc).__name__}: {exc}"
         log.write(traceback.format_exc())

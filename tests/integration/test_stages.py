@@ -179,6 +179,38 @@ class StagesTest(unittest.TestCase):
                 calls = read_jsonl(read.run_dir / "calls.jsonl")
                 self.assertFalse([c for c in calls if c["category"] == "write"])
 
+    def test_view_replay_is_an_ingest_that_reads_like_its_source(self):
+        """`run_view_replay` (2026-11-29): same snapshot outside views/, same views here (the
+        view code did not change in between), and a read from it equals one from the source."""
+        ingest = self.ingest()
+        replay = stages.run_view_replay(upstream=ingest.run_dir, experiment="E000",
+                                        run_root=self.root, code=CODE, command="test")
+        self.assertEqual(replay.status, "completed", replay.failure)
+        # The contract's ingest row has no upstream yet; the integration owner adds a note for
+        # this case (ruling of 2026-11-29), so `check_run` is not applied here.
+        record = json.loads((replay.run_dir / "run.json").read_text())
+        self.assertEqual((record["stage"], record["status"], record["n_records"]),
+                         ("ingest", "completed", 5))
+        self.assertEqual([u["run_id"] for u in record["upstream"]], [ingest.run_id])
+        for name in ("changesets.jsonl", "calls.jsonl", "traces/write.jsonl"):
+            self.assertEqual((replay.run_dir / name).read_bytes(),
+                             (ingest.run_dir / name).read_bytes())
+        source = json.loads((ingest.run_dir / "snapshot" / "manifest.json").read_text())
+        derived = json.loads((replay.run_dir / "snapshot" / "manifest.json").read_text())
+        (a,), (b,) = source["histories"], derived["histories"]
+        self.assertEqual(sorted(f["path"] for f in a["files"]),
+                         sorted(f["path"] for f in b["files"]))
+
+        def view_ids(run):
+            path = run.run_dir / "snapshot" / "conv-syn-1" / "views" / "views.jsonl"
+            return sorted(json.loads(x)["view"]["view_id"] for x in path.read_text().split("\n")
+                          if x)
+        self.assertEqual(view_ids(replay), view_ids(ingest))
+        first, second = self.read(ingest, 256), self.read(replay, 256)
+        self.assertEqual(second.status, "completed", second.failure)
+        self.assertEqual(read_jsonl(first.run_dir / "contexts.jsonl"),
+                         read_jsonl(second.run_dir / "contexts.jsonl"))
+
     def test_read_side_variants_are_accepted_and_write_side_ones_refused(self):
         ingest = self.ingest()
         accepted = {

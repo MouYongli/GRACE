@@ -47,6 +47,36 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(set(late.reads[0]["hits"][0]["arms"].values()), {"none"})
         self.assertEqual(late.reads[0]["hits"][0]["unrefreshed_level"], "answer")
 
+    def test_per_predicate_invalidation_and_vocabulary_following(self):
+        """2026-11-29: `livesIn` is added to the vocabulary (as exclusive) at 5. A new predicate
+        invalidates no view, so the engine arm equals the strategy alone on the list view (the
+        clarinet at 3 is still missed at 6), and `livesIn` gets a `current` view. Under the
+        former global rule (no label lookup) the change refreshed every view."""
+        from dataclasses import replace
+
+        from grace.context.memory.graph.vocabulary import PredicateSpec, Vocabulary
+        from grace.context.pipeline.update.validate import LocalVocabulary
+        _, extraction = history("h1", MELANIE)
+        seed = Vocabulary("test", {"playsInstrument": PredicateSpec("playsInstrument", False)})
+        local = LocalVocabulary(seed)
+        local.add("livesIn", True, 5)
+        changesets = [replace(cs, vocabulary_version="test" if cs.version < 5 else "test+1")
+                      for cs in extraction.changesets]
+        reads = [rp.ReadPoint("h1@r", (LIST,))]
+        new = rp.replay_history("h1", changesets, seed, base_config(), reads, 6,
+                                vocabularies=local.at)
+        arms = new.reads[0]["hits"][0]["arms"]
+        self.assertEqual(arms["used_claims/engine"], arms["used_claims/citation_only"])
+        self.assertEqual(arms["used_claims/engine"], "answer")
+        self.assertEqual(new.invalidations, [])
+        self.assertEqual(new.vocabulary_rule_violations, [])
+        self.assertIn("current:Melanie:livesIn", new.resident_view_ids)
+        self.assertNotIn("list:Melanie:livesIn", new.resident_view_ids)
+        self.assertEqual(new.invalidation_versions, [5])   # what the former rule did
+        old = rp.replay_history("h1", changesets, seed, base_config(), reads, 6)
+        self.assertEqual(old.reads[0]["hits"][0]["arms"]["used_claims/engine"], "none")
+        self.assertIn("list:Melanie:livesIn", old.resident_view_ids)
+
     def test_unknown_hit_fails(self):
         with self.assertRaises(ValueError):
             replay(4, ["list:Caroline:playsInstrument"])

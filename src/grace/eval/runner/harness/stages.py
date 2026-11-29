@@ -469,6 +469,136 @@ def run_read(*, engine_config: Path, upstream: Path, budget: int | None, experim
     return StageRun(run_dir, run_dir.name, run.data["status"], run.data["failure"], answered)
 
 
+# ---------------------------------------------------------------------------------------------
+# View replay: an ingest whose resident views are re-derived from another ingest's change sets
+
+
+VIEW_REPLAY_COPIED = ("calls.jsonl", "changesets.jsonl", "traces/write.jsonl")
+
+
+def run_view_replay(*, upstream: Path, experiment: str, run_root: Path, workers: int = 1,
+                    history_ids: list[str] | None = None, code: rundir.CodeState | None = None,
+                    command: str | None = None) -> StageRun:
+    """An `ingest` run that re-derives the resident views of a completed GRACE ingest after a
+    view-code change, without rerunning the writer (CPU only, no model call).
+
+    Per history: the source snapshot is copied (manifest-checked) and restored into an engine of
+    the source's engine config, `replay_views()` hands every committed change set to a fresh view
+    component as the ingest did after each commit, and the new snapshot is the source's with
+    `views/` replaced; every other snapshot file is copied byte for byte. The source's
+    `changesets.jsonl` (the committed state is unchanged), `calls.jsonl` and
+    `traces/write.jsonl` (the writer calls that built it, with the source engine's stale marks)
+    are copied, and the resolved config says so (`view_replay`). run.json names the source in
+    `upstream` (ruling of the integration owner, 2026-11-29: the contract's ingest row gets a note
+    for this case). A read run uses this run as its upstream like any ingest."""
+    upstream = Path(upstream).resolve()
+    up_run, up_resolved, manifest = load_upstream(upstream)
+    config = up_resolved["engine"]
+    if config["engine"] != GRACE:
+        raise ValueError(f"{up_run['run_id']}: view replay needs a GRACE ingest")
+    problems = incompatibilities(up_resolved["write_side"], write_side(config))
+    if problems:
+        raise ValueError(f"{up_run['run_id']}: the write side changed since the ingest: "
+                         + "; ".join(problems))
+    entries = {e["history_id"]: e for e in manifest["histories"]}
+    history_ids = history_ids or list(up_resolved["histories"])
+    records = REPO_ROOT / up_resolved["records"] if up_resolved.get("records") else None
+    inputs = load_inputs(records, None if records else up_resolved["benchmark"],
+                         up_resolved["split"], None, history_ids, None)
+    code = code or rundir.code_state()
+    models = models_for(config, int(up_resolved["seed"]), None, None)
+    run_dir = rundir.create(run_root, experiment)
+    resolved = {key: up_resolved[key] for key in ("engine_config", "engine", "write_side",
+                                                   "benchmark", "split", "records", "seed")}
+    resolved |= {"stage": "ingest", "experiment": experiment,
+                 "histories": [h.history.history_id for h in inputs.histories],
+                 "workers": workers,
+                 "view_replay": {
+                     "source_run_id": up_run["run_id"], "source_code_sha": up_run["code_sha"],
+                     "source_manifest_sha256": rundir.file_sha256(upstream / SNAPSHOT / MANIFEST),
+                     "replaced": "snapshot/<history>/views (GraceEngine.replay_views)",
+                     "copied_from_source": list(VIEW_REPLAY_COPIED) + [
+                         "snapshot/<history>/* except views"],
+                     "note": "no model call in this run; calls.jsonl and traces/write.jsonl are "
+                             "the source's (writer cost; stale marks of the source engine)"}}
+    up_entry = {"run_id": up_run["run_id"], "stage": "ingest", "path": upstream.as_posix(),
+                "run_json_sha256": rundir.file_sha256(upstream / "run.json")}
+    run = start_run(run_dir, experiment=experiment, stage="ingest", upstream=[up_entry],
+                    resolved=resolved, config_path=up_resolved["engine_config"], inputs=inputs,
+                    seed=int(up_resolved["seed"]), command=command, code=code, device="cpu")
+    log = (run_dir / "run.log").open("a", encoding="utf-8")
+    written = 0
+    try:
+        if not _same_data(up_run["data"], run.data["data"]):
+            raise ValueError("benchmark data differ from the upstream ingest run's")
+        model, engine_model = models.build(CallLedger(run_dir / "cache" / "calls.jsonl",
+                                                      run_dir.name))
+        for name in VIEW_REPLAY_COPIED:
+            (run_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(upstream / name, run_dir / name)
+        snapshot = run_dir / SNAPSHOT
+        snapshot.mkdir()
+        out: dict[str, dict[str, Any]] = {}
+
+        def work(item: HistoryInputs):
+            history_id = item.history.history_id
+            entry = entries[history_id]
+            directory = snapshot / _history_dir(history_id)
+            directory.mkdir()
+            restore_copy(upstream, entry, directory)
+            engine = build_engine(config, engine_model, allow_no_client=True)
+            engine.restore(directory)
+            if engine.version != entry["version"]:
+                raise RuntimeError(f"{history_id}: restored version {engine.version}, manifest "
+                                   f"{entry['version']}")
+            n = engine.replay_views()
+            views = directory / "views"
+            old = sorted(json.loads(line)["view"]["view_id"] for line in
+                         (views / "views.jsonl").read_text(encoding="utf-8").split("\n") if line)
+            shutil.rmtree(views)
+            engine.views.save(views)
+            new = sorted(v.view_id for v in engine.views.store.views())
+            files = _files_of(directory, snapshot)
+            source = {f["path"]: f["sha256"] for f in entry["files"]}
+            changed = [f["path"] for f in files if not f["path"].startswith(
+                f"{history_id}/views/") and source.get(f["path"]) != f["sha256"]]
+            if changed or len([f for f in files if not f["path"].startswith(
+                    f"{history_id}/views/")]) != len([p for p in source if not p.startswith(
+                    f"{history_id}/views/")]):
+                raise RuntimeError(f"{history_id}: snapshot files outside views/ differ: "
+                                   f"{changed[:5]}")
+            invalidations = engine.views.store.invalidations
+            return {"history_id": history_id, "version": engine.version, "files": files}, {
+                "changesets": n, "views_before": len(old), "views_after": len(new),
+                "added": len(set(new) - set(old)), "removed": len(set(old) - set(new)),
+                "invalidations": len(invalidations)}
+
+        def done(item: HistoryInputs, result) -> None:
+            nonlocal written
+            entry, stats = result
+            out[entry["history_id"]] = entry
+            written += len(item.messages)
+            log.write(f"{entry['history_id']}: " + json.dumps(stats, sort_keys=True) + "\n")
+            log.flush()
+
+        _each(inputs.histories, work, done, workers)
+        manifest_out = {"histories": [out[h.history.history_id] for h in inputs.histories]}
+        (snapshot / MANIFEST).write_text(json.dumps(manifest_out, indent=2, ensure_ascii=False)
+                                         + "\n", encoding="utf-8")
+        shutil.rmtree(run_dir / "cache", ignore_errors=True)
+        failure = None
+        n_messages = sum(len(h.messages) for h in inputs.histories)
+        if written != n_messages:
+            failure = f"record count: {written} messages, {n_messages} in the inputs"
+    except Exception as exc:  # noqa: BLE001 - recorded as the run's failure, then re-raised
+        log.write(traceback.format_exc())
+        _finish(run, log, written, f"{type(exc).__name__}: {exc}")
+        raise
+    log.write("0 model calls\n")
+    _finish(run, log, written, failure)
+    return StageRun(run_dir, run_dir.name, run.data["status"], run.data["failure"], written)
+
+
 def add_stage_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--stage", choices=["system", "ingest", "read"], default="system",
                         help="system (default), ingest (writes and snapshot) or read (from the "
