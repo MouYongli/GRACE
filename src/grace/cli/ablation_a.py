@@ -135,7 +135,7 @@ def sequence_dirs(bc: BenchmarkConfig, split: str, root: Path | None = None) -> 
     source = bc.source_dir(root or project_root())
     dataset = json.loads((source / "dataset.json").read_text(encoding="utf-8"))
     paths = {s["sequence_id"]: source / s["path"] for s in dataset["sequences"]}
-    wanted = bc.splits[split].histories
+    wanted = sorted(bc.splits[split].histories)  # a set: sort for a deterministic file order
     if missing := [h for h in wanted if h not in paths]:
         raise ValueError(f"sequences missing from the dataset: {missing}")
     return {h: paths[h] for h in wanted}
