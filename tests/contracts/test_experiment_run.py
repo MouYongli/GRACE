@@ -20,7 +20,7 @@ STAGES = {"system", "ingest", "read", "probe", "judge", "score"}
 # stage -> allowed upstream stage combinations (table "Stages and upstream runs").
 UPSTREAM = {
     "system": [[]],
-    "ingest": [[]],
+    "ingest": [[], ["ingest"]],  # ["ingest"]: view replay (0.2.3)
     "read": [["ingest"]],
     "probe": [[], ["ingest"], ["system"]],
     "judge": [["system"], ["read"]],
