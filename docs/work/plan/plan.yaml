@@ -560,12 +560,12 @@ nodes:
     type: decision
     title: "Phase 3 gate: extraction bottleneck"
     milestone: M3
-    status: proposed
+    status: accepted
     depends_on: [E006, E007, E008, E009, E010]
     issue: null
     owner: null
     start: 2026-11-23
-    finish: null
+    finish: 2026-11-29
     file: ../decisions/D009-gate-extraction-bottleneck.md
   # ---- M4 · Context assembly and baselines
   - id: T025
