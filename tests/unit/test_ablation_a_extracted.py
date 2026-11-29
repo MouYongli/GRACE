@@ -81,8 +81,7 @@ class ReplayTest(unittest.TestCase):
         cls.arms = load_arms(REPO_ROOT / cls.config["arms_config"])
         cls.vocab = LocalVocabulary(load_vocabulary())
         cls.runs = {}
-        for name, schedule, kwargs in (("identity", "per_turn", {}),
-                                       ("native", "native", {})):
+        for name, schedule in (("identity", "per_turn"), ("native", "native")):
             cls.runs[name] = cls.replay(identity(cls.seq), schedule)
         stale = [r for r in cls.runs["identity"] if r["gold"] in metrics.STALE]
         changed = Counter()
