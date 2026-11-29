@@ -84,10 +84,12 @@ def _call(i, read, call_type, category, model, inp, out, cached=0):
 class CompareTest(unittest.TestCase):
     READS = ["conv-a:q0@9", "conv-a:q1@9", "conv-b:q0@9", "conv-b:q1@9"]
 
-    def arm(self, root: Path, name: str, f1: list[float], model: str, plan_tokens: int):
+    def arm(self, root: Path, name: str, f1: list[float], model: str, plan_tokens: int,
+            engine: str = "grace", reads: list[str] | None = None):
         up = _write_run(root, f"{name}-run", "read",
-                        extra={"engine_config": "configs/engines/grace.yaml",
-                               "budget_tokens": 1024, "model": {"served_name": model}})
+                        extra={"engine_config": f"configs/engines/{engine}.yaml",
+                               "engine": {"engine": engine}, "budget_tokens": 1024,
+                               "model": {"served_name": model}})
         calls = []
         for i, r in enumerate(self.READS):
             if plan_tokens:
@@ -98,7 +100,7 @@ class CompareTest(unittest.TestCase):
                            upstream=[{"run_id": f"{name}-run", "path": up.as_posix()}])
         (score / "scores.jsonl").write_text("".join(
             json.dumps({"read_id": r, "f1": v, "output": "answer"}) + "\n"
-            for r, v in zip(self.READS, f1, strict=True)))
+            for r, v in zip(reads or self.READS, f1, strict=True)))
         return score
 
     def test_pairs_and_costs(self):
@@ -107,8 +109,10 @@ class CompareTest(unittest.TestCase):
             root = Path(tmp)
             dirs = {"grace@qwen3-8b": self.arm(root, "g8", [0, 1, 0, 1], "Qwen/Qwen3-8B", 300),
                     "grace@qwen3-32b": self.arm(root, "g32", [1, 1, 0, 1], "Qwen/Qwen3-32B", 300),
-                    "rrf@qwen3-8b": self.arm(root, "r8", [0, 1, 0, 0], "Qwen/Qwen3-8B", 0),
-                    "rrf@qwen3-32b": self.arm(root, "r32", [1, 1, 1, 1], "Qwen/Qwen3-32B", 0)}
+                    "rrf@qwen3-8b": self.arm(root, "r8", [0, 1, 0, 0], "Qwen/Qwen3-8B", 0,
+                                             engine="rrf"),
+                    "rrf@qwen3-32b": self.arm(root, "r32", [1, 1, 1], "Qwen/Qwen3-32B", 0,
+                                              engine="rrf", reads=self.READS[:3])}
             summary = rs.compare(config, "locomo", dirs, root / "out")
             self.assertTrue((root / "out" / "summary.json").exists())
         self.assertEqual(set(summary["paired"]), {
@@ -117,13 +121,30 @@ class CompareTest(unittest.TestCase):
         self.assertAlmostEqual(summary["paired"]["grace@qwen3-32b - grace@qwen3-8b"]
                                ["read"]["difference"], 0.25)
         self.assertAlmostEqual(summary["paired"]["grace@qwen3-32b - rrf@qwen3-32b"]
-                               ["read"]["difference"], -0.25)
+                               ["read"]["difference"], -1 / 3)
+        self.assertEqual(summary["paired"]["grace@qwen3-32b - rrf@qwen3-32b"]
+                         ["dropped_by_pairing"], {"grace@qwen3-32b": 1, "rrf@qwen3-32b": 0})
+        # (g32 - r32) - (g8 - r8) over the 3 shared reads: (0, 0, -1) - (0, 0, 0)
+        did = summary["difference_in_differences"]
+        key = "(grace - rrf)@qwen3-32b - (grace - rrf)@qwen3-8b"
+        self.assertEqual(did[key]["n_reads"], 3)
+        self.assertAlmostEqual(did[key]["read"]["difference"], (0 + 0 - 1) / 3 - 0)
         cost = summary["arms"]["grace@qwen3-32b"]["cost"]
         self.assertEqual(cost["read_side_per_read"]["logical"], 400)
         self.assertEqual(cost["read_side_per_read"]["computed"], 350)
         self.assertEqual(cost["read_side_per_read"]["weighted"], 1600)
         self.assertAlmostEqual(cost["planner_share_logical"], 0.75)
         self.assertEqual(summary["arms"]["rrf@qwen3-8b"]["cost"]["planner_share_logical"], 0.0)
+
+    def test_reader_pair_with_different_engine_fails(self):
+        config = rs.load_experiment(rs.CONFIG)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dirs = {"grace@qwen3-8b": self.arm(root, "g8", [0, 1, 0, 1], "Qwen/Qwen3-8B", 300),
+                    "grace@qwen3-32b": self.arm(root, "g32", [1, 1, 0, 1], "Qwen/Qwen3-32B", 300,
+                                                engine="grace-template")}
+            with self.assertRaisesRegex(ValueError, "engine_sha256"):
+                rs.compare(config, "locomo", dirs, root / "out")
 
 
 if __name__ == "__main__":

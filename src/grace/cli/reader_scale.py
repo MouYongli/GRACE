@@ -29,6 +29,7 @@ Development data only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shlex
 import sys
@@ -218,6 +219,7 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                        "upstream_run": up_run["run_id"], "upstream_stage": up_run["stage"],
                        "upstream_ingest": [u["run_id"] for u in up_run["upstream"]],
                        "engine_config": resolved.get("engine_config"),
+                       "engine_sha256": _engine_sha(resolved.get("engine")),
                        "budget_tokens": resolved.get("budget_tokens"),
                        "model": model.get("served_name") if isinstance(model, dict) else None,
                        "code_sha": up_run["code_sha"], "code_dirty": up_run["code_dirty"],
@@ -235,7 +237,9 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
         if target == "change-seq":
             arms[arm]["by_question_type"] = _by(v, qtypes)
 
-    def paired(a: str, b: str) -> dict[str, Any]:
+    def paired(a: str, b: str, *, same_inputs: bool = False) -> dict[str, Any]:
+        if same_inputs:
+            check_same_inputs(inputs[a], inputs[b])
         common = sorted(set(values[a]) & set(values[b]))
         va = {r: values[a][r] for r in common}
         vb = {r: values[b][r] for r in common}
@@ -243,7 +247,9 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                                        seed=seed)
         cluster = metric.paired_bootstrap(va, vb, {r: clusters[a][r] for r in common},
                                           resamples=resamples, seed=seed)
-        entry = {"n_reads": len(common), "a": mean(va.values()), "b": mean(vb.values()),
+        entry = {"n_reads": len(common), "dropped_by_pairing": {a: len(values[a]) - len(common),
+                                                                 b: len(values[b]) - len(common)},
+                 "a": mean(va.values()), "b": mean(vb.values()),
                  "read": _slim(read), "cluster": _slim(cluster),
                  "per_cluster": cluster.get("per_cluster")}
         if target == "change-seq":
@@ -259,19 +265,54 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
     for hi, lo in config["comparison"]["reader_pairs"]:
         for s in systems:
             if f"{s}@{hi}" in values and f"{s}@{lo}" in values:
-                pairs[f"{s}@{hi} - {s}@{lo}"] = paired(f"{s}@{hi}", f"{s}@{lo}")
+                pairs[f"{s}@{hi} - {s}@{lo}"] = paired(f"{s}@{hi}", f"{s}@{lo}",
+                                                       same_inputs=True)
     ref = config["comparison"]["system_reference"]
     for r in readers:
         for s in systems:
             if s != ref and f"{ref}@{r}" in values and f"{s}@{r}" in values:
                 pairs[f"{ref}@{r} - {s}@{r}"] = paired(f"{ref}@{r}", f"{s}@{r}")
+    # Difference in differences: (ref - s) under reader hi minus (ref - s) under reader lo,
+    # paired over the reads all four arms share.
+    did: dict[str, Any] = {}
+    for hi, lo in config["comparison"]["reader_pairs"]:
+        for s in systems:
+            names = [f"{ref}@{hi}", f"{s}@{hi}", f"{ref}@{lo}", f"{s}@{lo}"]
+            if s == ref or any(n not in values for n in names):
+                continue
+            common = sorted(set.intersection(*(set(values[n]) for n in names)))
+            d_hi = {r: values[names[0]][r] - values[names[1]][r] for r in common}
+            d_lo = {r: values[names[2]][r] - values[names[3]][r] for r in common}
+            did[f"({ref} - {s})@{hi} - ({ref} - {s})@{lo}"] = {
+                "n_reads": len(common),
+                "read": _slim(metric.paired_bootstrap(d_hi, d_lo, {r: r for r in common},
+                                                      resamples=resamples, seed=seed)),
+                "cluster": _slim(metric.paired_bootstrap(
+                    d_hi, d_lo, {r: clusters[names[0]][r] for r in common},
+                    resamples=resamples, seed=seed))}
     summary = {"experiment": EXPERIMENT, "target": target, "inputs": inputs, "arms": arms,
-               "paired": pairs, "bootstrap": boot, "population": population,
+               "paired": pairs, "difference_in_differences": did, "bootstrap": boot,
+               "population": population,
                "code_sha": rundir.code_state().sha, "command": shlex.join(sys.argv)}
     out.mkdir(parents=True, exist_ok=False)
     (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n",
                                       encoding="utf-8")
     return summary
+
+
+def _engine_sha(engine: Any) -> str | None:
+    if engine is None:
+        return None
+    return hashlib.sha256(json.dumps(engine, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def check_same_inputs(a: Mapping[str, Any], b: Mapping[str, Any]) -> None:
+    """Arms of one system under two readers must share upstream ingest, engine config content
+    and budget: only the reading model may differ."""
+    for key in ("upstream_ingest", "engine_sha256", "budget_tokens"):
+        if a.get(key) != b.get(key):
+            raise ValueError(f"{a['system']}@{a['reader']} and {b['system']}@{b['reader']} "
+                             f"differ in {key}: {a.get(key)!r} vs {b.get(key)!r}")
 
 
 def _slim(paired: dict[str, Any]) -> dict[str, Any]:
