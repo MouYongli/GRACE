@@ -35,15 +35,47 @@ is not done here. A strategy
 A strategy that re-queries first uses `evaluate(view_id, graph, version)` and passes the result to
 `maintain(..., evaluation=...)`, so the view's query runs once per check (hooks added by T019).
 
-`note_changeset` must still see every change set, whatever the strategy, because vocabulary
-changes and entity merges invalidate every resident view of the history (plan 5.2).
+`note_changeset` must still see every change set, whatever the strategy, because entity merges
+and some vocabulary changes invalidate resident views (plan 5.2; "Invalidation" below).
+
+Invalidation (user decision of 2026-11-29, replacing "every resident view on any vocabulary
+version change"; plan 5.2 allows restricting invalidation to the affected predicates):
+
+- **Entity merge**: every resident view of the history is invalidated (unchanged). A merge
+  changes the representative of an entity class, which every family reads (subjects, objects,
+  task subjects, the instantiation of bindings), so no finer rule is claimed here.
+- **Vocabulary version change** (a new label in `ChangeSet.vocabulary_version`): the store looks
+  up the vocabulary of the new label (`vocabularies`, given by the engine:
+  `LocalVocabulary.at`) and invalidates only the views whose binding predicate has a different
+  `predicate_profile` (what the view code reads from a vocabulary: today its exclusivity rule,
+  aliases resolved) under the new vocabulary than under the one in force. A new predicate or
+  alias that changes no existing predicate's profile invalidates nothing; its bindings are
+  instantiated by the next `materialise`, which uses the new vocabulary (the store follows the
+  vocabulary in force, so a predicate the writer adds as exclusive gets `current` views). Task
+  views (no binding predicate) read no vocabulary and are never invalidated by it. Without a
+  `vocabularies` lookup, or for a label it does not know, every resident view is invalidated
+  (the conservative rule).
+
+Why this keeps no false negatives (plan 3.4: a view is stale when its query's answers,
+witnesses or evidence at the read differ from those at its cut-off). A resident view is defined
+by its binding; its bound query (`TemplateFamily.bind`) is a function of the binding and the
+view config only, and its evaluation reads claims, attributions, evidence links, supersessions
+and entity representatives from the graph, never the vocabulary: claims carry the predicate the
+writer already resolved, and earlier claims are never rewritten. So a vocabulary change alone
+changes no view's query and no query result; what it can change is which family a
+(subject, predicate) pair is bound to, and that only through the predicate's profile. When the
+profile of p is unchanged, every view on another predicate, and every view on p, has the same
+definition and the same result before and after the change, and the strategies' dependency
+patterns (derived from the query) still cover every entry that can change it, which is the
+assumption of plan 3.4's proposition restricted to that view. When the profile of p changes,
+the views on p are invalidated (rebuilt in full at their next maintenance), as before.
 """
 
 from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -51,7 +83,7 @@ from typing import Any
 
 from grace.context.memory.graph.changeset import ChangeSet
 from grace.context.memory.graph.store import ClaimStore
-from grace.context.memory.graph.vocabulary import Vocabulary
+from grace.context.memory.graph.vocabulary import Vocabulary, VocabularyError
 from grace.context.pipeline.query.ir import Query
 from grace.context.views.rebuild import (
     ADVANCE,
@@ -80,6 +112,7 @@ from grace.context.views.template_families import (
     ViewConfig,
     candidate_bindings,
     load_families,
+    predicate_profile,
 )
 from grace.context.views.view import Binding, Lifecycle, Sentence, View, ViewError, units
 
@@ -93,7 +126,7 @@ class Flags:
 
     answer_stale: bool = False
     citation_stale: bool = False
-    invalid: str | None = None  # reason of a whole-history invalidation, if any
+    invalid: str | None = None  # reason of an invalidation (entity merge, vocabulary), if any
 
 
 @dataclass(frozen=True)
@@ -123,18 +156,24 @@ class ViewStore:
     def __init__(self, history_id: str, renderer: Renderer | None = None, *,
                  config: ViewConfig | None = None,
                  families: Mapping[str, TemplateFamily] | None = None,
-                 vocabulary: Vocabulary | None = None):
+                 vocabulary: Vocabulary | None = None,
+                 vocabularies: Callable[[str], Vocabulary] | None = None):
         self.history_id = history_id
         self.config = config or ViewConfig()
         self.families = dict(families) if families is not None else load_families(
             self.config.families)
         self.renderer = renderer or TemplateRenderer()
         self.vocabulary = vocabulary
+        # The vocabulary of a version label (engine: `LocalVocabulary.at`); with it the store
+        # follows the vocabulary in force and invalidates per predicate (module docstring).
+        self.vocabularies = vocabularies
         self._views: dict[str, View] = {}
         self._flags: dict[str, Flags] = {}
         self._compiled: dict[tuple[str, str], Compiled] = {}
         self._vocabulary_version = vocabulary.version if vocabulary else None
         self.events: list[MaintenanceEvent] = []
+        # (version, reason, invalidated view IDs) of every invalidation (not saved)
+        self.invalidations: list[tuple[int, str, tuple[str, ...]]] = []
 
     # -- reading -------------------------------------------------------------------------------
 
@@ -253,24 +292,51 @@ class ViewStore:
         for flags in self._flags.values():
             flags.invalid = reason
 
+    def invalidate(self, view_ids, reason: str) -> None:
+        for view_id in view_ids:
+            self._flags[view_id].invalid = reason
+
     def note_changeset(self, changeset: ChangeSet) -> bool:
-        """Invalidate every resident view on an entity merge or a vocabulary version change
-        (plan 5.2). Returns whether it did."""
+        """Invalidate resident views on an entity merge (all of them) or on a vocabulary version
+        change (those whose binding predicate changed its profile; module docstring,
+        "Invalidation"), and follow the new vocabulary. Returns whether an invalidation occurred
+        (an entity merge, an unknown vocabulary label, or at least one view invalidated)."""
         if changeset.history_id != self.history_id:
             raise ViewError(f"change set of {changeset.history_id} given to the view store of "
                             f"{self.history_id}")
-        reasons = []
+        version = changeset.version
+        before = len(self.invalidations)
         if changeset.entity_merges:
-            reasons.append(f"entity merge at version {changeset.version}")
+            self._record(version, f"entity merge at version {version}", self._views)
         new = changeset.vocabulary_version
-        if new is not None:
-            if self._vocabulary_version is not None and new != self._vocabulary_version:
-                reasons.append(f"vocabulary {self._vocabulary_version} -> {new} at version "
-                               f"{changeset.version}")
+        old = self._vocabulary_version
+        if new is not None and new != old:
+            vocabulary = None
+            if self.vocabularies is not None:
+                try:
+                    vocabulary = self.vocabularies(new)
+                except VocabularyError:
+                    vocabulary = None
+            if vocabulary is not None:
+                affected = [v.view_id for v in self.views()
+                            if v.binding is None or (
+                                v.binding.predicate is not None
+                                and predicate_profile(v.binding.predicate, self.vocabulary)
+                                != predicate_profile(v.binding.predicate, vocabulary))]
+                if affected:
+                    self._record(version, f"vocabulary {old} -> {new} changed the profile of "
+                                 f"their predicate at version {version}", affected)
+                self.vocabulary = vocabulary
+            elif old is not None:
+                self._record(version, f"vocabulary {old} -> {new} at version {version} "
+                             "(vocabulary unknown to the view store)", self._views)
             self._vocabulary_version = new
-        if reasons:
-            self.invalidate_all("; ".join(reasons))
-        return bool(reasons)
+        return len(self.invalidations) > before
+
+    def _record(self, version: int, reason: str, view_ids) -> None:
+        ids = tuple(sorted(view_ids))
+        self.invalidate(ids, reason)
+        self.invalidations.append((version, reason, ids))
 
     def evaluate(self, view_id: str, graph: ClaimStore, version: int | None = None
                  ) -> tuple[Evaluation, float]:
@@ -374,9 +440,10 @@ class ViewStore:
     def restore(cls, directory: Path, history_id: str, renderer: Renderer | None = None, *,
                 config: ViewConfig | None = None,
                 families: Mapping[str, TemplateFamily] | None = None,
-                vocabulary: Vocabulary | None = None) -> ViewStore:
+                vocabulary: Vocabulary | None = None,
+                vocabularies: Callable[[str], Vocabulary] | None = None) -> ViewStore:
         store = cls(history_id, renderer, config=config, families=families,
-                    vocabulary=vocabulary)
+                    vocabulary=vocabulary, vocabularies=vocabularies)
         directory = Path(directory)
         # JSON Lines are split on "\n" only: str.splitlines() also splits on U+2028
         # and U+0085, which json.dumps(ensure_ascii=False) leaves inside strings.
@@ -398,6 +465,13 @@ class ViewStore:
                 record = json.loads(line)
                 record["call_ids"] = tuple(record["call_ids"])
                 store.events.append(MaintenanceEvent(**record))
+        label = store._vocabulary_version
+        if vocabularies is not None and label is not None and (
+                vocabulary is None or vocabulary.version != label):
+            try:
+                store.vocabulary = vocabularies(label)
+            except VocabularyError:
+                pass  # an unknown label: the next change of label invalidates every view
         return store
 
 

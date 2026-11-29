@@ -13,8 +13,9 @@
   takes no renderer, so it cannot make an LLM call.
 - `classify`: which of the three a fresh evaluation calls for.
 
-Whole-history invalidation on a vocabulary change or an entity merge (plan 5.2) is a flag in the
-store (`ViewStore.note_changeset`); the next maintenance of an invalidated view is a `full_build`.
+Invalidation on an entity merge (every view) or a vocabulary change (the views on a predicate
+whose profile changed; plan 5.2) is a flag in the store (`ViewStore.note_changeset`); the next
+maintenance of an invalidated view is a `full_build`.
 """
 
 from __future__ import annotations

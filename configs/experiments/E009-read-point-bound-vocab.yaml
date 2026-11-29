@@ -1,0 +1,38 @@
+# E009 supplement · Read-point bound after the view-vocabulary fix (2026-11-29; experiment file
+# docs/work/experiments/E009-natural-staleness-distribution.md, "Read-point bound").
+# Same measurement as configs/experiments/E009-read-point-bound.yaml, on the engine with
+# per-predicate invalidation on vocabulary changes and a view store that follows the writer's
+# vocabulary (user decision and bug fix of 2026-11-29). The resident views are write-side, so
+# the shared ingests' snapshots were re-derived on CPU (`grace.cli.replay_views`, no writer
+# call) and read again by the main configuration (Qwen3-8B planner and answering).
+# Driver: `uv run python -m grace.cli.read_bound --config <this file> --input <key>`.
+experiment: E009
+seed: 0
+run_worker: w01-viewvocab   # run directories: runs/E009/artifacts/w01-viewvocab/E009/<run-id>
+
+benchmarks:
+  locomo: {split: dev}
+  longmemeval-s: {split: dev}
+
+# Read runs of the main configuration (configs/engines/grace.yaml, budget 1024) on the view
+# replays of the shared final-writer ingests (uncorrected graphs), relative to runs_root.
+inputs:
+  locomo:
+    benchmark: locomo
+    read_runs:
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T063957Z-58b6      # replay 1e53 of ingest 1b02
+  longmemeval-s:
+    benchmark: longmemeval-s
+    read_runs:
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T064429Z-87d7      # replay 2d47 of ingest ac51
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T064530Z-c723      # replay 2896 of ingest 8bf2
+
+views:
+  base_config: configs/views/default.yaml
+  instantiation_threshold: 1
+  state_speaker: null
+  choice_predicate: selectedService
+
+processes: 32
+
+intervals: {resamples: 2000, seed: 0, level: 0.95, min_histories: 10}

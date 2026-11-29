@@ -564,12 +564,38 @@ def config_inputs(config_path: Path, key: str) -> list[Path]:
     return [shared_dir("runs_root") / p for p in ([value] if isinstance(value, str) else value)]
 
 
+HUMAN_BASES = frozenset({"human", "agent-confirmed", "agent-overridden"})  # the page's export
+
+
+def correction_label(corrections: Sequence[Path]) -> str:
+    """The input label of a correction export, from its records' `basis` and `review` fields:
+    the correction page writes `human`, `agent-confirmed` or `agent-overridden` (a human
+    decided or confirmed every record); agent passes write other bases (`agent`,
+    `agent-agreed`, `agent-adjudicated`, ...) and `review: pending-human`."""
+    human = agent = 0
+    for path in corrections:
+        for line in Path(path).read_text(encoding="utf-8").split("\n"):
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if record.get("basis") in HUMAN_BASES and record.get("review") != "pending-human":
+                human += 1
+            else:
+                agent += 1
+    if human and not agent:
+        return "LoCoMo dev, human-corrected"
+    if agent and not human:
+        return "LoCoMo dev, agent correction, human review pending"
+    return f"LoCoMo dev, mixed correction ({human} human, {agent} agent records)"
+
+
 def locomo_final(config_path: Path, corrections: Sequence[Path], *,
                  ingest: Path | None = None, processes: int | None = None,
-                 command: str | None = None) -> tuple[Path, Path]:
+                 command: str | None = None, label: str | None = None) -> tuple[Path, Path]:
     """E009's final LoCoMo step: apply the complete human correction export to the shared
     LoCoMo ingest (`locomo_correction apply --require-complete`, no agent fallback) and measure
-    the corrected extraction. Returns (correction run, measurement run)."""
+    the corrected extraction. Returns (correction run, measurement run). `label` (default:
+    `correction_label` of the export) is recorded in the measurement's resolved config."""
     from grace.cli.annotate import locomo_correction as lc
 
     if load_experiment(config_path)["experiment"] != "E009":
@@ -582,7 +608,8 @@ def locomo_final(config_path: Path, corrections: Sequence[Path], *,
     if code != 0 or correction_dir is None:
         raise RuntimeError(f"locomo_correction apply failed (exit {code})")
     return correction_dir, measure(config_path, [correction_dir], processes=processes,
-                                   command=command, label="LoCoMo dev, human-corrected")
+                                   command=command,
+                                   label=label or correction_label(corrections))
 
 # ---------------------------------------------------------------------------------------------
 
@@ -615,6 +642,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="JSONL export(s) of the correction page")
     f.add_argument("--ingest", type=Path, help="default: the shared LoCoMo dev ingest")
     f.add_argument("--processes", type=int)
+    f.add_argument("--label", help="input label recorded in the resolved config (default: "
+                   "from the export's `basis`/`review` fields: human or agent correction)")
     args = parser.parse_args(argv)
     command = " ".join(shlex.quote(a) for a in ["python", "-m", "grace.cli.staleness",
                                                 *(argv if argv is not None else sys.argv[1:])])
@@ -633,7 +662,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         correction_dir, run_dir = locomo_final(args.config, args.corrections,
                                                ingest=args.ingest, processes=args.processes,
-                                               command=command)
+                                               command=command, label=args.label)
         print(f"correction run: {correction_dir}")
     status = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     print(f"{run_dir}: {status['status']}" + (f" ({status['failure']})"

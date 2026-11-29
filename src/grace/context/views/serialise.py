@@ -66,6 +66,16 @@ class SerialisedViews:
         self._read_id: str | None = None
         self.events: list[MaintenanceEvent] = []   # build events of the latest read
 
+    def follow_vocabulary(self, vocabularies) -> None:
+        """Bind at each read with the vocabulary in force (`vocabularies(None)`, given by the
+        engine), not with the one given at construction (the seed, when the engine opened the
+        history): predicates the writer adds keep their own exclusivity."""
+        self._vocabularies = vocabularies
+
+    def _vocabulary(self):
+        source = getattr(self, "_vocabularies", None)
+        return source(None) if source is not None else self.vocabulary
+
     def on_commit(self, changeset, graph: ClaimStore):
         return [], []
 
@@ -77,10 +87,11 @@ class SerialisedViews:
     def hit(self, plan) -> View | None:
         if self._graph is None or not plan.view_eligible or plan.query is None:
             return None
+        vocabulary = self._vocabulary()
         store = ViewStore(self.history_id, TemplateRenderer(), config=self.config,
-                          families=self.families, vocabulary=self.vocabulary)
+                          families=self.families, vocabulary=vocabulary)
         state = self._graph.state(self._version)
-        for binding in candidate_bindings(state, self.families, self.config, self.vocabulary):
+        for binding in candidate_bindings(state, self.families, self.config, vocabulary):
             query, _ = store.bind(binding)
             mapping = hitrule.match(plan.query, query)  # modulo variable renaming
             if mapping is None:

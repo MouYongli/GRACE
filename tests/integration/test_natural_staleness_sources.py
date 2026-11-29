@@ -276,5 +276,27 @@ class MeasureEndToEndTest(unittest.TestCase):
                              ["writer_ingest"] * 2)
 
 
+class CorrectionLabelTest(unittest.TestCase):
+    """`locomo-final` labels its input from the export, not with a fixed "human-corrected"."""
+
+    def label(self, *records):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.jsonl"
+            path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+            return st.correction_label([path])
+
+    def test_labels(self):
+        agent = {"basis": "agent-agreed", "review": "pending-human"}
+        human = {"basis": "agent-confirmed"}
+        self.assertEqual(self.label(agent, agent),
+                         "LoCoMo dev, agent correction, human review pending")
+        self.assertEqual(self.label(human, {"basis": "human"}), "LoCoMo dev, human-corrected")
+        self.assertIn("mixed", self.label(agent, human))
+        final = (REPO_ROOT / "docs" / "research" / "annotations" / "locomo-correction"
+                 / "corrections-agent-final.jsonl")
+        self.assertEqual(st.correction_label([final]),
+                         "LoCoMo dev, agent correction, human review pending")
+
+
 if __name__ == "__main__":
     unittest.main()

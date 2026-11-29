@@ -227,6 +227,16 @@ def _exclusive(predicate: str, vocabulary: Vocabulary | None) -> bool:
         return False  # no exclusivity rule known: values coexist (plan 5.2)
 
 
+def predicate_profile(predicate: str, vocabulary: Vocabulary | None) -> tuple[bool, ...]:
+    """Everything the view code reads about `predicate` from a vocabulary: today only whether it
+    has an exclusivity rule (`_exclusive`, which resolves aliases), which selects the families a
+    binding of the predicate belongs to (`current` versus `list`/`count`). Bound queries
+    (`TemplateFamily.bind`) and their evaluation read no vocabulary: claims store the predicate
+    the writer resolved. A future property the view code reads must be added here, so that a
+    change of it invalidates the views on the predicate (`ViewStore.note_changeset`)."""
+    return (_exclusive(predicate, vocabulary),)
+
+
 def candidate_bindings(state: GraphState, families: Mapping[str, TemplateFamily],
                        config: ViewConfig, vocabulary: Vocabulary | None = None
                        ) -> list[Binding]:

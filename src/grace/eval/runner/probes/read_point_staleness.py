@@ -17,9 +17,17 @@ citation-stale under each arm:
   dependencies never change before the first repair).
 - **Invalidation modes.** `citation_only`: the strategy alone (E009's convention; vocabulary
   extensions and entity merges are not replayed as invalidations). `engine`: also the engine's
-  global invalidation (`ViewStore.note_changeset`: every resident view is invalidated on an
-  entity merge or a vocabulary version change, and repaired at the next read), which is what the
-  implemented engine would do with that strategy.
+  invalidation (`ViewStore.note_changeset`, replayed on the replay's own store with the
+  history's vocabulary labels): every resident view on an entity merge, and, on a vocabulary
+  version change, only the views whose predicate changed its profile (per-predicate rule, user
+  decision of 2026-11-29; a new predicate invalidates nothing). A view invalidated between its
+  creation and the read is repaired at the read. Until 2026-11-29 the engine invalidated every
+  view on any vocabulary change (`invalidation_versions`, still reported for comparison).
+- **Vocabulary.** With a label lookup (`vocabularies`, from the ingest's writer state) the store
+  follows the vocabulary in force, as the engine does: a predicate the writer adds as exclusive
+  gets `current` views. At every vocabulary change, each view the rule leaves valid is checked to
+  still have the family the new vocabulary assigns to its predicate (`vocabulary_rule_violations`,
+  expected 0).
 - **Exact** (read-time re-query) is the reference: the view re-queried at the read version.
   Staleness is the two-level fingerprint comparison (`staleness.base.compare`).
 
@@ -39,7 +47,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -49,7 +57,7 @@ from grace.context.memory.graph.vocabulary import Vocabulary
 from grace.context.views.staleness import make_strategy
 from grace.context.views.staleness.base import compare, fixed_cutoff
 from grace.context.views.store import ViewStore
-from grace.context.views.template_families import ViewConfig, load_families
+from grace.context.views.template_families import ViewConfig, load_families, predicate_profile
 from grace.context.views.view import View
 from grace.eval.runner.probes import natural_staleness as ns
 
@@ -71,13 +79,15 @@ class HistoryReplay:
     reads: list[dict[str, Any]] = field(default_factory=list)
     resident: dict[str, Any] = field(default_factory=dict)
     resident_view_ids: list[str] = field(default_factory=list)
-    invalidation_versions: list[int] = field(default_factory=list)
+    invalidation_versions: list[int] = field(default_factory=list)   # old global rule
+    invalidations: list[dict[str, Any]] = field(default_factory=list)  # per-predicate rule
+    vocabulary_rule_violations: list[dict[str, Any]] = field(default_factory=list)
     seconds: float = 0.0
 
 
 def invalidation_versions(changesets: Sequence[ChangeSet]) -> list[int]:
-    """Versions at which `ViewStore.note_changeset` invalidates every resident view: an entity
-    merge, or a vocabulary version that differs from the last one seen."""
+    """Versions at which the engine's former rule invalidated every resident view (until
+    2026-11-29): an entity merge, or a vocabulary version that differs from the last one seen."""
     out, last = [], None
     for cs in changesets:
         hit = bool(cs.entity_merges)
@@ -98,7 +108,8 @@ def _level(view: View, store: ViewStore, graph: ClaimStore, version: int) -> str
 
 
 def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary: Vocabulary,
-                   config: ViewConfig, reads: Sequence[ReadPoint], version: int
+                   config: ViewConfig, reads: Sequence[ReadPoint], version: int,
+                   vocabularies: Callable[[str], Vocabulary] | None = None
                    ) -> HistoryReplay:
     """Replay one history up to the read version `version` (module docstring)."""
     start = time.perf_counter()
@@ -107,7 +118,8 @@ def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary:
         raise ValueError(f"{history_id}: change sets must cover versions 1..{version}")
     graph = ClaimStore(history_id)
     store = ViewStore(history_id, config=config, families=load_families(config.families),
-                      vocabulary=vocabulary)
+                      vocabulary=vocabulary, vocabularies=vocabularies)
+    violations: list[dict[str, Any]] = []
     marking = {name: make_strategy(s, store, **opts)
                for name, (s, opts) in ns.STRATEGIES.items() if name in CITATION}
     candidate = _make_candidate(store)
@@ -116,6 +128,12 @@ def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary:
     events: dict[str, list[tuple[int, str, str]]] = defaultdict(list)   # view -> (v, level, C)
     for cs in changesets[:version]:
         graph.commit(cs)
+        # the engine's invalidation and vocabulary following (strategy write, before marks)
+        label_before = store.vocabulary.version if store.vocabulary is not None else None
+        store.note_changeset(cs)
+        if vocabularies is not None and store.vocabulary is not None and (
+                store.vocabulary.version != label_before):
+            violations += _rule_violations(store, cs.version)
         views = store.views()
         # citation strategies on the creation-time views they have not marked yet
         for name, strategy in marking.items():
@@ -140,7 +158,14 @@ def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary:
         for view_id in store.materialise(graph, cs.version):
             created[view_id] = store.get(view_id)
     out = HistoryReplay(history_id, version,
-                        invalidation_versions=invalidation_versions(changesets[:version]))
+                        invalidation_versions=invalidation_versions(changesets[:version]),
+                        invalidations=[{"version": v, "reason": r, "views": len(ids)}
+                                       for v, r, ids in store.invalidations],
+                        vocabulary_rule_violations=violations)
+    invalidated: dict[str, list[int]] = defaultdict(list)
+    for v, _, ids in store.invalidations:
+        for view_id in ids:
+            invalidated[view_id].append(v)
     out.resident_view_ids = sorted(created)
     levels: dict[str, str] = {}
 
@@ -148,7 +173,7 @@ def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary:
         view = created[view_id]
         if view_id not in levels:
             levels[view_id] = _level(view, store, graph, version)
-        refreshed_engine = any(view.cutoff < v <= version for v in out.invalidation_versions)
+        refreshed_engine = any(view.cutoff < v <= version for v in invalidated[view_id])
         arms = {}
         for name in CITATION:
             fresh = view_id in marked[name]
@@ -183,6 +208,21 @@ def replay_history(history_id: str, changesets: Sequence[ChangeSet], vocabulary:
                 counts[arm][level] += 1
     out.resident = counts
     out.seconds = time.perf_counter() - start
+    return out
+
+
+def _rule_violations(store: ViewStore, version: int) -> list[dict[str, Any]]:
+    """Views the per-predicate rule left valid at a vocabulary change whose family no longer
+    matches the new vocabulary (expected none: their predicate's profile is unchanged)."""
+    out = []
+    for view in store.views():
+        b = view.binding
+        if b is None or b.predicate is None or store.flags(view.view_id).invalid:
+            continue
+        family = store.families[b.family]
+        exclusive = predicate_profile(b.predicate, store.vocabulary)[0]
+        if (family.predicates == "exclusive") != exclusive:
+            out.append({"version": version, "view_id": view.view_id})
     return out
 
 

@@ -13,8 +13,9 @@ optionally with local filters.
   regenerates every sentence).
 
 Both are sound (no false negatives against re-query, plan 3.4 proposition), provided the
-vocabulary and entity identities are unchanged; vocabulary changes and entity merges invalidate
-every view through the store.
+vocabulary and entity identities are unchanged; entity merges invalidate every view, and a
+vocabulary change the views on a predicate whose profile it changes, through the store
+(`ViewStore.note_changeset`).
 """
 
 from __future__ import annotations
