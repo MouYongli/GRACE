@@ -1,10 +1,13 @@
 # E010 addendum, change-seq (v2-changeseq): the seven change-seq arms of ablation C on extracted
-# graphs rerun on the fixed engine (view vocabulary follows the writer, per-predicate invalidation,
-# PR #195; alpha-equivalent hit rule, b209e4c). Experiment file
+# graphs rerun on the current engine: view vocabulary follows the writer, per-predicate
+# invalidation (PR #195); alpha-equivalent hit rule (b209e4c); and the final writer round
+# (extract-claims prompt and updater, E007). Experiment file
 # docs/work/experiments/E010-ablation-c-extracted.md, section "Addendum 2026-11-29: change-seq".
 # Copy of configs/experiments/E010-ablation-c-extracted-v2.yaml; the change-seq target is v1's
-# (same sequences, schedule, population, scorer), only the code differs. Arms, budget, seed,
-# prompts and comparison unchanged. Driver: `uv run python -m grace.cli.ablation_c_extracted
+# (same sequences, schedule, population, scorer), only the code differs, writer side included.
+# Arms, budget, seed, read-side prompts and comparison unchanged. Comment header corrected after
+# the runs (2026-11-29 review); no value changed. Driver: `uv run python -m
+# grace.cli.ablation_c_extracted
 # --config <this file>`. Written before the first formal change-seq run of the addendum.
 # Development data only.
 experiment: E010
