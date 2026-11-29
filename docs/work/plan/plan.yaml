@@ -460,12 +460,12 @@ nodes:
     type: decision
     title: "Phase 2 gate: paper framing"
     milestone: M2
-    status: proposed
+    status: accepted
     depends_on: [E003, E004, E005]
     issue: null
     owner: null
     start: 2026-11-23
-    finish: null
+    finish: 2026-11-29
     file: ../decisions/D008-gate-paper-framing.md
   # ---- M3 · End-to-end extraction and planning
   - id: T022
