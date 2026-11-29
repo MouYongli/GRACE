@@ -1,0 +1,18 @@
+# T032 · Short smoke run of the vocabulary-maintenance call on development data (not E015, which
+# makes the formal ablation F runs). Reuses the T022 writer smoke driver (grace.cli.writer_smoke)
+# with the run directory under runs/T032; goals: the server accepts the proposal schema as
+# response_format, the call's trigger, outcome and token counts on real writer output.
+# Development split only; the driver refuses any other split kind.
+experiment: T032
+seed: 0
+writer_config: configs/common/writer-vocab-maintenance.yaml   # main writer + maintenance call
+model_config: configs/models/qwen3-32b.yaml                   # main writer model (D006 amendment)
+samples: 10
+serving:
+  model: Qwen/Qwen3-32B@9216db5781bf21249d130ec9da846c4624c16137
+  server: shared vLLM server of s00-super (runs/compute.yaml, port 8253)
+
+benchmarks:
+  # LoCoMo development history conv-26 (plan 6.5), first messages only (--limit).
+  - slug: locomo
+    split: dev
