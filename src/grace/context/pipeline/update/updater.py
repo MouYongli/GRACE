@@ -47,6 +47,15 @@ stance) are recorded in the log instead, and the read path resolves conflicts at
 
 Every call of a unit, including retries, invalid outputs and failed attempts, is in the cost
 ledger by construction (`grace.llm.client`); `UnitResult.call_ids` lists them with their statuses.
+
+Vocabulary maintenance (T032, `vocab.py`; off in the main configuration): with
+`vocabulary_maintenance` in the writer config, the updater builds the history's `vocab.Maintainer`
+on the writer's chat client (none without a client: a dry run extracts nothing) and hands it to
+`resolve_patch`. Its calls (call type `vocabulary`) are listed in the unit's update record under
+`vocabulary_maintenance` (the key is present only when the unit made a call) and are not in
+`UnitResult.call_ids`, which stay the writer's; a committed proposal is one vocabulary version
+whose label the change sets of its message and later carry. The maintainer's state is saved in
+`writer.json` under `vocabulary_maintenance`.
 """
 
 from __future__ import annotations
@@ -92,6 +101,7 @@ from grace.context.pipeline.update.validate import (
     resolve_patch,
     speaker_of,
 )
+from grace.context.pipeline.update.vocab import Maintainer, MaintenanceConfig, build_maintainer
 from grace.llm.client import ChatClient
 from grace.llm.prompts import PROMPTS_DIR, load_pinned
 from grace.llm.structured import SCHEMAS_DIR, load_schema
@@ -125,6 +135,7 @@ class WriterConfig:
     earlier_chars: int | None = 600
     decoding: Mapping[str, Any] = field(default_factory=lambda: {"temperature": 0.0,
                                                                  "max_tokens": 4096})
+    vocabulary_maintenance: MaintenanceConfig | None = None   # T032; None = off (main config)
 
     def __post_init__(self) -> None:
         if self.context_messages < 0:
@@ -146,6 +157,9 @@ class WriterConfig:
         values = {k: v for k, v in raw.items() if k != "version"}
         if "granularity" in values:
             values["granularity"] = Granularity.from_record(values["granularity"])
+        if values.get("vocabulary_maintenance") is not None:
+            values["vocabulary_maintenance"] = MaintenanceConfig.from_record(
+                values["vocabulary_maintenance"])
         return cls(**values)
 
     @classmethod
@@ -198,6 +212,7 @@ class UnitResult:
     commit_errors: list[dict] = field(default_factory=list)
     notes: Counter = field(default_factory=Counter)
     timings_ms: dict[str, float] = field(default_factory=dict)
+    maintenance: list[dict] = field(default_factory=list)   # vocabulary calls (T032, vocab.py)
 
     @property
     def committed(self) -> bool:
@@ -221,7 +236,7 @@ class UnitResult:
                           (), dict(self.timings_ms))
 
     def to_record(self) -> dict[str, Any]:
-        return {
+        record = {
             "history_id": self.history_id, "first_version": self.first_version,
             "last_version": self.last_version, "message_ids": list(self.message_ids),
             "partial": self.partial, "trigger": self.trigger, "read_id": self.read_id,
@@ -233,6 +248,9 @@ class UnitResult:
             "commit_errors": self.commit_errors, "notes": dict(sorted(self.notes.items())),
             "raw_output": self.raw_output, "timings_ms": dict(self.timings_ms),
         }
+        if self.maintenance:
+            record["vocabulary_maintenance"] = list(self.maintenance)
+        return record
 
 
 # ---------------------------------------------------------------------------------------------
@@ -271,7 +289,8 @@ class Updater:
 
     def __init__(self, history: HistoryInfo, log: MessageLog, store: ClaimStore,
                  extractor: Extractor, config: WriterConfig | None = None, *,
-                 vocabulary: Vocabulary | None = None, deferred: ResolutionLog | None = None):
+                 vocabulary: Vocabulary | None = None, deferred: ResolutionLog | None = None,
+                 maintainer: Maintainer | None = None):
         if log.history_id != history.history_id or store.history_id != history.history_id:
             raise ValueError("history, log and store must belong to one history")
         self.history = history
@@ -287,6 +306,18 @@ class Updater:
         self.segmenter = Segmenter(self.config.granularity, history)
         self.failures: Counter = Counter()      # first version of a unit -> failed extractions
         self.entity_labels: dict[str, str] = {}  # entity ID -> surface name it was made from
+        self.maintainer = maintainer or self._maintainer(extractor)
+
+    def _maintainer(self, extractor: Extractor) -> Maintainer | None:
+        """The vocabulary-maintenance call (T032) on the writer's client, if configured."""
+        config = self.config.vocabulary_maintenance
+        client = getattr(extractor, "client", None)
+        if config is None or client is None:
+            return None
+        dates = {s.segment_id: s.timestamp for s in self.history.segments}
+        return build_maintainer(config, client, self.history.history_id,
+                                registry=PROMPT_REGISTRY, prompts_root=PROMPTS_DIR,
+                                seed=self.config.decoding.get("seed"), dates=dates)
 
     # -- engine entry points -------------------------------------------------------------------
 
@@ -333,10 +364,13 @@ class Updater:
     # -- save and restore ----------------------------------------------------------------------
 
     def state_record(self) -> dict[str, Any]:
-        return {"history_id": self.history.history_id, "head": self.store.head,
-                "vocabulary": self.vocabulary.to_record(),
-                "failures": {str(k): v for k, v in sorted(self.failures.items())},
-                "entity_labels": dict(sorted(self.entity_labels.items()))}
+        record = {"history_id": self.history.history_id, "head": self.store.head,
+                  "vocabulary": self.vocabulary.to_record(),
+                  "failures": {str(k): v for k, v in sorted(self.failures.items())},
+                  "entity_labels": dict(sorted(self.entity_labels.items()))}
+        if self.maintainer is not None:
+            record["vocabulary_maintenance"] = self.maintainer.to_record()
+        return record
 
     def save(self, directory: Path) -> Path:
         path = Path(directory) / STATE_FILE
@@ -353,6 +387,8 @@ class Updater:
         self.failures = Counter({int(k): v for k, v in record["failures"].items()})
         self.entity_labels = {**self.store.state(self.store.head).entity_labels(),
                               **record.get("entity_labels", {})}
+        if self.maintainer is not None:
+            self.maintainer.restore(record.get("vocabulary_maintenance"))
 
     # -- units ---------------------------------------------------------------------------------
 
@@ -438,27 +474,32 @@ class Updater:
                                           {**state.entity_labels(), **self.entity_labels})
         ordered = ClaimPatch(tuple(sorted(patch.claims, key=lambda c: c.message)),
                              patch.stances, patch.aliases)
-        added_before = len(self.vocabulary.added)
+        steps_before = len(self.vocabulary.steps())
+        if self.maintainer is not None:
+            self.maintainer.begin(result.trigger, result.read_id)
         resolution = resolve_patch(ordered, unit.messages, self.vocabulary, entities,
-                                   request.candidates.handles)
+                                   request.candidates.handles, self.maintainer)
+        if self.maintainer is not None:
+            result.maintenance += self.maintainer.drain()
         result.dropped += resolution.dropped
         result.notes.update(resolution.notes)
         self.entity_labels.update(entities.new_labels)
         if entities.normalised:
             result.notes["entity_id_normalised"] += entities.normalised
-        additions = self.vocabulary.added[added_before:]
+        steps = self.vocabulary.steps()
         local_ids: dict[str, str] = {}
         for message in unit.messages:
-            label = self._label(message.version, additions, added_before)
+            label = self._label(message.version, steps, steps_before)
             self._apply_message(message, resolution, local_ids, label, result)
 
-    def _label(self, version: int, additions: list[dict], added_before: int) -> str:
-        """Vocabulary label in force at `version`: additions of earlier messages count."""
-        upto = [a for a in additions if a["version"] <= version]
+    def _label(self, version: int, steps: list[tuple[str, int]], steps_before: int) -> str:
+        """Vocabulary label in force at `version`: changes made for earlier messages count
+        (`LocalVocabulary.steps`: inline additions and committed maintenance proposals)."""
+        upto = [label for label, v in steps[steps_before:] if v <= version]
         if upto:
-            return upto[-1]["vocabulary_version"]
-        if added_before:
-            return self.vocabulary.added[added_before - 1]["vocabulary_version"]
+            return upto[-1]
+        if steps_before:
+            return steps[steps_before - 1][0]
         return self.vocabulary.seed.version
 
     def _apply_message(self, message: Message, resolution: Resolution,

@@ -5,8 +5,11 @@ PROV-O, OWL-Time, SKOS and Web Annotation), `functions.ttl` (the SKOS scheme of 
 functions with ISO 24617-2 correspondences), `shapes.ttl` (SHACL) and `predicates.yaml` (domain
 predicates, exclusivity rules, aliases). This module holds the namespaces and the predicate table.
 
-A `Vocabulary` is immutable. A vocabulary change (an alias, a new predicate) produces a new
-`Vocabulary` with a new version label; the old one stays valid for reads at earlier versions.
+A `Vocabulary` is immutable. A vocabulary change (an alias, a new predicate, a split) produces a
+new `Vocabulary` with a new version label; the old one stays valid for reads at earlier versions.
+A split (T032, the vocabulary-maintenance call) records that a predicate was divided into new,
+narrower predicates; the split predicate stays defined and resolvable, because claims are never
+rewritten and old definitions are kept (plan 5.2).
 Vocabulary changes fall outside the soundness proposition (plan 3.4); the change set records the
 version in force so that the view store can follow it and invalidate the views on a predicate
 whose properties change (`ViewStore.note_changeset`).
@@ -15,7 +18,7 @@ whose properties change (`ViewStore.note_changeset`).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -78,6 +81,7 @@ class Vocabulary:
     version: str
     predicates: Mapping[str, PredicateSpec]
     aliases: Mapping[str, str] = field(default_factory=dict)
+    splits: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # predicate -> parts
 
     def __post_init__(self) -> None:
         if not isinstance(self.version, str) or not self.version:
@@ -88,7 +92,17 @@ class Vocabulary:
         for alias, target in self.aliases.items():
             if target not in self.predicates:
                 raise VocabularyError(f"alias {alias!r} points to unknown predicate {target!r}")
+        for name, parts in self.splits.items():
+            if name not in self.predicates:
+                raise VocabularyError(f"split of unknown predicate {name!r}")
+            if len(parts) < 2 or len(set(parts)) != len(parts) or name in parts:
+                raise VocabularyError(f"split of {name!r} needs two or more distinct new parts")
+            for part in parts:
+                if part not in self.predicates:
+                    raise VocabularyError(f"split part {part!r} of {name!r} is not a predicate")
         object.__setattr__(self, "predicates", MappingProxyType(dict(self.predicates)))
+        object.__setattr__(self, "splits", MappingProxyType(
+            {name: tuple(parts) for name, parts in self.splits.items()}))
         object.__setattr__(self, "aliases", MappingProxyType(
             {_normalise(a): t for a, t in self.aliases.items()}))
 
@@ -109,10 +123,13 @@ class Vocabulary:
         return isinstance(predicate, str) and predicate in self.predicates
 
     def extend(self, version: str, predicates: Mapping[str, bool] | None = None,
-               aliases: Mapping[str, str] | None = None) -> Vocabulary:
-        """A new version with added predicates (name -> exclusive) and aliases.
+               aliases: Mapping[str, str] | None = None,
+               splits: Mapping[str, Sequence[str]] | None = None) -> Vocabulary:
+        """A new version with added predicates (name -> exclusive), aliases and splits
+        (predicate -> its parts, which must be defined in the new version).
 
-        Existing predicates and aliases are never redefined: old definitions are kept (plan 5.2).
+        Existing predicates and aliases are never redefined, and a predicate is split at most
+        once: old definitions are kept (plan 5.2).
         """
         if version == self.version:
             raise VocabularyError(f"a new vocabulary needs a new version, got {version!r}")
@@ -126,7 +143,12 @@ class Vocabulary:
             if _normalise(alias) in new_aliases:
                 raise VocabularyError(f"alias {alias!r} already defined")
             new_aliases[alias] = target
-        return Vocabulary(version, new_predicates, new_aliases)
+        new_splits = dict(self.splits)
+        for name, parts in (splits or {}).items():
+            if name in new_splits:
+                raise VocabularyError(f"predicate {name!r} already split")
+            new_splits[name] = tuple(parts)
+        return Vocabulary(version, new_predicates, new_aliases, new_splits)
 
 
 def _normalise(alias: str) -> str:

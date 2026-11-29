@@ -89,9 +89,10 @@ class BaselineRunsTest(unittest.TestCase):
             self.assertTrue(set(w["call_ids"]) <= call_ids)
 
     def test_every_baseline_on_every_fixture(self):
-        self.assertEqual(len(ALL_ENGINES), 25)  # + graphiti-native, rrf-tagged, grace, variants,
-        # the E007 writer arms grace-writer-8b, grace-writer-segment8, and the E011 claim-graph
-        # arms grace-noguard, grace-single, grace-noguard-single
+        self.assertEqual(len(ALL_ENGINES), 26)  # + graphiti-native, rrf-tagged, grace, variants,
+        # the E007 writer arms grace-writer-8b, grace-writer-segment8, the E011 claim-graph
+        # arms grace-noguard, grace-single, grace-noguard-single, and the T032 arm
+        # grace-vocab-maintenance (ablation F)
         for config in ENGINES:
             for benchmark in sorted(p.name for p in BENCHMARKS.iterdir()):
                 for budget in (None, 24):
