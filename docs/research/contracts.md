@@ -341,7 +341,7 @@ Required regression tests (`tests/contracts/test_evaluation.py`): empty predicti
 
 ## Experiment run
 
-Owner: integration owner · Version: 0.2.1 (stages and upstream runs, intermediate artefacts and `resources_sha256` added by decision D013; read-trace fields `retrieval_used`, `utilisation`, `expansions_used` added by T026, approved by the integration owner s00-super on 2026-11-28; 0.2.2: write-trace `trigger`, write records for flushes inside reads and for the end-of-history step, and one `changesets.jsonl` record for every committed version, added by T026 with the user's written approval of 2026-11-28)
+Owner: integration owner · Version: 0.2.3 (stages and upstream runs, intermediate artefacts and `resources_sha256` added by decision D013; read-trace fields `retrieval_used`, `utilisation`, `expansions_used` added by T026, approved by the integration owner s00-super on 2026-11-28; 0.2.2: write-trace `trigger`, write records for flushes inside reads and for the end-of-history step, and one `changesets.jsonl` record for every committed version, added by T026 with the user's written approval of 2026-11-28; 0.2.3: view replay, an `ingest` run with one `ingest` upstream, added by the integration owner s00-super on 2026-11-29 for E009's view-vocabulary follow-up, PR #195)
 
 Every formal run owns one directory, created exclusively (fail if it exists, or use `tempfile.mkdtemp`):
 
@@ -376,7 +376,7 @@ A run is one stage. Each stage reads only the files of the stage before it, whic
 | Stage | Upstream | Writes |
 | --- | --- | --- |
 | `system` | none | `calls.jsonl`, `predictions.jsonl`, `contexts.jsonl`, `traces/`, `changesets.jsonl` |
-| `ingest` | none | `calls.jsonl`, `traces/write.jsonl`, `changesets.jsonl`, `snapshot/` |
+| `ingest` | none, or one `ingest` (view replay, below) | `calls.jsonl`, `traces/write.jsonl`, `changesets.jsonl`, `snapshot/` |
 | `read` | exactly one `ingest` | `calls.jsonl`, `predictions.jsonl`, `contexts.jsonl`, `traces/read.jsonl` |
 | `probe` | none, or one `ingest` or `system` | `calls.jsonl`, `traces/`, `changesets.jsonl`, outputs named in the experiment file |
 | `judge` | one `system` or `read` | `calls.jsonl`, `judgements.jsonl` |
@@ -384,6 +384,7 @@ A run is one stage. Each stage reads only the files of the stage before it, whic
 
 - Stages without an upstream run read benchmark records from `$PROJECT_ROOT/data` (through the adapters); `judge` and `score` also read gold.
 - Under end-of-history reading, ingestion and reading are separate stages, and one `ingest` run serves several `read` runs (the four budget levels; the read-side ablations D, E and H). A `read` run restores the snapshot into its own directory; under per-turn and interleaved reading writes and reads alternate on one live state and form one `system` run.
+- A view replay is an `ingest` run with one `ingest` upstream (`grace.cli.replay_views`): it restores each history of the upstream snapshot, rebuilds the resident views from the committed change sets with the current view code, and writes a new `snapshot/`. It makes no model call. Every snapshot file outside `views/` MUST be byte-identical to the upstream's, and `changesets.jsonl`, `calls.jsonl` and `traces/write.jsonl` are copied from the upstream, so write cost and change sets stay attributable to the run that produced them. `n_records` and `data` are those of the upstream. Read runs may name a view replay as their upstream ingest.
 - An upstream run MUST be `completed`. A run MUST NOT write, rename or delete anything in an upstream directory. Rescoring and judge reruns are new `score` and `judge` runs with new run IDs; they never rerun a system.
 
 ### Intermediate artefacts
