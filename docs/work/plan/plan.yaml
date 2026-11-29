@@ -850,12 +850,12 @@ nodes:
     type: experiment
     title: "Reader scale: Qwen3-32B planning and answering"
     milestone: M6
-    status: active
+    status: done
     depends_on: [D009, E014]
     issue: 210
     owner: w01-E022
     start: 2026-11-29
-    finish: null
+    finish: 2026-11-30
     file: ../experiments/E022-reader-scale.md
   - id: E021
     type: experiment
