@@ -20,12 +20,12 @@ inputs:
   locomo:
     benchmark: locomo
     read_runs:
-      - E009/artifacts/w01-viewvocab/E009/READ_LOCOMO      # replay 1e53 of ingest 1b02
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T063957Z-58b6      # replay 1e53 of ingest 1b02
   longmemeval-s:
     benchmark: longmemeval-s
     read_runs:
-      - E009/artifacts/w01-viewvocab/E009/READ_LME67       # replay of ingest ac51
-      - E009/artifacts/w01-viewvocab/E009/READ_LME31       # replay of ingest 8bf2
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T064429Z-87d7      # replay 2d47 of ingest ac51
+      - E009/artifacts/w01-viewvocab/E009/E009-20261129T064530Z-c723      # replay 2896 of ingest 8bf2
 
 views:
   base_config: configs/views/default.yaml
