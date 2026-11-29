@@ -106,6 +106,15 @@ primary_schedule: per_turn
 sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters, requery,
              push_confirm]   # must show 0 misses; any miss stops the report (bug)
 
+# The unsound arms also run as `<arm>@repaired`: after every read (after the agreement check) the
+# views the arm missed are repaired by an oracle maintenance that is not counted as the arm's
+# cost, so every interval starts from the reference state, as in E002/E009 (stale views repaired
+# at t). Their misses and over-marking are then counted on the same instances as the sound arms',
+# and the per-change-type miss rates are not confounded by carried staleness. Added before the
+# first formal run (2026-11-29), after a dry run outside the run tree showed that carried
+# instances dominate the unsound arms' stale instances.
+repaired_variants: [never_invalidate, used_claims, used_claims_patterns]
+
 # Rebuild tokens: rebuilds (full + local) per arm, and units rendered times the mean LLM tokens
 # (input + output) per rendered unit measured in E005's llm arm at budget 1024 (rerun with the
 # fixed rendering check; system run below, relative to runs_root): render calls of calls.jsonl
