@@ -30,22 +30,105 @@ On gold graphs, how many stale views does each strategy miss and how many does i
 
 ## Acceptance
 
-- [ ] Every number traces to a run report.
+- [x] Every number traces to a run report: the two probe runs below, each with `run.json` (completed, clean code), `metrics.json` and `report.yaml`.
+- [x] Soundness: the six sound arms miss nothing under both schedules (`soundness.ok: true` in both `metrics.json`).
+- [x] D008 overturn test computed with paired intervals (over-marking, claim pattern vs predicate level).
 
 ## Runs
 
+Runs directory: `runs/E003/artifacts/w01-E003/E003/` (under `PROJECT_ROOT`). Both runs are `probe` runs, CPU only, no model call, code `fbb1a0adc29b1bf1488a98362942b7ce9f82df72` (clean), data `T015-devmodel-20261125T192037Z/dataset` (manifest `9b147185…` verified).
+
 | Run ID | Date | Status | Code SHA | Report |
 | --- | --- | --- | --- | --- |
+| `E003-20261129T191625Z-e52f` | 2026-11-29 | completed | `fbb1a0a` | `runs/E003/artifacts/w01-E003/E003/E003-20261129T191625Z-e52f/report.yaml` (schedule per turn, primary; 67,500 instances) |
+| `E003-20261129T191706Z-0087` | 2026-11-29 | completed | `fbb1a0a` | `runs/E003/artifacts/w01-E003/E003/E003-20261129T191706Z-0087/report.yaml` (schedule native, secondary; 5,250 instances) |
+
+Two dry runs at uncommitted code were written to a scratch directory outside the run tree (status `failed`, `code_dirty`). They are not evidence. The first of them led to the repaired variants (Log).
 
 ## Results
 
-Not run.
+All numbers are copied from the runs' `metrics.json`. Intervals are 95% cluster-bootstrap percentile intervals (10,000 resamples, seed 20261129): clusters are template families (5), with sequences (25) in brackets marked "seq". An instance is one (read point, view) pair. Rates in parentheses give counts as numerator/denominator.
+
+**Instances and reference.** Per turn: 25 sequences × 180 read points × 15 views = 67,500 instances. Against re-query, 1,360 are stale (627 answer-stale, 733 citation-stale) and 66,140 are fresh. Native: 5,250 instances, 954 stale (466 answer, 488 citation), 4,296 fresh. The re-query reference and the event-log reference (the generator's gold staleness for the same cut-off and read point) agree on every instance in both runs (`gold_disagree` 0). On these sequences, finding F1 of T019 did not separate the two references. Every arm's end-to-end staleness against the event log therefore equals its exposure below.
+
+**Stale instances by change type** (per turn; the type of the interval, the generator's labels):
+
+| Type | C1 | C2 | C3 | C4 | C5 | C6 | C7 | none |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| stale (answer / citation) | 133 (133/0) | 216 (216/0) | 80 (80/0) | 103 (103/0) | 128 (95/33) | 700 (0/700) | 0 | 0 |
+| fresh | 0 | 0 | 51 | 0 | 0 | 0 | 3,049 | 63,040 |
+
+**Headline table, per turn (primary schedule).** Miss rate is over stale instances that were not carried. Over-marking rate is over fresh instances. Agreement is the share of instances where the arm's view after the read has the same answer fingerprint (answer) or the same answer, witness and evidence fingerprints (all) as the full-rebuild arm's view. Rebuild tokens = units rendered × 435.4 LLM tokens per rendered unit (E005 llm arm, run `E005-20261126T024149Z-4287`: 278,213 tokens over 639 units). Template serialisation costs 0 LLM tokens in every arm.
+
+| Arm | Miss rate | Over-marking rate | Agreement answer / all | Full / local rebuilds | Citation repairs | Re-query checks | Units rendered | LLM rebuild tokens (est.) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `requery` (reference) | 0 (0/1,360) | 0 (0/66,140) | 1.000 / 1.000 | 0 / 645 | 715 | 67,500 | 512 | 222,919 |
+| `push_confirm` | 0 (0/1,360) | 0 (0/66,140); flag rate 0.0042 | 1.000 / 1.000 | 0 / 645 | 715 | 1,637 | 512 | 222,919 |
+| `claim_pattern_filters` | 0 (0/1,360) | 0.0042 [0.0037, 0.0046], seq [0.0028, 0.0058] (277) | 1.000 / 1.000 | 1,195 / 0 | 429 | 0 | 1,318 | 573,842 |
+| `claim_pattern` | 0 (0/1,360) | 0.0075 [0.0071, 0.0080], seq [0.0060, 0.0091] (496) | 1.000 / 1.000 | 1,414 / 0 | 429 | 0 | 1,537 | 669,192 |
+| `predicate_level` | 0 (0/1,360) | 0.1601 [0.1589, 0.1612], seq [0.1414, 0.1808] (10,588) | 1.000 / 1.000 | 11,948 / 0 | 0 | 0 | 7,195 | 3,132,617 |
+| `rebuild_every_turn` | 0 (0/1,360) | 1 (66,140/66,140) | 1.000 / 1.000 | 67,500 / 0 | 0 | 0 | 42,441 | 18,478,307 |
+| `used_claims_patterns@repaired` | 0.493 [0.487, 0.502] (671/1,360) | 0.0008 (51) | 0.997 / 0.990 | 593 / 0 | 147 | 0 | 537 | 233,803 |
+| `used_claims@repaired` | 0.808 [0.798, 0.818] (1,099/1,360) | 0 | 0.994 / 0.984 | 261 / 0 | 0 | 0 | 329 | 143,243 |
+| `never_invalidate@repaired` | 1 (1,360/1,360) | 0 | 0.991 / 0.980 | 0 / 0 | 0 | 0 | 0 | 0 |
+| `used_claims_patterns` (own state) | 0.343 [0.334, 0.352] (259/755; 15,338 carried) | 0.0024 (122) | 0.892 / 0.770 | 545 / 0 | 147 | 0 | 440 | 191,571 |
+| `used_claims` (own state) | 0.794 [0.777, 0.814] (332/418; 22,009 carried) | 0 | 0.838 / 0.671 | 183 / 0 | 0 | 0 | 202 | 87,948 |
+| `never_invalidate` (own state) | 1 (268/268; 28,360 carried) | 0 | 0.733 / 0.576 | 0 / 0 | 0 | 0 | 0 | 0 |
+
+**1. Misses.** No sound arm misses anything (soundness holds in both runs), and there is no level miss (an answer-stale view decided citation only) in any arm. The citation-based arms miss what plan 3.4 predicts. The repaired variants count misses on the same 1,360 instances as the sound arms:
+
+| Misses by change type (per turn, repaired variants) | C1 | C2 | C3 | C4 | C5 | C6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `used_claims@repaired` | 0/133 | 216/216 | 80/80 | 103/103 | 0/128 | 700/700 |
+| `used_claims_patterns@repaired` | 0/133 | 216/216 | 0/80 | 5/103 | 0/128 | 450/700 |
+| `never_invalidate@repaired` | 133/133 | 216/216 | 80/80 | 103/103 | 128/128 | 700/700 |
+
+Answer and citation staleness separately: `used_claims@repaired` misses 0.636 [0.620, 0.655] of answer-stale and 0.955 [0.949, 0.961] of citation-stale instances; `used_claims_patterns@repaired` misses 0.353 [0.344, 0.362] and 0.614 [0.597, 0.630]. Their C6 misses come from configuration: `watch_mentions: false` in `configs/views/staleness.yaml`, since plan 5.4 watches supersessions only. In their own state the unsound arms keep missed views stale: the share of served views that are stale (exposure) is 0.424 (`never_invalidate`), 0.330 (`used_claims`) and 0.230 (`used_claims_patterns`). By focus macro, `used_claims_patterns@repaired` misses every stale instance of `m-offer` (63), `m-constraint` (31), `m-add` (10), `m-accept-first` (1), `m-accept-switch` (2) and 450 of `m-mention`, and none of `m-change`, `m-correct`, `m-remove`, `m-reject`, `m-accept`, `m-add-count`, `m-catalogue-change` or `m-constraint-revise`.
+
+**2. Over-marking by change type** (per turn, over-marked / fresh instances):
+
+| Arm | C3 (no answer change) | C7 | none (untouched) |
+| --- | --- | --- | --- |
+| `predicate_level` | 51/51 | 3,049/3,049 | 7,488/63,040 |
+| `claim_pattern` | 51/51 | 445/3,049 | 0/63,040 |
+| `claim_pattern_filters` | 51/51 | 226/3,049 | 0/63,040 |
+| `push_confirm`, `requery` | 0/51 | 0/3,049 | 0/63,040 |
+
+Over-marking by view family (per turn, `claim_pattern` vs `predicate_level`): choice 246 vs 4,014, current 219 vs 963, pending 31 vs 343, constraints 0 vs 4,026, list 0 vs 621, count 0 vs 621.
+
+**3. Agreement with full rebuild.** Every sound arm's views agree with the full-rebuild arm's views on answer, witnesses, evidence and text at every instance (1.000 in both runs). The unsound arms' agreement is in the headline table; text agreement equals all-fingerprint agreement in every arm.
+
+**4. Rebuild tokens.** Per pass over the 25 sequences at per-turn reading: full rebuild every turn would render 42,441 units (about 18.5M LLM tokens with LLM rendering). Predicate level renders 7,195 units (3.1M), claim-pattern push 1,537 (0.67M) and with local filters 1,318 (0.57M), re-query and push-confirm 512 (0.22M). The pure push arms render 2.6 to 3 times what the confirming arms render, for two reasons. They rebuild over-marked views, and without confirmation an answer mark regenerates the whole view instead of the changed rows (full rather than local rebuild). With template serialisation every arm costs 0 LLM tokens; re-query then pays 67,500 view re-queries and push-confirm 1,637.
+
+**5. D008 overturn test** (paired over-marking differences over the same fresh instances; the fresh sets are identical across the compared arms in both runs):
+
+| Schedule | Contrast | Difference | 95% CI family | 95% CI sequence |
+| --- | --- | --- | --- | --- |
+| per turn | `claim_pattern` − `predicate_level` | −0.1526 | [−0.1538, −0.1513] | [−0.1718, −0.1353] |
+| per turn | `claim_pattern_filters` − `predicate_level` | −0.1559 | [−0.1571, −0.1547] | [−0.1751, −0.1386] |
+| per turn | `claim_pattern_filters` − `claim_pattern` | −0.0033 | [−0.0036, −0.0031] | [−0.0036, −0.0030] |
+| native | `claim_pattern` − `predicate_level` | −0.5833 | [−0.5932, −0.5741] | [−0.6104, −0.5610] |
+| native | `claim_pattern_filters` − `predicate_level` | −0.6099 | [−0.6188, −0.6028] | [−0.6415, −0.5844] |
+| native | `claim_pattern_filters` − `claim_pattern` | −0.0265 | [−0.0292, −0.0247] | [−0.0327, −0.0217] |
+
+Within the C7 stratum (per turn), `claim_pattern` − `predicate_level` is −0.854 [−0.861, −0.844]. On the 51 C3 instances without an answer change the two arms tie (both mark all). Decision rule of the design: upper family bound −0.151 < 0, so **not overturned**.
+
+**Native schedule (secondary).** The same ordering holds, at higher rates because an interval collects several writes. Over-marking: `predicate_level` 0.663 [0.654, 0.673], `claim_pattern` 0.080 [0.076, 0.083], `claim_pattern_filters` 0.053 [0.050, 0.057], confirming arms 0. Miss rates of the repaired variants: `used_claims` 0.748 [0.727, 0.769] (714/954), `used_claims_patterns` 0.473 [0.465, 0.482] (451/954), `never_invalidate` 1 (954/954). 651 instances have a mixed interval: 592 of them are stale and 59 fresh. Sound arms miss none.
 
 ## Conclusion
 
-Pending.
+On gold graphs of the 25 development sequences, the implementation passes the correctness check. Re-query, push with confirmation, both claim-pattern pushes, predicate level and full rebuild miss no stale view, under per-turn and anchored/uniform reading. Their views agree with full rebuild everywhere. The two citation-based strategies miss exactly the change types plan 3.4 predicts: new matches (C2), negation hits (C3, used claims only), count and order changes (C4; used claims plus patterns misses 5 of 103), and repeated mentions (C6, by the `watch_mentions: false` setting). As plan 6.4 states, this is a property of the design checked on the configured change mix, not an empirical finding about how often these misses occur.
+
+Over-marking falls down the ladder as plan 3.4 says. Per turn, predicate-level decisions mark 16.0% of fresh views needlessly, claim-pattern push 0.75%, with local filters 0.42%, and push with confirmation and re-query 0. The paired difference of claim pattern minus predicate level is −15.3 points [−15.4, −15.1] over families ([−17.2, −13.5] over sequences). On the native schedules it is −58.3 points. The D008 overturn condition for RQ2 ("claim-pattern-level decisions over-mark as much as predicate-level decisions") is **not met**; the finer dependency buys a large reduction in over-marking. The remaining claim-pattern over-marking comes from irrelevant updates on the same pattern (C7, mostly choice and current views) and from acceptances or rejections that leave the answer unchanged (C3). Confirmation removes both.
+
+For cost, over-marking matters only when rendering is by LLM. With template serialisation (E005: not worse in accuracy) every arm's rebuild costs 0 LLM tokens, and the difference between arms is database work. Under E005's measured LLM rendering cost, full rebuild every turn would spend about 83 times the tokens of re-query, predicate level about 14 times and pure claim-pattern push about 3 times. Limits: gold graphs and development families only; 5 family clusters, so the family intervals are narrow and the sequence intervals are the conservative reading; rebuild tokens are estimates from E005, not new rendering.
+
+Status proposal: `E003: active -> done`.
 
 ## Log
 
 - 2026-11-23: created from the full project DAG.
 - 2026-11-29: user decision (integration owner round 2026-11-29): E003 no longer depends on T016. Gold graphs are built from the event log and E003 reads no generated text, so the sequence audit does not bear on its validity; T016 gates E016 instead. Worker session `w01-E003` (directed by the integration owner, no manager layer) on `task/E003-ablation-a-gold`; Issue #197.
+- 2026-11-29: design note and config committed before any run (`1719c33`). Before the first formal run, a dry run outside the run tree showed that carried staleness dominates the unsound arms' stale instances (for example 28,360 of 28,628 for `never_invalidate`). That confounds their misses by change type. The config therefore adds `repaired_variants`: the three unsound arms also run with an oracle repair of their missed views after each read, so their misses are counted on the reference trajectory, as E002/E009 do. This is a design change before any formal run, not a deviation.
+- 2026-11-29: formal runs at `fbb1a0a` (clean): `E003-20261129T191625Z-e52f` (per turn, 67,500 instances) and `E003-20261129T191706Z-0087` (native, 5,250), both completed, about 40 s each on CPU, with reports. Soundness holds (0 misses for the six sound arms). The re-query and event-log references agree on every instance. D008 overturn test: claim pattern − predicate level over-marking −0.153 [−0.154, −0.151] per turn; not overturned. Results and Conclusion filled.
+
