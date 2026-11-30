@@ -316,16 +316,18 @@ def extract_sequences(config, arm: str, writer_url: str, *, workers: int,
     from grace.cli import graph_quality
     graph_config = REPO_ROOT / config["targets"]["graph"]["configs"][arm]
     parent = out_root or run_root()
-    before = set((parent / EXPERIMENT).glob(f"{EXPERIMENT}-*")) \
-        if (parent / EXPERIMENT).exists() else set()
+    # The run ID is drawn here and handed to graph_quality, so that arm.json goes only into the
+    # directory of this run (other E015 runs may be created concurrently under the same parent).
+    run_id = rundir.new_run_id(EXPERIMENT)
     args = argparse.Namespace(config=graph_config, writer_url=writer_url, compute=compute,
                               workers=workers, experiment=EXPERIMENT, run_parent=parent,
-                              run_id=None)
+                              run_id=run_id)
     with arm_vocabulary(config, arm) as record:
         try:
             code = graph_quality.extract_sequences(args)
         finally:
-            for run_dir in set((parent / EXPERIMENT).glob(f"{EXPERIMENT}-*")) - before:
+            run_dir = parent / EXPERIMENT / run_id
+            if run_dir.is_dir():
                 _write_arm(run_dir, record)
     return code
 
@@ -428,7 +430,7 @@ def _completed(run_dir: Path) -> dict[str, Any]:
 def _messages_per_history(run_dir: Path) -> dict[str, int]:
     out = {}
     for path in sorted(Path(run_dir).glob("snapshot/*/log/messages.jsonl")):
-        out[path.parent.parent.name] = sum(1 for line in path.read_text("utf-8").splitlines()
+        out[path.parent.parent.name] = sum(1 for line in path.read_text("utf-8").split("\n")
                                            if line.strip())
     return out
 
@@ -739,6 +741,117 @@ def _slim(paired: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------
+# reports (experiment-report skill; not a run)
+
+REPORT_ROLES = {
+    "locomo_ingest": "LoCoMo dev ingest (writer only, session units) of arm {arm}",
+    "longmemeval-s_ingest": "LongMemEval-S dev ingest (67 histories, write side only) of arm {arm}",
+    "locomo_read": "LoCoMo dev read at 1,024 on the arm's ingest, arm {arm}",
+    "locomo_score": "LoCoMo F1 (registered, categories 1-4) of the arm's read run, arm {arm}",
+    "changeseq_system": "change-seq per-turn system run (5 rho-10 sequences, budget 1,024), arm "
+                        "{arm}",
+    "changeseq_score": "change-seq set match of the arm's system run, arm {arm}",
+    "graph_extract": "writer over all 25 whole controlled sequences (graph quality and linking), "
+                     "arm {arm}",
+    "graph_score": "E006 sequence scorer (judge predicate matcher) of the arm's extract run, arm "
+                   "{arm}",
+    "locomo_merges": "predicate-judge of the committed aliases of the maintenance call (LoCoMo)",
+    "graph_merges": "predicate-judge of the committed aliases of the maintenance call (sequences)",
+    "longmemeval-s_merges": "predicate-judge of the committed aliases (LongMemEval-S)",
+}
+
+
+def _report_runs(manifest: Mapping[str, Any]) -> list[tuple[str, str, Path]]:
+    root = project_root()
+    runs = []
+    for arm, m in manifest["arms"].items():
+        for key, val in m.items():
+            for p in (val if isinstance(val, list) else [val]):
+                path = Path(p) if Path(p).is_absolute() else root / p
+                runs.append((arm, key, path))
+                if key in ("locomo_score", "changeseq_score"):
+                    rj = json.loads((path / "run.json").read_text(encoding="utf-8"))
+                    kind = "read" if key.startswith("locomo") else "system"
+                    runs.append((arm, key.replace("score", kind),
+                                 Path(rj["upstream"][0]["path"])))
+    return runs
+
+
+def write_reports(manifest: Mapping[str, Any], summary: Mapping[str, Any]) -> list[str]:
+    """`report.yaml` for every E015 run of a runs manifest, from its run.json, metrics.json,
+    arm.json and the analysis summary. Runs of other experiments named in the manifest (the
+    reused LongMemEval-S ingest) are skipped: their reports belong to their experiment."""
+    written, seen = [], set()
+    for arm, key, d in _report_runs(manifest):
+        if d in seen:
+            continue
+        seen.add(d)
+        rj = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        if rj["experiment"] != EXPERIMENT:
+            continue
+        metrics: dict[str, Any] = {}
+        n_invalid = None
+        mpath = d / "metrics.json"
+        if key in ("locomo_score", "changeseq_score"):
+            for r in json.loads(mpath.read_text(encoding="utf-8"))["metrics"]:
+                if not r.get("stratum"):
+                    metrics[r["metric"]] = {k: r.get(k) for k in
+                                            ("value", "n_total", "n_scored", "n_invalid")}
+                    n_invalid = r.get("n_invalid", n_invalid)
+        elif key == "graph_score":
+            a = json.loads(mpath.read_text(encoding="utf-8"))["all"]
+            metrics = {"anchor": a["anchor"], "loose": a["loose"],
+                       "endings": {k: a["endings"][k] for k in
+                                   ("gold", "writer", "matched", "recall", "precision")}}
+        elif key.endswith("merges"):
+            rows = read_jsonl(d / "merges.jsonl")
+            metrics = {"merges": len(rows),
+                       **{v: sum(r["verdict"] == v for r in rows)
+                          for v in ("same", "different", "invalid")}}
+            n_invalid = metrics["invalid"]
+        elif key.endswith("ingest") or key == "graph_extract":
+            target = {"locomo_ingest": "locomo", "longmemeval-s_ingest": "longmemeval-s",
+                      "graph_extract": "graph"}[key]
+            s = summary["arms"][arm].get(target, {})
+            metrics = {k: s.get(k) for k in ("schema_growth", "write_cost", "maintenance")}
+            if target == "graph":
+                metrics["claim_drops"] = s.get("claim_drops")
+        arm_file = d / ARM_FILE
+        report = {
+            "experiment": EXPERIMENT, "run_id": rj["run_id"], "status": rj["status"],
+            "question": REPORT_ROLES[key].format(arm=arm) + " (ablation F: the writer's "
+                        "vocabulary policy; compared with the other arms in the analysis)",
+            "code_sha": rj["code_sha"],
+            "config": {"path": rj["config_path"], "sha256": rj["config_sha256"]},
+            "data": [{k: x.get(k) for k in ("benchmark", "version", "manifest_sha256", "split")}
+                     for x in rj.get("data", [])],
+            "seed": rj["seed"], "environment": rj["environment"],
+            "device": rj["environment"].get("device"), "command": rj["command"],
+            "upstream": [u["run_id"] for u in rj.get("upstream", [])],
+            "failure": rj.get("failure"),
+            "counts": {"n_total": rj["n_records"], "n_scored": rj["n_records"],
+                       "n_invalid": n_invalid},
+            "metrics": metrics,
+            "arm": (json.loads(arm_file.read_text(encoding="utf-8")) if arm_file.exists()
+                    else {"arm": arm}),
+            "artifacts": {"run": d.as_posix(),
+                          "metrics": "metrics.json" if mpath.exists() else None,
+                          "log": "run.log"},
+            "interpretation": "One arm of E015; read against the other arms in "
+                              "docs/work/experiments/E015-ablations-f-h.md (Results). "
+                              "Development data only.",
+            "limitations": ["Writer output differs between runs at temperature 0 (server "
+                            "batching); two LoCoMo histories make history-level intervals "
+                            "coarse."],
+            "reviewed_by": None,
+        }
+        (d / "report.yaml").write_text(yaml.safe_dump(report, sort_keys=False,
+                                                      allow_unicode=True), encoding="utf-8")
+        written.append(rj["run_id"])
+    return written
+
+
+# ---------------------------------------------------------------------------------------------
 # Entry point
 
 
@@ -790,8 +903,17 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--config", type=Path, default=CONFIG)
     an.add_argument("--manifest", type=Path, required=True)
     an.add_argument("--out", type=Path, required=True)
+    rp = sub.add_parser("reports", help="report.yaml of every E015 run of a runs manifest")
+    rp.add_argument("--config", type=Path, default=CONFIG)
+    rp.add_argument("--manifest", type=Path, required=True)
+    rp.add_argument("--summary", type=Path, required=True, help="summary.json of analyse")
     args = parser.parse_args(argv)
     config = load_experiment(args.config)
+    if args.command == "reports":
+        written = write_reports(yaml.safe_load(args.manifest.read_text(encoding="utf-8")),
+                                json.loads(args.summary.read_text(encoding="utf-8")))
+        print(f"{len(written)} reports written")
+        return 0
     if args.command == "build-vocab":
         record = build_vocab(config)
         print(json.dumps({k: record[k] for k in ("states", "added_names", "frequent_names",

@@ -214,6 +214,53 @@ class ArmVocabularyTest(unittest.TestCase):
                 raise RuntimeError("stage failed")
         self.assertEqual(self.updater().vocabulary.seed.version, "v1")
 
+    def test_extract_writes_arm_json_only_into_its_own_run(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from grace.cli import graph_quality
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            other = parent / "E015" / "E015-20000101T000000Z-0000"   # a concurrent run
+
+            def fake(args):
+                (parent / "E015" / args.run_id).mkdir(parents=True)
+                other.mkdir(parents=True)
+                return 0
+
+            with mock.patch.object(graph_quality, "extract_sequences", fake):
+                ablation_f.extract_sequences(self.config(), "frozen-core", "http://x",
+                                             workers=1, out_root=parent)
+            own = [d for d in (parent / "E015").iterdir() if d != other]
+            self.assertEqual(len(own), 1)
+            self.assertTrue((own[0] / ablation_f.ARM_FILE).exists())
+            self.assertFalse((other / ablation_f.ARM_FILE).exists())
+
+    def test_reports_skip_runs_of_other_experiments(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = {}
+            for name, exp in (("own", "E015"), ("reused", "E007")):
+                d = Path(tmp) / name
+                d.mkdir()
+                (d / "run.json").write_text(json.dumps({
+                    "run_id": name, "experiment": exp, "status": "completed", "code_sha": "x",
+                    "config_path": "c", "config_sha256": "s", "data": [], "seed": 0,
+                    "environment": {"device": "cpu"}, "command": "cmd", "upstream": [],
+                    "failure": None, "n_records": 1}))
+                dirs[name] = d
+            manifest = {"arms": {"local": {"longmemeval-s_ingest": [str(dirs["reused"])],
+                                           "locomo_ingest": [str(dirs["own"])]}}}
+            summary = {"arms": {"local": {"locomo": {}, "longmemeval-s": {}}}}
+            self.assertEqual(ablation_f.write_reports(manifest, summary), ["own"])
+            self.assertTrue((dirs["own"] / "report.yaml").exists())
+            self.assertFalse((dirs["reused"] / "report.yaml").exists())
+
     def test_arms_and_configs(self):
         config = self.config()
         self.assertEqual(set(config["arms"]), {"frozen-seed", "frozen-core", "local",
