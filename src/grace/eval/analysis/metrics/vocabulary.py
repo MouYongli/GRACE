@@ -192,6 +192,33 @@ def write_cost(calls: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     return {k: dict(v) for k, v in sorted(out.items())}
 
 
+# Near-synonym clusters named in D011 (from inspection of the shared ingests). A held-back check
+# only: nothing in E015 is built or tuned on them.
+D011_CLUSTERS = {
+    "plans": ("plansToExplore", "plansToVisit", "plansToTry", "wantsToTry"),
+    "injury": ("hasInjury", "injury", "hadAccident"),
+    "visits": ("visited", "wentTo", "attended"),
+    "interests": ("hasHobby", "hasInterest", "isInterestedIn", "likes"),
+}
+
+
+def cluster_fragmentation(states: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """Per D011 cluster: histories that use at least one member (accepted items, after alias
+    resolution) and the mean number of distinct members they use (1 = no fragmentation)."""
+    out = {}
+    states = list(states)
+    for name, members in D011_CLUSTERS.items():
+        used = []
+        for s in states:
+            uses = s["vocabulary"].get("uses", {})
+            k = sum(1 for m in members if uses.get(m))
+            if k:
+                used.append(k)
+        out[name] = {"histories": len(used),
+                     "mean_distinct": sum(used) / len(used) if used else None}
+    return out
+
+
 # ---------------------------------------------------------------------------------------------
 # Maintenance calls
 

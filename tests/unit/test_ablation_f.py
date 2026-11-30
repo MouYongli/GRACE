@@ -106,6 +106,13 @@ class ReadoutTest(unittest.TestCase):
         self.assertEqual(g["distinct_used"], 2)
         self.assertEqual(g["accepted_items"], 5)
 
+    def test_cluster_fragmentation(self):
+        states = [state("a", [], {"hasHobby": 2, "likes": 1, "visited": 1}),
+                  state("b", [], {"hasHobby": 3})]
+        out = vm.cluster_fragmentation(states)
+        self.assertEqual(out["interests"], {"histories": 2, "mean_distinct": 1.5})
+        self.assertEqual(out["injury"], {"histories": 0, "mean_distinct": None})
+
     def test_write_cost(self):
         calls = [{"history_id": "a", "call_type": "extract", "input_tokens": 10,
                   "output_tokens": 2},

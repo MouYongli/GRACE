@@ -442,7 +442,8 @@ def write_side(run_dir: Path, n_messages: Mapping[str, int] | None = None) -> di
               for h, s in sorted(states.items())}
     cost = vm.write_cost(read_jsonl(run_dir / "calls.jsonl"))
     calls = vm.maintenance_calls(states.values())
-    return {"growth": growth, "cost": cost, "maintenance": calls}
+    return {"growth": growth, "cost": cost, "maintenance": calls,
+            "states": list(states.values())}
 
 
 def _sum_growth(growth: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -602,16 +603,18 @@ def analyse(config: Mapping[str, Any], manifest: Mapping[str, Any], out: Path) -
             dirs = [use(p) for p in m.get(f"{target}_ingest", [])]
             if not dirs:
                 continue
-            ws = {"growth": {}, "cost": {}, "maintenance": []}
+            ws = {"growth": {}, "cost": {}, "maintenance": [], "states": []}
             for d in dirs:
                 part = write_side(d)
                 ws["growth"].update(part["growth"])
                 ws["cost"].update(part["cost"])
                 ws["maintenance"] += part["maintenance"]
+                ws["states"] += part["states"]
             per_arm[arm][target] = ws
             a[target] = {"schema_growth": _sum_growth(ws["growth"]),
                          "write_cost": _sum_cost(ws["cost"]),
-                         "maintenance": vm.maintenance_summary(ws["maintenance"])}
+                         "maintenance": vm.maintenance_summary(ws["maintenance"]),
+                         "d011_clusters": vm.cluster_fragmentation(ws["states"])}
         # controlled sequences: writer over whole sequences + E006 scoring
         if m.get("graph_extract"):
             ext, sco = use(m["graph_extract"]), use(m["graph_score"])
