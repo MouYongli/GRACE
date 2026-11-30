@@ -510,7 +510,7 @@ def sequence_linking(extract_dir: Path, score_dir: Path, sequence_dirs: Mapping[
     drops: Counter = Counter()
     for u in run.updates:
         for d in u.get("dropped", []):
-            if d.get("item") == "claim":
+            if str(d.get("item", "")).startswith("claims["):
                 drops[d.get("reason")] += 1
     return {"pairs": pairs, "counts": counts, "claim_drops": dict(drops)}
 
