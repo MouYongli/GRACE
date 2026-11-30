@@ -148,11 +148,22 @@ def _completed(run_dir: Path, stages_: tuple[str, ...]) -> dict[str, Any]:
     return data
 
 
+JUDGE_METRIC = "judge-accuracy"
+
+
 def values_of(target: str, score_dir: Path, population: Mapping[str, Any] | None
               ) -> tuple[dict[str, float], dict[str, str], dict[str, str], list[dict]]:
-    """Per-read values, clusters and question types of one score run (LoCoMo: categories 1-4,
-    invalid as 0; change-seq: the scored population)."""
+    """Per-read values, clusters and question types of one score run (LoCoMo F1: categories 1-4,
+    invalid as 0; change-seq: the scored population). A judge score run (`grace.cli.judge_score`,
+    rows with `judge-accuracy`) gives judge accuracy; reads with a judge-invalid verdict (value
+    null) are left out, as in the score run's own metric, and pairing reports them as dropped.
+    Cluster: the part of the read ID before `:` (LoCoMo conversation; a LongMemEval-S read ID has
+    no `:`, so each read is its own cluster)."""
     rows = read_jsonl(Path(score_dir) / "scores.jsonl")
+    if any(JUDGE_METRIC in r for r in rows):
+        rows = [r for r in rows if r.get(JUDGE_METRIC) is not None]
+        values = {r["read_id"]: float(r[JUDGE_METRIC]) for r in rows}
+        return values, {r: r.split(":")[0] for r in values}, {}, rows
     if target == "locomo":
         rows = [r for r in rows if "f1" in r]
         values = {r["read_id"]: (r["f1"] if r["f1"] is not None else 0.0) for r in rows}
@@ -200,7 +211,10 @@ def read_cost(run_dir: Path, n_reads: int, weights: Mapping[str, float]) -> dict
 
 
 def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Path],
-            out: Path) -> dict[str, Any]:
+            out: Path, *, reads_of: str | None = None) -> dict[str, Any]:
+    """Paired comparison over score runs. `reads_of` names one arm: every arm is then restricted
+    to the reads that arm scores (e.g. the 67 LongMemEval-S main-text reads of the GRACE arms
+    when the rrf arms read all 98 dev histories); the reads left out per arm are reported."""
     boot = config["comparison"]["bootstrap"]
     resamples, seed = int(boot["resamples"]), int(boot["seed"])
     population = config["targets"][target].get("population")
@@ -226,6 +240,10 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                        "score_run_json_sha256": rundir.file_sha256(score_dir / "run.json"),
                        "upstream_run_json_sha256": rundir.file_sha256(up / "run.json")}
         v, c, q, rows = values_of(target, score_dir, population)
+        rows_all = read_jsonl(score_dir / "scores.jsonl")
+        inputs[arm]["n_score_rows"] = len(rows_all)
+        inputs[arm]["verdicts"] = dict(Counter(str(r["verdict"]) for r in rows_all
+                                               if "verdict" in r))
         values[arm], clusters[arm] = v, c
         qtypes.update(q)
         acc = metric.cluster_bootstrap(v, c, resamples=resamples, seed=seed)
@@ -236,6 +254,18 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                      "cost": read_cost(up, int(up_run["n_records"]), weights)}
         if target == "change-seq":
             arms[arm]["by_question_type"] = _by(v, qtypes)
+
+    restricted: dict[str, Any] = {}
+    if reads_of is not None:
+        keep = set(values[reads_of])
+        for arm in list(values):
+            v = {r: x for r, x in values[arm].items() if r in keep}
+            restricted[arm] = {"n_before": len(values[arm]), "n_after": len(v)}
+            values[arm] = v
+            arms[arm]["restricted"] = {**restricted[arm], "accuracy": mean(v.values()),
+                                       "read_ci95": metric.cluster_bootstrap(
+                                           v, {r: r for r in v}, resamples=resamples,
+                                           seed=seed)["ci95"]}
 
     def paired(a: str, b: str, *, same_inputs: bool = False) -> dict[str, Any]:
         if same_inputs:
@@ -292,6 +322,7 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                     resamples=resamples, seed=seed))}
     summary = {"experiment": EXPERIMENT, "target": target, "inputs": inputs, "arms": arms,
                "paired": pairs, "difference_in_differences": did, "bootstrap": boot,
+               "reads_of": reads_of, "restricted": restricted,
                "population": population,
                "code_sha": rundir.code_state().sha, "command": shlex.join(sys.argv)}
     out.mkdir(parents=True, exist_ok=False)
@@ -347,10 +378,13 @@ def main(argv: list[str] | None = None) -> int:
     p_score.add_argument("--run-root", type=Path, default=None)
     p_comp = sub.add_parser("compare", help="paired comparison over score runs (not a run)")
     p_comp.add_argument("--config", type=Path, default=CONFIG)
-    p_comp.add_argument("--target", required=True, choices=["locomo", "change-seq"])
+    p_comp.add_argument("--target", required=True,
+                        choices=["locomo", "change-seq", "longmemeval-s"])
     p_comp.add_argument("--manifest", type=Path, required=True,
                         help="yaml {'<system>@<reader>': <score run dir under runs_root>}")
     p_comp.add_argument("--out", type=Path, required=True)
+    p_comp.add_argument("--reads-of", default=None,
+                        help="restrict every arm to the reads this arm scores")
     args = parser.parse_args(argv)
     config = load_experiment(args.config)
     if args.command == "run":
@@ -371,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest = yaml.safe_load(args.manifest.read_text(encoding="utf-8"))
     dirs = {k: (Path(v) if Path(v).is_absolute() else runs_root() / v)
             for k, v in manifest.items()}
-    summary = compare(config, args.target, dirs, args.out)
+    summary = compare(config, args.target, dirs, args.out, reads_of=args.reads_of)
     print(json.dumps({a: round(s["accuracy"], 4) for a, s in summary["arms"].items()}, indent=2))
     return 0
 

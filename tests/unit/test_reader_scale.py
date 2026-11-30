@@ -146,6 +146,39 @@ class CompareTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "engine_sha256"):
                 rs.compare(config, "locomo", dirs, root / "out")
 
+    def test_judge_accuracy_and_restriction(self):
+        config = rs.load_experiment(rs.CONFIG)
+        reads = ["h1@5", "h2@5", "h3@5"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dirs = {}
+            # GRACE arms score h1, h2; rrf arms also h3. A judge-invalid verdict is left out.
+            for name, arm, vals in (("g8", "grace@qwen3-8b", [0.0, 1.0]),
+                                    ("g32", "grace@qwen3-32b", [1.0, None]),
+                                    ("r8", "rrf@qwen3-8b", [0.0, 0.0, 1.0]),
+                                    ("r32", "rrf@qwen3-32b", [1.0, 0.0, 1.0])):
+                d = self.arm(root, name, [0.0] * 4, "Qwen/Qwen3-8B", 0,
+                             engine="grace" if arm.startswith("grace") else "rrf")
+                (d / "scores.jsonl").write_text("".join(
+                    json.dumps({"read_id": r, "judge-accuracy": v, "output": "answer",
+                                "verdict": "invalid" if v is None else "correct"}) + "\n"
+                    for r, v in zip(reads, vals, strict=False)))
+                dirs[arm] = d
+            summary = rs.compare(config, "longmemeval-s", dirs, root / "out",
+                                 reads_of="grace@qwen3-8b")
+        self.assertEqual(summary["arms"]["rrf@qwen3-8b"]["n_reads"], 3)
+        self.assertEqual(summary["restricted"]["rrf@qwen3-8b"], {"n_before": 3, "n_after": 2})
+        self.assertEqual(summary["restricted"]["grace@qwen3-32b"],
+                         {"n_before": 1, "n_after": 1})
+        self.assertAlmostEqual(summary["arms"]["rrf@qwen3-32b"]["restricted"]["accuracy"], 0.5)
+        rrf = summary["paired"]["rrf@qwen3-32b - rrf@qwen3-8b"]
+        self.assertEqual(rrf["n_reads"], 2)
+        self.assertAlmostEqual(rrf["read"]["difference"], 0.5)
+        g = summary["paired"]["grace@qwen3-32b - grace@qwen3-8b"]
+        self.assertEqual(g["dropped_by_pairing"], {"grace@qwen3-32b": 0, "grace@qwen3-8b": 1})
+        self.assertEqual(summary["inputs"]["grace@qwen3-32b"]["verdicts"],
+                         {"correct": 1, "invalid": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
