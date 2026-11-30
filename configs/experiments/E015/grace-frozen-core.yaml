@@ -1,0 +1,23 @@
+# GRACE with a frozen vocabulary (E015, ablation F, arm frozen-core), otherwise the main configuration
+# (configs/engines/grace.yaml). The arm's vocabulary (configs/experiments/E015/vocabulary-*.yaml)
+# is handed to the engine by the E015 driver (grace.cli.ablation_f, arm_vocabulary); the engine
+# alone would start from resources/rdf/predicates.yaml.
+engine: grace
+description: GRACE with a frozen vocabulary (E015 arm frozen-core; unknown predicates dropped), otherwise the main configuration
+prefix_caching: false
+# GRACE's writer model (user decision 2026-11-28, D006 amendment): Qwen3-32B, reached at the run's
+# --writer-url; the planner, view rendering and answering stay on the run's model (Qwen3-8B).
+writer_model: configs/models/qwen3-32b.yaml
+params:
+  writer: configs/experiments/E015/writer-frozen.yaml  # main writer, unknown_predicates: drop
+  planner: configs/common/planner.yaml        # T023 planner (rules, LLM, one repair)
+  retrieval: configs/retrieval/default.yaml   # T025 channels, routing, fusion
+  assembly: configs/assembly/default.yaml     # T026 greedy assembly; truncate.yaml = rank truncation
+  views: configs/views/default.yaml           # T018 resident views; null = no views
+  staleness: {strategy: push_confirm, local_filters: true}   # T019 strategy (ablation A arms)
+  fragment: {max_predicates: 30, max_entities: 30}           # planner vocabulary fragment
+# Embedding model of the dense channel (plan 7.1), reached at the run's --embed-url.
+embedding:
+  hf_repo: Qwen/Qwen3-Embedding-0.6B
+  revision: 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3
+  served_name: Qwen/Qwen3-Embedding-0.6B
