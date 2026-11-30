@@ -1,6 +1,8 @@
 """T037 development check: LoCoMo F1 by category and the answer date forms, per arm and paired.
 
     uv run python -m grace.cli.date_rendering strata --manifest <yaml> --out <new dir>
+    uv run python -m grace.cli.date_rendering outputs --manifest <yaml> --reads-of <arm> \
+        --out <new dir>
 
 The manifest is the one of `grace.cli.reader_scale compare` (`{"<system>@<label>": <LoCoMo score
 run dir under runs_root>}`), with T037 arms labelled `<reader>` and E022 arms `<reader>-e022`.
@@ -14,6 +16,11 @@ Writes `<out>/summary.json` (not a run):
 - paired differences per category, read-level 95% percentile bootstrap (resamples and seed of the
   config's `comparison.bootstrap`): T037 - E022 for the same system and reader, and the reference
   system minus each baseline under each label.
+
+`outputs` (any benchmark, no scoring): from a manifest `{"<system>@<label>": <read or system run
+dir>}`, the output counts (answer / unknown / invalid / ...) per arm over the reads of the arm
+`--reads-of`, and for every T037 arm the number of reads whose output and prediction are identical
+to its `-e022` arm. Used for LongMemEval-S before the judge pass.
 
 Categories come from the gold of the LoCoMo development split (`load_split`, manifest checks).
 Development data only.
@@ -141,6 +148,33 @@ def strata(config: dict[str, Any], dirs: dict[str, Path], out: Path,
     return summary
 
 
+def outputs(dirs: dict[str, Path], reads_of: str, out: Path) -> dict[str, Any]:
+    preds = {arm: {p["read_id"]: p for p in read_jsonl(Path(d) / "predictions.jsonl")}
+             for arm, d in dirs.items()}
+    keep = sorted(preds[reads_of])
+    arms: dict[str, Any] = {}
+    for arm, d in dirs.items():
+        p = preds[arm]
+        missing = [r for r in keep if r not in p]
+        if missing:
+            raise ValueError(f"{arm}: {len(missing)} reads of {reads_of} missing")
+        run = json.loads((Path(d) / "run.json").read_text(encoding="utf-8"))
+        arms[arm] = {"run": run["run_id"], "n_reads": len(keep),
+                     "outputs": dict(Counter(p[r]["output"] for r in keep))}
+        old = preds.get(f"{arm}-e022")
+        if old is not None:
+            arms[arm]["identical_to_e022"] = sum(
+                p[r]["output"] == old[r]["output"]
+                and p[r].get("prediction") == old[r].get("prediction") for r in keep)
+    summary = {"task": "T037", "reads_of": reads_of, "arms": arms,
+               "inputs": {a: str(d) for a, d in dirs.items()},
+               "code_sha": rundir.code_state().sha, "command": shlex.join(sys.argv)}
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n",
+                                      encoding="utf-8")
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -148,11 +182,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, default=CONFIG)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    o = sub.add_parser("outputs", help="output counts per arm, no scoring (not a run)")
+    o.add_argument("--manifest", type=Path, required=True)
+    o.add_argument("--reads-of", required=True)
+    o.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    config = rs.load_experiment(args.config)
     manifest = yaml.safe_load(args.manifest.read_text(encoding="utf-8"))
     dirs = {k: (Path(v) if Path(v).is_absolute() else rs.runs_root() / v)
             for k, v in manifest.items()}
+    if args.command == "outputs":
+        summary = outputs(dirs, args.reads_of, args.out)
+        print(json.dumps(summary["arms"], indent=2))
+        return 0
+    config = rs.load_experiment(args.config)
     summary = strata(config, dirs, args.out)
     print(json.dumps({a: {"f1": round(s["f1"], 4),
                           "temporal": round(s["by_category"]["2"]["f1"] or 0, 4)}

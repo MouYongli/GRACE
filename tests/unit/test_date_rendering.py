@@ -176,6 +176,26 @@ class AnswerDateForms(unittest.TestCase):
         self.assertIsNone(dr.RELATIVE.search("8 May 2023"))
         self.assertEqual(dr.task_of("conv-26:q0@419"), "conv-26:q0")
 
+    def test_outputs(self):
+        from grace.cli import date_rendering as dr
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = {}
+            rows = {"a@x": [("r1", "answer", "8 May 2023"), ("r2", "unknown", None)],
+                    "a@x-e022": [("r1", "answer", "2023-05-08"), ("r2", "unknown", None),
+                                 ("r3", "answer", "y")]}
+            for arm, preds in rows.items():
+                d = Path(tmp) / arm
+                d.mkdir()
+                (d / "run.json").write_text(json.dumps({"run_id": arm}))
+                (d / "predictions.jsonl").write_text("".join(
+                    json.dumps({"read_id": r, "output": o, "prediction": p}) + "\n"
+                    for r, o, p in preds))
+                dirs[arm] = d
+            summary = dr.outputs(dirs, "a@x", Path(tmp) / "out")
+        self.assertEqual(summary["arms"]["a@x"]["outputs"], {"answer": 1, "unknown": 1})
+        self.assertEqual(summary["arms"]["a@x"]["identical_to_e022"], 1)
+        self.assertEqual(summary["arms"]["a@x-e022"]["n_reads"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

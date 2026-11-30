@@ -23,7 +23,7 @@ its engine config's `writer_model`, reached at `servers.writer`.
   from each upstream run's `calls.jsonl`. Written with the checksum of every input run.json to
   `<out>/summary.json`.
 
-The same driver serves T037 (shared date rendering, `configs/tasks/T037-date-rendering.yaml`):
+The same driver serves T037 (shared date rendering, `configs/experiments/T037-date-rendering.yaml`):
 the experiment ID of every run and summary is the config's `experiment` (one of `EXPERIMENTS`).
 
 Development data only.
