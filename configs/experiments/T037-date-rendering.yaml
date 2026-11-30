@@ -145,6 +145,23 @@ systems:
         stage: read
         upstream: T037/artifacts/w01-T037/T037/T037-20261130T151524Z-6f96   # T037 ingest, Qwen3-32B
         workers: 2
+  # Mem0 with its json_object request passed to the server (adapter correction, user decision
+  # 2026-11-30, before D012): new ingests of the same two conversations, otherwise as E014's c4f1
+  # (8B) and T037's 6f96 (32B).
+  mem0-j8:                    # memory LLM Qwen3-8B (setting b)
+    engine: configs/engines/mem0.yaml
+    targets:
+      locomo:
+        stage: read
+        upstream: T037/artifacts/w01-T037/T037/T037-20261130T162434Z-6b32
+        workers: 2
+  mem0-j32:                   # memory LLM Qwen3-32B (setting a)
+    engine: configs/engines/mem0.yaml
+    targets:
+      locomo:
+        stage: read
+        upstream: T037/artifacts/w01-T037/T037/T037-20261130T162434Z-eff4
+        workers: 2
 
 # E022's runs of the same arms (the comparison reference), under runs_root.
 references:
