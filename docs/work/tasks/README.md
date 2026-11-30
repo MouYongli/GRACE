@@ -44,6 +44,7 @@ The integration owner adds a row here when a task is created. The task's manager
 | [T034](T034-optional-adapters.md) | Optional benchmark and system adapters | Adapters for HaluMem-Medium, MemoryAgentBench, Mem0g and Graphiti (optional) |
 | [T035](T035-audit-calibration.md) | Audit, judge calibration and uncertainty | Human audit of formal results, judge calibration and the uncertainty breakdown |
 | [T036](T036-paper.md) | Paper and submission | The 15-page paper, supplementary material and released artefacts; end node of the plan |
+| [T037](T037-shared-date-rendering.md) | Shared date rendering | One natural date form in every system's context before the lock (D012) |
 
 
 ## Template

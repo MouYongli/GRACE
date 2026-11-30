@@ -823,12 +823,23 @@ nodes:
     start: null
     finish: null
     file: ../experiments/E020-formal-optional.md
+  - id: T037
+    type: task
+    title: Shared date rendering
+    milestone: M6
+    status: planned
+    depends_on: []
+    issue: null
+    owner: null
+    start: null
+    finish: null
+    file: ../tasks/T037-shared-date-rendering.md
   - id: D012
     type: decision
     title: Configuration lock
     milestone: M6
     status: proposed
-    depends_on: [D007, D009, D010, E015, E022]
+    depends_on: [D007, D009, D010, E015, E022, T037]
     issue: null
     owner: null
     start: 2026-11-23
