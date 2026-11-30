@@ -164,5 +164,16 @@ class DevCheckConfig(unittest.TestCase):
             self.assertEqual(t037["systems"][system], spec, system)
 
 
+class AnswerDateForms(unittest.TestCase):
+    def test_patterns(self):
+        from grace.cli import date_rendering as dr
+        self.assertTrue(dr.ISO_DATE.search("on 2023-05-07"))
+        for text in ("7 May 2023", "May 7, 2023", "May 2023", "the week before 9 June"):
+            with self.subTest(text=text):
+                self.assertTrue(dr.NATURAL_DATE.search(text))
+        self.assertIsNone(dr.NATURAL_DATE.search("may be soon"))
+        self.assertEqual(dr.task_of("conv-26:q0@419"), "conv-26:q0")
+
+
 if __name__ == "__main__":
     unittest.main()
