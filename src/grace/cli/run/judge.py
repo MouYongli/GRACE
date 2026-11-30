@@ -420,6 +420,9 @@ def main(argv: list[str] | None = None) -> int:
                         "blind.yaml")
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--server-args", default=None,
+                        help="serve arguments of the judge server that differ from the usual "
+                             "launch (recorded in run.json and resolved-config.yaml)")
     args = parser.parse_args(argv)
     if not str(args.run_root.resolve()).startswith(str(shared_dir("runs_root").resolve())):
         parser.error("--run-root must be under runs_root")
@@ -449,7 +452,7 @@ def main(argv: list[str] | None = None) -> int:
                      "base_url": args.base_url, "prompt": jc["prompt"],
                      "prompt_sha256": prompt.sha256, "parse": jc["parse"],
                      "decoding": decoding, "max_attempts": attempts,
-                     "input_token_counter": counter.name}
+                     "input_token_counter": counter.name, "server_args": args.server_args}
     status = 0
     for upstream_dir in args.upstream:
         upstream = json.loads((upstream_dir / "run.json").read_text(encoding="utf-8"))
@@ -467,7 +470,9 @@ def main(argv: list[str] | None = None) -> int:
             resolved={**resolved_base, "benchmark": slug, "annotation": annotation},
             config_path=drive.repo_relative(args.judge_config),
             seed=int(decoding.get("seed", 0)), workers=args.workers, limit=args.limit,
-            device=f"local vLLM judge server on GPUs {args.gpus}", check_input_tokens=True)
+            device=f"local vLLM judge server on GPUs {args.gpus}"
+                   + (f" ({args.server_args})" if args.server_args else ""),
+            check_input_tokens=True)
         if result is None:
             print(f"{upstream['run_id']}: nothing to judge", flush=True)
             continue
