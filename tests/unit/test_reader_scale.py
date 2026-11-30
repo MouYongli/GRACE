@@ -152,17 +152,26 @@ class CompareTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             dirs = {}
-            # GRACE arms score h1, h2; rrf arms also h3. A judge-invalid verdict is left out.
+            # GRACE arms score h1, h2; rrf arms also h3. A judge-invalid verdict ("J") is left
+            # out; an invalid prediction ("I") counts as 0.
             for name, arm, vals in (("g8", "grace@qwen3-8b", [0.0, 1.0]),
-                                    ("g32", "grace@qwen3-32b", [1.0, None]),
+                                    ("g32", "grace@qwen3-32b", [1.0, "J"]),
                                     ("r8", "rrf@qwen3-8b", [0.0, 0.0, 1.0]),
-                                    ("r32", "rrf@qwen3-32b", [1.0, 0.0, 1.0])):
+                                    ("r32", "rrf@qwen3-32b", [1.0, "I", 1.0])):
                 d = self.arm(root, name, [0.0] * 4, "Qwen/Qwen3-8B", 0,
                              engine="grace" if arm.startswith("grace") else "rrf")
-                (d / "scores.jsonl").write_text("".join(
-                    json.dumps({"read_id": r, "judge-accuracy": v, "output": "answer",
-                                "verdict": "invalid" if v is None else "correct"}) + "\n"
-                    for r, v in zip(reads, vals, strict=False)))
+                rows = []
+                for r, v in zip(reads, vals, strict=False):
+                    if v == "J":
+                        rows.append({"read_id": r, "judge-accuracy": None, "output": "answer",
+                                     "verdict": "invalid"})
+                    elif v == "I":
+                        rows.append({"read_id": r, "judge-accuracy": None, "output": "invalid",
+                                     "verdict": None})
+                    else:
+                        rows.append({"read_id": r, "judge-accuracy": v, "output": "answer",
+                                     "verdict": "correct" if v else "incorrect"})
+                (d / "scores.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
                 dirs[arm] = d
             summary = rs.compare(config, "longmemeval-s", dirs, root / "out",
                                  reads_of="grace@qwen3-8b")
@@ -178,6 +187,8 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(g["dropped_by_pairing"], {"grace@qwen3-32b": 0, "grace@qwen3-8b": 1})
         self.assertEqual(summary["inputs"]["grace@qwen3-32b"]["verdicts"],
                          {"correct": 1, "invalid": 1})
+        self.assertEqual(summary["arms"]["rrf@qwen3-32b"]["n_reads"], 3)
+        self.assertAlmostEqual(summary["arms"]["rrf@qwen3-32b"]["accuracy"], 2 / 3)
 
 
 if __name__ == "__main__":

@@ -155,14 +155,16 @@ def values_of(target: str, score_dir: Path, population: Mapping[str, Any] | None
               ) -> tuple[dict[str, float], dict[str, str], dict[str, str], list[dict]]:
     """Per-read values, clusters and question types of one score run (LoCoMo F1: categories 1-4,
     invalid as 0; change-seq: the scored population). A judge score run (`grace.cli.judge_score`,
-    rows with `judge-accuracy`) gives judge accuracy; reads with a judge-invalid verdict (value
-    null) are left out, as in the score run's own metric, and pairing reports them as dropped.
+    rows with `judge-accuracy`) gives judge accuracy as its registered metric does: an `invalid`
+    prediction counts as wrong (0; `invalid_policy: count_as_wrong`), a read with a judge-invalid
+    verdict is left out (pairing reports it as dropped).
     Cluster: the part of the read ID before `:` (LoCoMo conversation; a LongMemEval-S read ID has
     no `:`, so each read is its own cluster)."""
     rows = read_jsonl(Path(score_dir) / "scores.jsonl")
     if any(JUDGE_METRIC in r for r in rows):
-        rows = [r for r in rows if r.get(JUDGE_METRIC) is not None]
-        values = {r["read_id"]: float(r[JUDGE_METRIC]) for r in rows}
+        rows = [r for r in rows if r.get("verdict") != "invalid"]
+        values = {r["read_id"]: (0.0 if r.get("output") == "invalid" else float(r[JUDGE_METRIC]))
+                  for r in rows}
         return values, {r: r.split(":")[0] for r in values}, {}, rows
     if target == "locomo":
         rows = [r for r in rows if "f1" in r]
