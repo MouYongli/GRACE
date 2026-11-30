@@ -9,7 +9,8 @@ Writes `<out>/summary.json` (not a run):
 - per arm: F1 overall and per category (1 multi-hop, 2 temporal, 3 open-domain, 4 single-hop;
   invalid predictions count 0, as the registered metric), outputs per category, and among the
   answers to category-2 questions how many contain an ISO date (`2023-05-08`) and how many a
-  natural date (`8 May 2023`, `May 8, 2023`, `May 2023`);
+  natural date (`8 May 2023`, `May 8, 2023`, `May 2023`), and how many are only a relative
+  phrase (`yesterday`, `last week`, `4 years ago`; no year);
 - paired differences per category, read-level 95% percentile bootstrap (resamples and seed of the
   config's `comparison.bootstrap`): T037 - E022 for the same system and reader, and the reference
   system minus each baseline under each label.
@@ -45,6 +46,9 @@ NATURAL_DATE = re.compile(
     r"\b(\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|"
     r"December)|(January|February|March|April|May|June|July|August|September|October|November|"
     r"December)( \d{1,2},?)? \d{4})\b")
+RELATIVE = re.compile(r"\b(yesterday|today|tomorrow|last|next|ago|this (week|month|year|weekend)|"
+                      r"recently)\b", re.IGNORECASE)
+YEAR = re.compile(r"\d{4}")
 
 
 def categories(split: str = "dev") -> dict[str, str]:
@@ -93,7 +97,10 @@ def strata(config: dict[str, Any], dirs: dict[str, Path], out: Path,
                                           "iso_date": sum(bool(ISO_DATE.search(a))
                                                           for a in answers),
                                           "natural_date": sum(bool(NATURAL_DATE.search(a))
-                                                              for a in answers)}}
+                                                              for a in answers),
+                                          "relative_only": sum(bool(RELATIVE.search(a))
+                                                               and not YEAR.search(a)
+                                                               for a in answers)}}
 
     def paired(a: str, b: str) -> dict[str, Any]:
         va, ca = values[a]

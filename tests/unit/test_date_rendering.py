@@ -172,6 +172,8 @@ class AnswerDateForms(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(dr.NATURAL_DATE.search(text))
         self.assertIsNone(dr.NATURAL_DATE.search("may be soon"))
+        self.assertTrue(dr.RELATIVE.search("Last week"))
+        self.assertIsNone(dr.RELATIVE.search("8 May 2023"))
         self.assertEqual(dr.task_of("conv-26:q0@419"), "conv-26:q0")
 
 
