@@ -14,8 +14,8 @@ Writes `<out>/summary.json` (not a run):
   natural date (`8 May 2023`, `May 8, 2023`, `May 2023`), and how many are only a relative
   phrase (`yesterday`, `last week`, `4 years ago`; no year);
 - paired differences per category, read-level 95% percentile bootstrap (resamples and seed of the
-  config's `comparison.bootstrap`): T037 - E022 for the same system and reader, and the reference
-  system minus each baseline under each label.
+  config's `comparison.bootstrap`): T037 - E022 for the same system and reader, the reference
+  system minus each baseline under each label, and every extra pair `--pair A=B` (A - B).
 
 `outputs` (any benchmark, no scoring): from a manifest `{"<system>@<label>": <read or system run
 dir>}`, the output counts (answer / unknown / invalid / ...) per arm over the reads of the arm
@@ -81,7 +81,8 @@ def task_of(read_id: str) -> str:
 
 
 def strata(config: dict[str, Any], dirs: dict[str, Path], out: Path,
-           category_of: dict[str, str] | None = None) -> dict[str, Any]:
+           category_of: dict[str, str] | None = None,
+           extra_pairs: list[tuple[str, str]] = ()) -> dict[str, Any]:
     boot = config["comparison"]["bootstrap"]
     resamples, seed = int(boot["resamples"]), int(boot["seed"])
     category_of = category_of if category_of is not None else categories()
@@ -128,6 +129,8 @@ def strata(config: dict[str, Any], dirs: dict[str, Path], out: Path,
         return entry
 
     pairs: dict[str, Any] = {}
+    for a, b in extra_pairs:  # `--pair A=B`: any two arms of the manifest, A - B
+        pairs[f"{a} - {b}"] = paired(a, b)
     for arm in values:
         system, label = arm.split("@", 1)
         if f"{arm}-e022" in values:
@@ -182,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, default=CONFIG)
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--pair", action="append", default=[],
+                   help="extra paired difference A - B of two manifest arms, as A=B")
     o = sub.add_parser("outputs", help="output counts per arm, no scoring (not a run)")
     o.add_argument("--manifest", type=Path, required=True)
     o.add_argument("--reads-of", required=True)
@@ -195,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary["arms"], indent=2))
         return 0
     config = rs.load_experiment(args.config)
-    summary = strata(config, dirs, args.out)
+    summary = strata(config, dirs, args.out,
+                     extra_pairs=[tuple(x.split("=", 1)) for x in args.pair])
     print(json.dumps({a: {"f1": round(s["f1"], 4),
                           "temporal": round(s["by_category"]["2"]["f1"] or 0, 4)}
                       for a, s in summary["arms"].items()}, indent=2))
