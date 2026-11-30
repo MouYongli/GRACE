@@ -15,7 +15,7 @@ Before the configuration lock (D012), render dates and times in every context se
 - In scope:
   - One shared formatter for dates and timestamps in contexts (for example `8 May 2023, 13:56`), used by every system: message timestamps of the raw-text sections of GRACE and all baselines, and GRACE's date values in state items and view content.
   - The answer prompt is not changed (no benchmark-specific date-format instruction); stored data, gold, scorers and the dataset adapters' normalised records stay as they are.
-  - A development check with both readers (Qwen3-8B and Qwen3-32B, D012): LoCoMo dev at budget 1,024 for GRACE, rrf, full history (cached) and Mem0; controlled sequences for GRACE and rrf; LongMemEval-S dev (67 main-text reads) for GRACE and rrf with the local blind judge. Compared against E022's runs of the same arms: temporal-category F1 and judge accuracy, and whether GRACE - baseline changes.
+  - A development check in both model settings of D012 (main configuration with Qwen3-8B planning and answering; all modules on Qwen3-32B): LoCoMo dev at budget 1,024 for GRACE, rrf, full history (cached) and Mem0; controlled sequences for GRACE and rrf; LongMemEval-S dev (67 main-text reads) for GRACE and rrf with the local blind judge. Compared against E022's runs of the same arms: temporal-category F1 and judge accuracy, and whether GRACE - baseline changes.
 - Out of scope: answer prompt changes, scorer changes, any other tuning.
 - Candidate worker subtasks and write scopes: to be set by the integration owner of the round.
 
