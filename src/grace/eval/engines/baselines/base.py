@@ -58,7 +58,8 @@ class ModelPort(Protocol):
     `max_tokens` caps the generated tokens of the call (None: the backend's default).
     `response_format` is the OpenAI-compatible structured-output request (e.g. `json_schema`,
     which vLLM enforces by constrained decoding); None sends none, as for every engine except
-    Graphiti (T034)."""
+    Graphiti (T034), rrf-tagged (`json_schema`) and Mem0 (its own `json_object` request, T037;
+    tests/integration/test_response_format.py)."""
 
     def chat(self, messages: Sequence[dict[str, str]], tag: CallTag, *,
              prompt_sha256: str | None = None,

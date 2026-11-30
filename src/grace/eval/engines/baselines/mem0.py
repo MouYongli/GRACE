@@ -14,10 +14,13 @@ told about time, and where it keeps its state:
    `embed` (ledger `embedding`) with the trigger of the phase. Mem0's own provider clients are
    never constructed, so it cannot reach a hosted API. Decoding is the model config's
    (temperature 0); `max_tokens` defaults to Mem0's 2,000. Mem0 asks for
-   `response_format: json_object`; the port has no such option, so it is dropped and the output is
-   checked with Mem0's own parsing. Unparsable output is retried once by the port
-   (`invalid_output` records), as for every engine of this project; if the final output is still
-   unparsable, Mem0 stores nothing for that message, as upstream does.
+   `response_format: json_object`; the adapter passes the request through the port to the server
+   as given (vLLM constrains the reply to one JSON object), and the output is checked with Mem0's
+   own parsing. Before T037's correction (user decision 2026-11-30, before D012) the request was
+   dropped, and Qwen3-32B often wrote text after the JSON reply (ingest
+   `T037-20261130T151524Z-6f96`: 49 of 928 messages without memories). Unparsable output is
+   retried once by the port (`invalid_output` records), as for every engine of this project; if
+   the final output is still unparsable, Mem0 stores nothing for that message, as upstream does.
 2. **Time.** Upstream fills the extraction prompt's "Observation Date" and "Current Date" with the
    wall-clock date (its `timestamp` argument is platform-only). The adapter fills both with the
    time of the message being written (`message_time`), so relative dates resolve against the
@@ -156,7 +159,9 @@ class _PortLLM:
         system = messages[0]["content"] if messages and messages[0]["role"] == "system" else ""
         result = engine.model.chat(list(messages), engine.tag("external"),
                                    prompt_sha256=hashlib.sha256(system.encode()).hexdigest(),
-                                   parse=parse_extraction, max_tokens=engine.max_tokens)
+                                   parse=parse_extraction, max_tokens=engine.max_tokens,
+                                   response_format=(dict(response_format) if response_format
+                                                    else None))
         engine.call_ids += result.call_ids
         if result.text is None:
             raise RuntimeError("extraction call failed on every attempt")
