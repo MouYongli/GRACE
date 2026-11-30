@@ -336,11 +336,11 @@ def extract_sequences(config, arm: str, writer_url: str, *, workers: int,
 
 def _messages_for(run_dir: Path, run: Mapping[str, Any], history_id: str) -> dict[str, str]:
     snap = run_dir / "snapshot" / history_id / "log" / "messages.jsonl"
-    if snap.exists():
-        rows = read_jsonl(snap)
-    else:
-        source = Path(run["data"][0]["path"])
-        rows = read_jsonl(source / "sequences" / history_id / "messages.jsonl")
+    if not snap.exists():
+        snap = Path(run["data"][0]["path"]) / "sequences" / history_id / "messages.jsonl"
+    # split on newlines only: message texts may hold other line separators (U+2028)
+    rows = [json.loads(line) for line in snap.read_text(encoding="utf-8").split("\n")
+            if line.strip()]
     return {r["message_id"]: r["text"] for r in rows}
 
 

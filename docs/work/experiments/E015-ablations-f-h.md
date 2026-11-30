@@ -34,20 +34,106 @@ Narrowed by D011 to ablation F (revised 2026-11-30, before the first formal run;
 
 ## Acceptance
 
-- [ ] Every number traces to a run report.
+- [x] Every number traces to a run report (E015 runs below, each with `report.yaml`; the analysis directory lists every input run with its `run.json` checksum).
 
 ## Runs
 
+All under `runs/E015/artifacts/w01-E015/E015/`; every run clean (`code_dirty: false`). Ingest, system and extract runs at `d386869` (design commit); LongMemEval-S ingests, LoCoMo reads, graph scores, merge judgements at `aec8cb8`; later scores at `10b9795`. The two later commits change only the analysis (`analyse`), not anything a run executes before scoring.
+
 | Run ID | Date | Status | Code SHA | Report |
 | --- | --- | --- | --- | --- |
+| E015-20261130T000037Z-5153 | 2026-11-30 | completed | d386869 | LoCoMo ingest, frozen-seed |
+| E015-20261130T000039Z-755b | 2026-11-30 | completed | d386869 | LoCoMo ingest, frozen-core |
+| E015-20261130T000041Z-f266 | 2026-11-30 | completed | d386869 | LoCoMo ingest, local |
+| E015-20261130T000043Z-b10d | 2026-11-30 | completed | d386869 | LoCoMo ingest, maintenance |
+| E015-20261130T000845Z-7969 | 2026-11-30 | completed | aec8cb8 | LoCoMo read 1,024, frozen-seed |
+| E015-20261130T001222Z-3bae | 2026-11-30 | completed | aec8cb8 | LoCoMo read 1,024, frozen-core |
+| E015-20261130T000849Z-7391 | 2026-11-30 | completed | aec8cb8 | LoCoMo read 1,024, local |
+| E015-20261130T000847Z-c009 | 2026-11-30 | completed | aec8cb8 | LoCoMo read 1,024, maintenance |
+| E015-20261130T001225Z-4c06 | 2026-11-30 | completed | aec8cb8 | LoCoMo F1 score, frozen-seed |
+| E015-20261130T001645Z-04dc | 2026-11-30 | completed | 10b9795 | LoCoMo F1 score, frozen-core |
+| E015-20261130T001226Z-54e6 | 2026-11-30 | completed | aec8cb8 | LoCoMo F1 score, local |
+| E015-20261130T001227Z-217a | 2026-11-30 | completed | aec8cb8 | LoCoMo F1 score, maintenance |
+| E015-20261130T000451Z-31cf | 2026-11-30 | completed | d386869 | change-seq system, frozen-seed |
+| E015-20261130T000453Z-41f1 | 2026-11-30 | completed | d386869 | change-seq system, frozen-core |
+| E015-20261130T000455Z-4fc2 | 2026-11-30 | completed | d386869 | change-seq system, local |
+| E015-20261130T000457Z-7385 | 2026-11-30 | completed | d386869 | change-seq system, maintenance |
+| E015-20261130T001918Z-22f4 | 2026-11-30 | completed | 10b9795 | change-seq set match, frozen-seed |
+| E015-20261130T001921Z-fe38 | 2026-11-30 | completed | 10b9795 | change-seq set match, frozen-core |
+| E015-20261130T001923Z-f7e8 | 2026-11-30 | completed | 10b9795 | change-seq set match, local |
+| E015-20261130T001925Z-4af1 | 2026-11-30 | completed | 10b9795 | change-seq set match, maintenance |
+| E015-20261130T000049Z-4323 | 2026-11-30 | completed | d386869 | 25 sequences writer extract, frozen-seed |
+| E015-20261130T000051Z-1eb3 | 2026-11-30 | completed | d386869 | 25 sequences writer extract, frozen-core |
+| E015-20261130T000053Z-faae | 2026-11-30 | completed | d386869 | 25 sequences writer extract, local |
+| E015-20261130T000055Z-409d | 2026-11-30 | completed | d386869 | 25 sequences writer extract, maintenance |
+| E015-20261130T001221Z-e514 | 2026-11-30 | completed | aec8cb8 | graph-quality score, frozen-seed |
+| E015-20261130T001222Z-f770 | 2026-11-30 | completed | aec8cb8 | graph-quality score, frozen-core |
+| E015-20261130T001223Z-8276 | 2026-11-30 | completed | aec8cb8 | graph-quality score, local |
+| E015-20261130T001224Z-f8f1 | 2026-11-30 | completed | aec8cb8 | graph-quality score, maintenance |
+| E015-20261130T001228Z-a411 | 2026-11-30 | completed | aec8cb8 | merge judgements, maintenance LoCoMo ingest |
+| E015-20261130T001230Z-79a6 | 2026-11-30 | completed | aec8cb8 | merge judgements, maintenance sequence extract |
+@@LME_RUNS@@
 
 ## Results
 
-Not run.
+From completed runs only; analysis `@@ANALYSIS@@` (`summary.json`, `manifest.yaml`). Intervals: 95% percentile bootstrap, 10,000 resamples, seed 20261130 (LoCoMo read level; set match family and read level; graph and linking family level, 5 families; per-history readouts history level, which with two LoCoMo histories is degenerate and only descriptive).
+
+**Quality per read and on the graph.**
+
+| Arm | LoCoMo F1 (308 reads) [read CI] | change-seq set match (262 reads) [family CI] | graph loose F1, 25 sequences [family CI] | linking to gold [family CI] | consistency | anchor recall |
+| --- | --- | --- | --- | --- | --- | --- |
+| frozen-seed | 0.339 [0.295, 0.382] | 0.550 [0.508, 0.599] | 0.287 [0.097, 0.448] | 0.714 (332/465) [0.251, 0.973] | 0.964 (401/416) | 0.294 |
+| frozen-core | 0.324 [0.281, 0.368] | 0.607 [0.566, 0.645] | 0.619 [0.456, 0.733] | 0.833 (932/1,119) [0.644, 0.941] | 0.948 (987/1,041) | 0.708 |
+| local | 0.336 [0.293, 0.380] | 0.637 [0.582, 0.683] | 0.666 [0.590, 0.742] | 0.880 (1,058/1,202) [0.792, 0.961] | 0.986 (1,091/1,107) | 0.760 |
+| maintenance | 0.344 [0.301, 0.388] | 0.630 [0.578, 0.669] | 0.670 [0.599, 0.739] | 0.881 (1,057/1,200) [0.802, 0.954] | 0.960 (1,059/1,103) | 0.759 |
+
+Invalid answer outputs: LoCoMo 0 / 0 / 2 / 2 of 308; change-seq 5 / 6 / 7 / 7 of 262 (frozen-seed / frozen-core / local / maintenance). Historical change-seq reads (76, descriptive): 0.671 / 0.711 / 0.684 / 0.711.
+
+**Paired differences** (a − b; discordant reads a only / b only):
+
+| Pair | LoCoMo F1, read CI | set match, family CI | set match, read CI | graph loose F1, family CI | linking to gold, family CI |
+| --- | --- | --- | --- | --- | --- |
+| maintenance − local (primary) | +0.008 [−0.012, +0.029], 25 / 24 | −0.008 [−0.026, +0.008], 4 / 6 | [−0.031, +0.015] | +0.004 [−0.008, +0.019] | +0.001 [−0.011, +0.013] |
+| frozen-seed − local | +0.003 [−0.014, +0.020], 25 / 25 | −0.088 [−0.119, −0.057], 12 / 35 | [−0.141, −0.038] | −0.379 [−0.569, −0.220] | −0.166 [−0.565, +0.112] |
+| frozen-core − local | −0.012 [−0.032, +0.007], 23 / 29 | −0.031 [−0.063, +0.004], 11 / 19 | [−0.073, +0.011] | −0.047 [−0.137, +0.002] | −0.047 [−0.182, +0.054] |
+| maintenance − frozen-core | +0.020 [−0.000, +0.042], 28 / 22 | +0.023 [0.000, +0.059], 17 / 11 | [−0.015, +0.061] | +0.052 [+0.003, +0.145] | +0.048 [−0.050, +0.192] |
+
+**Schema growth and prompt cost** (writer states and call ledgers of the ingest and extract runs; W = call types `extract` + `vocabulary`).
+
+| Arm | Benchmark | predicates added per history, mean (at 25/50/75/100% of messages) | distinct predicates used, mean | accepted claim items, total | W tokens in+out, total | maintenance calls (in / out tokens) | committed new / alias / split; rejected |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| frozen-seed | LoCoMo (2) | 0 | 3.0 | 20 | 292,518 | 0 | – |
+| frozen-core | LoCoMo (2) | 0 | 28.0 | 671 | 379,296 | 0 | – |
+| local | LoCoMo (2) | 36.5 (20.5 / 26.0 / 33.0 / 36.5) | 38.0 | 720 | 344,785 | 0 | – |
+| maintenance | LoCoMo (2) | 35.0 (21.0 / 26.0 / 31.5 / 35.0) | 35.5 | 464 | 483,888 | 75 (129,833 / 5,665) | 54 / 5 / 2; 14 |
+@@LME_GROWTH@@| frozen-seed | sequences (25) | 0 | 3.0 | 600 | 1,989,902 | 0 | – |
+| frozen-core | sequences (25) | 0 | 5.6 | 1,214 | 2,093,058 | 0 | – |
+| local | sequences (25) | 3.8 (3.0 / 3.5 / 3.6 / 3.8) | 6.1 | 1,337 | 1,945,475 | 0 | – |
+| maintenance | sequences (25) | 4.3 (2.8 / 3.6 / 3.9 / 4.3) | 6.4 | 1,321 | 2,094,243 | 120 (152,072 / 7,956) | 92 / 4 / 8; 10 |
+
+Paired per-history W tokens: maintenance − local +5,951 [+4,189, +8,216] per sequence (+7.6%); on LoCoMo +69,552 per history (+40%; 2 histories). Predicates added: maintenance − local +0.52 [−0.20, +1.60] per sequence; LoCoMo −1.5 per history. Frozen arms list more predicates in the writer prompt, so frozen-core costs more writer input than local (+5,903 [+2,999, +8,332] per sequence; LoCoMo +17,256 per history); frozen-seed costs less on LoCoMo (−26,134 per history) because the writer then sees almost no known claims. @@LME_PAIRED@@
+
+Claim items dropped as `unknown_predicate` on the 25 sequences: frozen-seed 722, frozen-core 162, local and maintenance 0 (`updates.jsonl`; ingest runs keep no dropped items, so on LoCoMo the accepted items above are the readout: frozen-seed keeps 20 of the writer's claims, 3% of local's 720).
+
+**Maintenance call and trigger precision.**
+
+| Benchmark | calls (unmapped / type) | committed: new / alias / split | rejected (reasons) | inline additions (trigger skipped by the one-call-per-message limit) | committed aliases judged SAME (judge) | trigger precision (SAME aliases / calls) |
+| --- | --- | --- | --- | --- | --- | --- |
+| LoCoMo (2) | 75 (58 / 17) | 54 / 5 / 2 | 14 (`already_split` 8, `name_taken` 6) | 12 | 2 of 5 | 0.027 (2/75) |
+| sequences (25) | 120 (95 / 25) | 92 / 4 / 8 | 10 (all splits) | 0 | 1 of 4 (gold: 1 SAME, 0 DIFFERENT, 3 unjudgeable) | 0.008 (1/120) |
+@@LME_TRIGGER@@
+
+Judged aliases (candidate as written → target; predicate judge): LoCoMo `supports` → `wantsToSupport` SAME, `expressesEmotion` → `hasEmotionalState` SAME, `hasHobby` → `isInterestedIn` DIFFERENT, `activity` → `hasHobby` DIFFERENT, `wentSnowshoeing` → `hasHobby` DIFFERENT; sequences `craves` → `likes` SAME, `foundService` → `selectedService` DIFFERENT, `craves` → `diet` DIFFERENT, `livedIn` → `livesIn` DIFFERENT (gold: SAME, both on `livesIn`). Nearly every call is an `unmapped` trigger answered with `new` under the writer's own name, i.e. the call mostly re-confirms what the inline extension would have done, at one extra LLM call each.
+
+**Held-back check (D011 near-synonym clusters, LoCoMo; mean distinct cluster members used per history that uses the cluster).** interests (`hasHobby`, `hasInterest`, `isInterestedIn`, `likes`): local 1.5, maintenance 1.0, frozen-core 1.5; injury: local 2.0 (1 history), maintenance 1.0, frozen-core 1.0; plans and visits: 2.0 in every arm except frozen-seed (no member used). The maintenance call merged within two clusters on LoCoMo, but the judge counts the `hasHobby` → `isInterestedIn` merge as DIFFERENT.
+
+**Linking errors** (non-equivalent anchor pairs, most frequent). Frozen arms force claims onto predicates that do not denote them: frozen-seed `homeAirport` → `maintains` (84), → `scheduledArrival` (15); frozen-core `homeAirport` → `scheduledArrival` (72), `followsDiet` → `eats` (31). Local and maintenance err on wording the judge rejects (`worksIn` → `jobTitle` 53 in maintenance).
+
+**Writer noise.** Writer output differs between runs at temperature 0 (server batching): the four LoCoMo ingests share their first extraction unit exactly and diverge from the second. The main-configuration reference ingest `E007-20261128T174115Z-1b02` (same configuration, earlier code) accepted 627 items against 720 for the local arm here; the maintenance arm's 464 lies outside that range on two histories, and its writer produced fewer output tokens (29,823 against 42,010); whether the maintenance call causes this (its committed descriptions and split marks change the writer's predicate list) cannot be separated from noise with two histories.
 
 ## Conclusion
 
-Pending.
+On development data, the vocabulary-maintenance call does not pay for itself: against the inline local extension it changes no quality readout measurably (LoCoMo F1 +0.008 [−0.012, +0.029]; set match −0.008 [−0.026, +0.008]; graph loose F1 +0.004 [−0.008, +0.019]; linking to gold +0.001 [−0.011, +0.013]; consistency on repeat expressions 0.960 against 0.986), costs +7.6% writer tokens on the sequences and +40% on LoCoMo, and its trigger precision is low (0.027 on LoCoMo, 0.008 on the sequences): almost every call confirms a new predicate under the writer's own name, and of 9 committed aliases the judge accepts 3. A frozen vocabulary is not a workable alternative: frozen to the seed it keeps 3% of LoCoMo claims and loses 0.088 set match [−0.119, −0.057] and 0.379 graph F1, and even a frozen core of 80 development predicates loses on every graph-side readout (set match −0.031 [−0.063, +0.004], graph F1 −0.047 [−0.137, +0.002]) at higher writer cost. LoCoMo F1 does not move with any arm (all within ±0.012 of local), consistent with E012 (the graph channel adds no measurable accuracy there). Proposal for D012: keep the inline local extension (main configuration) and leave the maintenance call off; no frozen vocabulary. Limits: development data only; two LoCoMo histories; the frozen tables are built on development writer output; the maintenance arm is limited by the one-call-per-message rule at session units (12 skipped triggers on LoCoMo) and by the planner and retrieval not reading splits (T032 open items).
 
 ## Log
 
