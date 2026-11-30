@@ -1,0 +1,412 @@
+{
+  "added_names": 1842,
+  "core_added": [
+    "owns",
+    "plansToVisit",
+    "hasHobby",
+    "visited",
+    "attended",
+    "uses",
+    "participatedIn",
+    "hasInterest",
+    "plansToUse",
+    "likes",
+    "hasExperience",
+    "hasPreference",
+    "price",
+    "hasGoal",
+    "hasFriend",
+    "plansToParticipateIn",
+    "hasIssue",
+    "location",
+    "plansToAttend",
+    "hasPet",
+    "plansToBuy",
+    "met",
+    "hasHabit",
+    "hasChild",
+    "plansToHost",
+    "plansToCreate",
+    "hasItem",
+    "purchased",
+    "hasInjury",
+    "plansToPurchase",
+    "participatesIn",
+    "worksAt",
+    "hasTask",
+    "hasParent",
+    "plansToOrganize",
+    "hasRequirement",
+    "hasFeature",
+    "age",
+    "hasAchievement",
+    "attends",
+    "hasPlan",
+    "speaksLanguage",
+    "hasHealthIssue",
+    "offers",
+    "requires",
+    "plansToMake",
+    "watched",
+    "plansToWatch",
+    "hasRelative",
+    "hasEvent",
+    "duration",
+    "budget",
+    "considers",
+    "playsSport",
+    "worksIn",
+    "hasQuestion",
+    "plansToPrepare",
+    "plansToTry",
+    "volunteeredAt",
+    "priceRange",
+    "hasInstructor",
+    "hasSibling",
+    "plansToSell",
+    "hasObservation",
+    "eats",
+    "practices",
+    "plansToResearch",
+    "plansToExplore",
+    "wears",
+    "plansToContact",
+    "supports",
+    "plansToRead",
+    "name"
+  ],
+  "core_rule_aliases": {
+    "event": "hasEvent",
+    "features": "hasFeature",
+    "goal": "hasGoal",
+    "hasAge": "age",
+    "hasBudget": "budget",
+    "hasDuration": "duration",
+    "hasLocation": "location",
+    "hasName": "name",
+    "hasPrice": "price",
+    "hasVisited": "visited",
+    "interests": "hasInterest"
+  },
+  "core_size": 80,
+  "counts": {
+    "age": {
+      "histories": 15,
+      "uses": 22
+    },
+    "attended": {
+      "histories": 61,
+      "uses": 330
+    },
+    "attends": {
+      "histories": 14,
+      "uses": 26
+    },
+    "budget": {
+      "histories": 12,
+      "uses": 15
+    },
+    "considers": {
+      "histories": 11,
+      "uses": 103
+    },
+    "duration": {
+      "histories": 12,
+      "uses": 18
+    },
+    "eats": {
+      "histories": 9,
+      "uses": 41
+    },
+    "hasAchievement": {
+      "histories": 14,
+      "uses": 47
+    },
+    "hasChild": {
+      "histories": 23,
+      "uses": 61
+    },
+    "hasEvent": {
+      "histories": 12,
+      "uses": 28
+    },
+    "hasExperience": {
+      "histories": 37,
+      "uses": 267
+    },
+    "hasFeature": {
+      "histories": 15,
+      "uses": 124
+    },
+    "hasFriend": {
+      "histories": 27,
+      "uses": 73
+    },
+    "hasGoal": {
+      "histories": 29,
+      "uses": 708
+    },
+    "hasHabit": {
+      "histories": 23,
+      "uses": 442
+    },
+    "hasHealthIssue": {
+      "histories": 13,
+      "uses": 42
+    },
+    "hasHobby": {
+      "histories": 81,
+      "uses": 1865
+    },
+    "hasInjury": {
+      "histories": 19,
+      "uses": 54
+    },
+    "hasInstructor": {
+      "histories": 10,
+      "uses": 13
+    },
+    "hasInterest": {
+      "histories": 40,
+      "uses": 1315
+    },
+    "hasIssue": {
+      "histories": 26,
+      "uses": 123
+    },
+    "hasItem": {
+      "histories": 20,
+      "uses": 309
+    },
+    "hasObservation": {
+      "histories": 9,
+      "uses": 92
+    },
+    "hasParent": {
+      "histories": 16,
+      "uses": 50
+    },
+    "hasPet": {
+      "histories": 25,
+      "uses": 68
+    },
+    "hasPlan": {
+      "histories": 13,
+      "uses": 583
+    },
+    "hasPreference": {
+      "histories": 32,
+      "uses": 743
+    },
+    "hasQuestion": {
+      "histories": 10,
+      "uses": 154
+    },
+    "hasRelative": {
+      "histories": 12,
+      "uses": 36
+    },
+    "hasRequirement": {
+      "histories": 15,
+      "uses": 396
+    },
+    "hasSibling": {
+      "histories": 10,
+      "uses": 13
+    },
+    "hasTask": {
+      "histories": 16,
+      "uses": 549
+    },
+    "likes": {
+      "histories": 38,
+      "uses": 187
+    },
+    "location": {
+      "histories": 26,
+      "uses": 74
+    },
+    "met": {
+      "histories": 24,
+      "uses": 55
+    },
+    "name": {
+      "histories": 9,
+      "uses": 16
+    },
+    "offers": {
+      "histories": 12,
+      "uses": 137
+    },
+    "owns": {
+      "histories": 84,
+      "uses": 917
+    },
+    "participatedIn": {
+      "histories": 50,
+      "uses": 345
+    },
+    "participatesIn": {
+      "histories": 18,
+      "uses": 56
+    },
+    "plansToAttend": {
+      "histories": 25,
+      "uses": 86
+    },
+    "plansToBuy": {
+      "histories": 24,
+      "uses": 170
+    },
+    "plansToContact": {
+      "histories": 9,
+      "uses": 19
+    },
+    "plansToCreate": {
+      "histories": 21,
+      "uses": 100
+    },
+    "plansToExplore": {
+      "histories": 9,
+      "uses": 25
+    },
+    "plansToHost": {
+      "histories": 23,
+      "uses": 56
+    },
+    "plansToMake": {
+      "histories": 12,
+      "uses": 92
+    },
+    "plansToOrganize": {
+      "histories": 16,
+      "uses": 41
+    },
+    "plansToParticipateIn": {
+      "histories": 26,
+      "uses": 169
+    },
+    "plansToPrepare": {
+      "histories": 10,
+      "uses": 74
+    },
+    "plansToPurchase": {
+      "histories": 18,
+      "uses": 251
+    },
+    "plansToRead": {
+      "histories": 9,
+      "uses": 17
+    },
+    "plansToResearch": {
+      "histories": 9,
+      "uses": 27
+    },
+    "plansToSell": {
+      "histories": 10,
+      "uses": 12
+    },
+    "plansToTry": {
+      "histories": 10,
+      "uses": 55
+    },
+    "plansToUse": {
+      "histories": 39,
+      "uses": 370
+    },
+    "plansToVisit": {
+      "histories": 82,
+      "uses": 822
+    },
+    "plansToWatch": {
+      "histories": 12,
+      "uses": 38
+    },
+    "playsSport": {
+      "histories": 11,
+      "uses": 23
+    },
+    "practices": {
+      "histories": 9,
+      "uses": 32
+    },
+    "price": {
+      "histories": 32,
+      "uses": 96
+    },
+    "priceRange": {
+      "histories": 10,
+      "uses": 20
+    },
+    "purchased": {
+      "histories": 20,
+      "uses": 131
+    },
+    "requires": {
+      "histories": 12,
+      "uses": 131
+    },
+    "speaksLanguage": {
+      "histories": 13,
+      "uses": 242
+    },
+    "supports": {
+      "histories": 9,
+      "uses": 18
+    },
+    "uses": {
+      "histories": 58,
+      "uses": 277
+    },
+    "visited": {
+      "histories": 66,
+      "uses": 335
+    },
+    "volunteeredAt": {
+      "histories": 10,
+      "uses": 22
+    },
+    "watched": {
+      "histories": 12,
+      "uses": 58
+    },
+    "wears": {
+      "histories": 9,
+      "uses": 23
+    },
+    "worksAt": {
+      "histories": 18,
+      "uses": 32
+    },
+    "worksIn": {
+      "histories": 10,
+      "uses": 161
+    }
+  },
+  "frequent_names": 502,
+  "min_histories": 2,
+  "seed_rule_aliases": {},
+  "sources": [
+    {
+      "histories": 2,
+      "run_id": "E007-20261128T174115Z-1b02",
+      "run_json_sha256": "9f1692ca90392d16f7868746cbbc3099fcae3757d67e332998422073e139e762"
+    },
+    {
+      "histories": 67,
+      "run_id": "E007-20261128T174321Z-ac51",
+      "run_json_sha256": "0fb91343141f0dc51d53ac98fc82c9cfd497c3c4293a057314b54c95650ee2dc"
+    },
+    {
+      "histories": 31,
+      "run_id": "E007-20261128T174321Z-8bf2",
+      "run_json_sha256": "fd5bb2764e4d2a5f9f1b18b4ac3cc1b1dfbbbd85864bbefa0d580d8df1df63bb"
+    },
+    {
+      "histories": 25,
+      "run_id": "E008-20261129T195639Z-9b86",
+      "run_json_sha256": "6f7607d8599792eb0fc78f5e255847d3f9b0ab5cc696901e174dc74b3a6b58c0"
+    }
+  ],
+  "states": 125
+}

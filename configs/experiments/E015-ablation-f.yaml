@@ -1,0 +1,184 @@
+# E015 · Ablation F (plan 7.3, row F; narrowed by D011): the writer's vocabulary policy.
+# Experiment file docs/work/experiments/E015-ablations-f-h.md. Development data only (no held-out
+# split before the T033 preregistration tag). Feeds the configuration lock (D012).
+# Written and committed before the first formal run; values are not changed after it (a change is
+# a recorded deviation in the experiment Log).
+#
+# Driver (run root: runs/E015/artifacts/w01-E015 under PROJECT_ROOT):
+#   uv run python -m grace.cli.ablation_f build-vocab
+#   uv run python -m grace.cli.ablation_f ingest --target locomo --arm <arm> --base-url <8252> \
+#       --embed-url <8251> --writer-url <8253> --workers 2
+#   uv run python -m grace.cli.ablation_f read --arm <arm> --upstream <ingest> --budget 1024 ...
+#   uv run python -m grace.cli.locomo_score --run <read> --experiment E015 --run-root <root>
+#   uv run python -m grace.cli.ablation_f system --arm <arm> --budget 1024 ...      (change-seq)
+#   uv run python -m grace.cli.ablation_f score --system <system run>
+#   uv run python -m grace.cli.ablation_f extract-sequences --arm <arm> --writer-url <8253>
+#   uv run python -m grace.cli.graph_quality score-sequences <extract run> \
+#       --config configs/experiments/E015/graph-<arm>.yaml --judge-url <8252> \
+#       --experiment E015 --run-parent <root>
+#   uv run python -m grace.cli.ablation_f judge-merges --run <maintenance run> --judge-url <8252>
+#   uv run python -m grace.cli.ablation_f analyse --manifest <manifest> --out <root>/E015/<dir>
+experiment: E015
+seed: 0                       # decoding seed of every model call (temperature 0)
+
+# Main configuration: writer Qwen3-32B (session units) at --writer-url (shared server 8253);
+# planner and answering Qwen3-8B at --base-url (8252); embeddings Qwen3-Embedding-0.6B (8251).
+models:
+  answer: configs/models/qwen3-8b.yaml
+  writer: configs/models/qwen3-32b.yaml
+
+# One changed factor: the writer's vocabulary policy. Everything else is the main configuration.
+arms:
+  frozen-seed:     # arm 1 as assigned: frozen seed vocabulary (drop) + alias table into the seed
+    engine: configs/experiments/E015/grace-frozen-seed.yaml
+    vocabulary: configs/experiments/E015/vocabulary-seed-aliases.yaml
+  frozen-core:     # arm 1 variant: frozen dev-derived core (drop) + alias table into the core
+    engine: configs/experiments/E015/grace-frozen-core.yaml
+    vocabulary: configs/experiments/E015/vocabulary-core-aliases.yaml
+  local:           # arm 2: inline local extension (the main configuration)
+    engine: configs/engines/grace.yaml
+  maintenance:     # arm 3: local extension with the vocabulary-maintenance call (T032)
+    engine: configs/engines/grace-vocab-maintenance.yaml
+
+# Frozen vocabularies (build-vocab): built once from the writer states of the shared final-writer
+# development ingests (main configuration, inline local extension), before any E015 run, by the
+# mechanical alias rule of grace.eval.analysis.metrics.vocabulary (no hand mapping, no
+# evaluation readout). Held-out runs would need these tables fixed as committed.
+frozen:
+  sources:
+    - runs/E007/artifacts/w03-E007/E007/E007-20261128T174115Z-1b02   # LoCoMo dev, 2 histories
+    - runs/E007/artifacts/w03-E007/E007/E007-20261128T174321Z-ac51   # LongMemEval-S dev, 67
+    - runs/E007/artifacts/w03-E007/E007/E007-20261128T174321Z-8bf2   # LongMemEval-S dev, 31
+    - runs/E008/artifacts/w01-E008/E008/E008-20261129T195639Z-9b86   # controlled sequences, 25
+  min_histories: 2            # "frequent": a writer name used in at least 2 source histories
+  core_size: 80               # the writer's predicate-list capacity (writer.yaml max_predicates)
+  versions: {seed: v1-e015-seed, core: v1-e015-core}
+  outputs:
+    seed: configs/experiments/E015/vocabulary-seed-aliases.yaml
+    core: configs/experiments/E015/vocabulary-core-aliases.yaml
+    record: configs/experiments/E015/vocabulary-construction.json
+
+targets:
+  locomo:                     # quality and cost per read; schema growth; maintenance calls
+    benchmark: locomo
+    split: dev                # conv-26, conv-49; 928 messages; 308 end-of-history reads (cat. 1-4)
+    budget: 1024
+    scorer: grace.cli.locomo_score   # registered f1 (categories 1-4)
+  longmemeval-s:              # write side only (schema growth, W tokens, maintenance calls); no
+    benchmark: longmemeval-s  # judge for LongMemEval-S before T035, so no quality readout
+    split: dev
+    histories_from: runs/E007/artifacts/w03-E007/E007/E007-20261128T174321Z-ac51  # 67 main-text
+    # histories; the local arm reuses this ingest (write path unchanged since its code dee3edb
+    # except T032's option, off in grace.yaml; tested to resolve exactly as before T032)
+  change-seq:                 # set match under per-turn reading (system runs), as E010 v2
+    benchmark: change-seq
+    split: dev
+    budget: 1024
+    histories:
+      - train-travel-rho10-L200-000
+      - flight-travel-rho10-L200-000
+      - car-rental-rho10-L200-000
+      - hotel-stay-rho10-L200-000
+      - apartment-search-rho10-L200-000
+    config:
+      benchmark: change-seq
+      version: dataset
+      data_root: runs/T015/artifacts/T015-devmodel-20261125T192037Z
+      manifest_sha256: 9b147185381de5982ad94560e27d8eb1b20e1d7c41347db6cc66a736355c515a
+      splits:
+        dev:
+          kind: development
+          rule: every sequence of the T015 model-rendered development set
+          counts: {histories: 25, messages: 5000, read_tasks: 1145, gold: 9422}
+          histories: &seq25
+            - train-travel-rho10-L200-000
+            - train-travel-rho10-L200-001
+            - flight-travel-rho10-L200-000
+            - flight-travel-rho10-L200-001
+            - car-rental-rho10-L200-000
+            - car-rental-rho10-L200-001
+            - hotel-stay-rho10-L200-000
+            - hotel-stay-rho10-L200-001
+            - apartment-search-rho10-L200-000
+            - apartment-search-rho10-L200-001
+            - train-travel-rho1-L200-000
+            - train-travel-rho3-L200-000
+            - train-travel-rho30-L200-000
+            - flight-travel-rho1-L200-000
+            - flight-travel-rho3-L200-000
+            - flight-travel-rho30-L200-000
+            - car-rental-rho1-L200-000
+            - car-rental-rho3-L200-000
+            - car-rental-rho30-L200-000
+            - hotel-stay-rho1-L200-000
+            - hotel-stay-rho3-L200-000
+            - hotel-stay-rho30-L200-000
+            - apartment-search-rho1-L200-000
+            - apartment-search-rho3-L200-000
+            - apartment-search-rho30-L200-000
+    population:
+      include_types: [changed, uniform, presupposition, abstention]
+      descriptive_types: [known_then, seen_from_now]
+    scoring:                  # configs/common/scorers.yaml change-seq set-match
+      metric: set-match
+      code: grace.eval.analysis.metrics.changeseq:set_match
+      direction: higher
+      annotation: generator
+      invalid_policy: count_as_wrong
+      strata: [question_type, template, change_type]
+  graph:                      # graph quality and predicate linking: the arm's writer over all 25
+    # whole sequences (session units, no reads; grace.cli.graph_quality extract-sequences with the
+    # arm's config), scored by E006's sequence scorer (judge predicate matcher, Qwen3-8B)
+    configs:
+      frozen-seed: configs/experiments/E015/graph-frozen-seed.yaml
+      frozen-core: configs/experiments/E015/graph-frozen-core.yaml
+      local: configs/experiments/E015/graph-local.yaml
+      maintenance: configs/experiments/E015/graph-maintenance.yaml
+    dataset:
+      benchmark: change-seq
+      version: dataset
+      data_root: runs/T015/artifacts/T015-devmodel-20261125T192037Z
+      manifest_sha256: 9b147185381de5982ad94560e27d8eb1b20e1d7c41347db6cc66a736355c515a
+      splits:
+        dev:
+          kind: development
+          rule: every sequence of the T015 model-rendered development set
+          histories: *seq25
+    ids: *seq25
+
+# Committed aliases of the maintenance call, judged by the E006 predicate judge (candidate as
+# written vs alias target, on the candidate's subject, object and message text).
+merge_judge:
+  model_config: configs/models/qwen3-8b.yaml
+  prompt: predicate-judge
+  max_tokens: 4
+  temperature: 0.0
+  seed: 0
+
+# Readouts (definitions fixed before the first formal run; experiment file, Design):
+#  linking (controlled sequences, gold predicates from the generator's graph):
+#    gold        - anchor-matched occurrences (same message, object, subject; E006 matcher)
+#                  whose writer predicate the E006 predicate matcher judges equivalent to the gold
+#                  predicate / anchor-matched occurrences
+#    consistency - per (sequence, gold predicate) the anchor-matched occurrences after the first;
+#                  share on the writer predicate of the first (equivalent expressions on one
+#                  predicate)
+#    held-back check (natural dialogue): D011 near-synonym clusters, never used to build anything
+#  schema growth: predicates added per history (at 25/50/75/100% of its messages), distinct
+#    predicates used, accepted claim items
+#  prompt cost: writer + maintenance tokens per history (call types extract, vocabulary; W)
+#  trigger precision: committed aliases judged SAME / maintenance calls (and / committed aliases);
+#    on the controlled sequences also against gold predicates
+#  quality per read: LoCoMo F1 at 1,024; change-seq set match at 1,024; graph quality loose F1
+comparison:
+  pairs:
+    - [maintenance, local]
+    - [frozen-seed, local]
+    - [frozen-core, local]
+    - [maintenance, frozen-core]
+  bootstrap:
+    resamples: 10000
+    seed: 20261130
+    # LoCoMo: read level (two conversations make the conversation interval degenerate);
+    # change-seq set match: scenario family (D002) and read; graph quality and linking: family;
+    # schema growth and W tokens: history.
