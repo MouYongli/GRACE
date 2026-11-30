@@ -15,6 +15,7 @@ in the context.
 
 from __future__ import annotations
 
+from grace.context import api
 from grace.eval.engines.baselines.base import BaselineEngine, CallTag, message_time, pinned_prompt
 from grace.llm.structured import extract_json
 
@@ -73,7 +74,7 @@ class SlotTable(BaselineEngine):
 
     @staticmethod
     def render_row(row: dict) -> str:
-        stamp = f" ({row['time']})" if row["time"] else ""
+        stamp = f" ({api.render_time(row['time'])})" if row["time"] else ""
         who = row["speaker"] or row["role"]
         return (f"[{row['message_id']}]{stamp} {row['slot']} = {row['value']} "
                 f"(speaker: {who}, role: {row['role']}, function: {row['function']})")

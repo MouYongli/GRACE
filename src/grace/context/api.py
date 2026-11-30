@@ -31,12 +31,64 @@ This module imports nothing else from `context/` (structure.md, "Inside context/
 from __future__ import annotations
 
 import abc
+import datetime as _dt
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import MISSING as _MISSING
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from types import UnionType
 from typing import Any, get_args, get_origin, get_type_hints
+
+# ---------------------------------------------------------------------------------------------
+# Time rendering (T037): the one natural form in which every system shows dates and times to the
+# answering LLM. Stored records keep ISO 8601 (contracts.md, "Benchmark records"); only the text of
+# working contexts and the answer prompt's current date use this form.
+
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December")
+_ISO_TIME = re.compile(
+    r"(?P<y>\d{4})-(?P<mo>\d{2})-(?P<d>\d{2})"
+    r"(?:T(?P<h>\d{2}):(?P<mi>\d{2})(?::(?P<s>\d{2})(?:\.\d+)?)?"
+    r"(?P<tz>Z|[+-]\d{2}:\d{2})?)?")
+_ISO_TOKEN = re.compile(r"(?<![\w-])" + _ISO_TIME.pattern + r"(?![\w+-]|:\d)")
+
+
+def _natural(match: re.Match) -> str | None:
+    year, month, day = int(match["y"]), int(match["mo"]), int(match["d"])
+    try:
+        _dt.date(year, month, day)
+    except ValueError:
+        return None
+    text = f"{day} {MONTHS[month - 1]} {year}"
+    if match["h"] is None:
+        return text
+    hour, minute, second = int(match["h"]), int(match["mi"]), int(match["s"] or 0)
+    if hour > 23 or minute > 59 or second > 59:
+        return None
+    clock = f"{hour:02d}:{minute:02d}" + (f":{second:02d}" if second else "")
+    tz = match["tz"]
+    zone = "" if tz is None else " UTC" if tz == "Z" else f" UTC{tz}"
+    return f"{text}, {clock}{zone}"
+
+
+def render_time(value: str | None) -> str | None:
+    """A time as shown in a context: `2023-05-08` -> `8 May 2023`, `2023-05-08T13:56(:00)` ->
+    `8 May 2023, 13:56`; non-zero seconds are kept, fractions dropped, an offset is kept as
+    written (`Z` -> `UTC`). Deterministic and locale-independent. Anything that is not an ISO 8601
+    extended date or date-time (None, `unknown`, a raw source string) is returned unchanged."""
+    if not isinstance(value, str):
+        return value
+    match = _ISO_TIME.fullmatch(value.strip())
+    if match is None:
+        return value
+    return _natural(match) or value
+
+
+def render_times(text: str) -> str:
+    """`text` with every ISO 8601 date or date-time token rendered by `render_time`."""
+    return _ISO_TOKEN.sub(lambda m: _natural(m) or m.group(0), text)
+
 
 ROLES = frozenset({"user", "agent", "peer", "document"})
 READ_KINDS = frozenset({"question", "state"})

@@ -170,7 +170,7 @@ class TaggedRetrieval(Retrieval):
                           kind: str = "message") -> api.Fragment:
         """The baselines' message line with the tag after the citable ID and time."""
         when = message_time(message, self._history())
-        stamp = f" ({when})" if when else ""
+        stamp = f" ({api.render_time(when)})" if when else ""
         speaker = self._speaker(message)
         prefix = tag_prefix(speaker, self.tags[message.message_id])
         return packer.fragment(message.message_id, kind,

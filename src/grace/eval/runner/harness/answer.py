@@ -85,8 +85,10 @@ def final_context_text(first: api.WorkingContext, second: api.WorkingContext) ->
 
 
 def messages_for(context_text: str, task: api.ReadTask, asked_at: str | None):
-    return PROMPT.render(context=context_text, asked_at=task.asked_at or asked_at or UNKNOWN_TIME,
-                         request=request_text(task))
+    """The answer prompt; the current date in the shared natural form (`api.render_time`,
+    T037), as the times in every context."""
+    when = api.render_time(task.asked_at or asked_at) or UNKNOWN_TIME
+    return PROMPT.render(context=context_text, asked_at=when, request=request_text(task))
 
 
 @dataclass(frozen=True)

@@ -188,7 +188,10 @@ def parse_structured(text: str, response_model: Any = None) -> dict[str, Any]:
 
 
 def render_bound(value: datetime | None) -> str:
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M") if value else "unknown"
+    """A validity bound in the shared natural form (`api.render_time`, T037), in UTC."""
+    if not value:
+        return "unknown"
+    return api.render_time(value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M"))
 
 
 def render_edge(fact: str, evidence_ids: Sequence[str], valid_at: datetime | None,
