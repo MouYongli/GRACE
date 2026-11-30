@@ -827,11 +827,11 @@ nodes:
     type: task
     title: Shared date rendering
     milestone: M6
-    status: planned
+    status: active
     depends_on: []
-    issue: null
-    owner: null
-    start: null
+    issue: 223
+    owner: w01-T037
+    start: 2026-11-30
     finish: null
     file: ../tasks/T037-shared-date-rendering.md
   - id: D012
