@@ -143,7 +143,7 @@ systems:
     targets:
       locomo:
         stage: read
-        upstream: null            # set to the T037 Mem0 ingest before its read runs
+        upstream: T037/artifacts/w01-T037/T037/T037-20261130T151524Z-6f96   # T037 ingest, Qwen3-32B
         workers: 2
 
 # E022's runs of the same arms (the comparison reference), under runs_root.
