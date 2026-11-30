@@ -17,7 +17,38 @@ Before any held-out data is run, everything that can affect a result is frozen (
 
 ## Decision
 
-Pending. To be taken when the nodes this decision depends on are resolved.
+Taken by the user on 2026-12-01, after T037 (shared date rendering) was done and the research plan was narrowed (plan section 4.4, PR #228). The frozen state is `main` at the merge commit of the PR that records this decision. The preregistration (T033) tags it and records the hash of every frozen file.
+
+| Item | Frozen value | Files | Basis |
+| --- | --- | --- | --- |
+| Model settings | Two settings, run with identical analyses and reported side by side. (a) Every LLM module on Qwen3-32B: writer, planner, answering and every baseline's internal LLM. (b) Qwen3-32B writer with Qwen3-8B planning and answering; baselines' internal LLMs on Qwen3-8B. No primary setting is named before the held-out runs. Thinking disabled, temperature 0 | `configs/models/qwen3-32b.yaml`, `configs/models/qwen3-8b.yaml` | D006 with its amendment of 2026-11-28; E022; user choice of 2026-11-30 |
+| Writer | Qwen3-32B, session units, prompt `44bf11d6…` with the updater ending fix, attribution guard on, vocabulary policy `local`, maintenance call off | `configs/common/writer.yaml`, `configs/common/prompts.yaml` | D009, D010, D011, E015 |
+| Planner | Rules, LLM planning, one repair | `configs/common/planner.yaml` | E012 |
+| Retrieval | BM25, dense and graph channels; RRF; `routing: all` | `configs/retrieval/default.yaml` | E012, E013 |
+| Assembly | Greedy assembly; open items listed for planner variables only | `configs/assembly/default.yaml` | E013 |
+| Views and staleness | Template serialisation of view content; staleness strategy `push_confirm` with local filters | `configs/views/default.yaml`, `configs/engines/grace.yaml` | D008, E003, E008 |
+| Date rendering | One shared natural-language form in every system's context | `src/grace/context/api.py` (`render_time`, `render_times`) | T037 (PRs #225, #226, #227) |
+| Baselines | Full history with and without prefix caching, hybrid retrieval (rrf), rolling summary (rewrite and reuse), fixed slot table, query-time resolution, GRACE with template views, Mem0 with the corrected JSON response format | `configs/engines/` | E014; T037 (Mem0 correction, PR #226) |
+| Budgets | 256, 512, 1,024 and full | `configs/common/budgets.yaml` | E014 |
+| Non-inferiority margins | None on any benchmark. Paired differences are reported with intervals and no equivalence is claimed | none | E014; plan 6.9 |
+| Splits and exclusions | As configured per benchmark | `configs/benchmarks/` | D007 |
+| Metrics and statistics | Registered scorers; 95% paired cluster-bootstrap intervals with 10,000 resamples | `configs/common/scorers.yaml`; `docs/research/contracts.md` | D002 |
+| Judge | Blind judge config version 2: DeepSeek-V4-Flash-0731 at revision `7872f01b…`, prompt `a5407e11…`. The official LongMemEval templates are judged by Azure gpt-4.1-mini | `configs/judges/blind.yaml`, `configs/judges/longmemeval-official.yaml` | D006 |
+| Hypotheses | H2a, H2b, H2c, H1a and H1b | `docs/research/plan.md`, section 4.4 | PR #228 |
+
+Values that config comments still call placeholders are frozen at their current values. These are the values every development run used, and none was tuned further. Examples are the retrieval depth and `top_k`, the assembler's support threshold, the slot inventory of the slot table and the summary window sizes. `write.per_history_tokens` stays `null`: no writer budget cap is enforced.
+
+Not covered by this lock:
+
+- The scorers of the optional benchmarks (HaluMem, MemoryAgentBench) are not registered. They are fixed before E020 and recorded as an addition.
+- The models of the robustness checks (phase 7) are those of D006.
+- The blind judge is not calibrated against human labels yet (T035). Calibration does not change the judge config.
+
+Three points are disclosed in the preregistration and the paper:
+
+- No primary model setting was named before the held-out runs. The integration owner advised against this (plan 6.9), and the user kept it. The setting shown as the main table is chosen after the formal results.
+- The hypotheses of plan section 4.4 were written after the development results and before any held-out run.
+- No non-inferiority margin is set, so the paper claims no equivalence with a baseline.
 
 ## Consequences
 
@@ -36,4 +67,4 @@ Never; a change after the lock is a disclosed deviation, not a revision.
   - Budgets: 256, 512, 1,024 and full, as in `configs/common/budgets.yaml` (E014).
   - Non-inferiority margins: none on any benchmark; only paired differences with intervals are reported and no equivalence is claimed (E014; plan 6.9).
   - Already fixed by earlier decisions and kept: writer Qwen3-32B, session units, final prompt and updater fix (D009, D010); vocabulary `local`, maintenance call off (D011, E015); template serialisation of view content (D008); retrieval BM25 + dense + graph, RRF, `routing: all` (E012, E013); greedy assembly with open items for planner variables only (E013); staleness `push_confirm` with local filters; blind judge v2 and its prompt (D006), human calibration in T035.
-
+- 2026-12-01: T037 done (PRs #225, #226, #227); the research plan narrowed to the staleness criterion (PR #228, reviewed by the user). The user confirmed the lock; the decision is recorded under `## Decision`.

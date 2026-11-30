@@ -827,23 +827,23 @@ nodes:
     type: task
     title: Shared date rendering
     milestone: M6
-    status: active
+    status: done
     depends_on: []
     issue: 223
     owner: w01-T037
     start: 2026-11-30
-    finish: null
+    finish: 2026-11-30
     file: ../tasks/T037-shared-date-rendering.md
   - id: D012
     type: decision
     title: Configuration lock
     milestone: M6
-    status: proposed
+    status: accepted
     depends_on: [D007, D009, D010, E015, E022, T037]
     issue: null
     owner: null
     start: 2026-11-23
-    finish: null
+    finish: 2026-12-01
     file: ../decisions/D012-configuration-lock.md
   # ---- M7 · Robustness checks
   - id: T036
