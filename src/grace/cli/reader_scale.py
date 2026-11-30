@@ -23,6 +23,9 @@ its engine config's `writer_model`, reached at `servers.writer`.
   from each upstream run's `calls.jsonl`. Written with the checksum of every input run.json to
   `<out>/summary.json`.
 
+The same driver serves T037 (shared date rendering, `configs/experiments/T037-date-rendering.yaml`):
+the experiment ID of every run and summary is the config's `experiment` (one of `EXPERIMENTS`).
+
 Development data only.
 """
 
@@ -51,6 +54,7 @@ from grace.eval.runner.harness.drive import ClientSettings
 from grace.llm.records import read_calls
 
 EXPERIMENT = "E022"
+EXPERIMENTS = ("E022", "T037")  # configs this driver runs: E022, and T037's development check
 CONFIG = REPO_ROOT / "configs" / "experiments" / "E022-reader-scale.yaml"
 REQUIRED = ("experiment", "seed", "budget", "run_root", "readers", "servers", "targets",
             "systems", "comparison")
@@ -61,8 +65,9 @@ def load_experiment(path: Path) -> dict[str, Any]:
     missing = [k for k in REQUIRED if k not in config]
     if missing:
         raise ValueError(f"{path}: missing {missing}")
-    if config["experiment"] != EXPERIMENT:
-        raise ValueError(f"{path}: experiment is {config['experiment']!r}")
+    if config["experiment"] not in EXPERIMENTS:
+        raise ValueError(f"{path}: experiment is {config['experiment']!r}, not one of "
+                         f"{EXPERIMENTS}")
     return config
 
 
@@ -109,7 +114,7 @@ def run(config: Mapping[str, Any], target: str, system: str, reader: str, *,
         if not upstream.is_absolute():
             upstream = runs_root() / upstream
         return stages.run_read(engine_config=p["engine"], upstream=upstream, budget=p["budget"],
-                               experiment=EXPERIMENT, run_root=out_root, seed=seed,
+                               experiment=config["experiment"], run_root=out_root, seed=seed,
                                history_ids=history_ids, client=client,
                                backend_factory=backend_factory, workers=p["workers"],
                                code=code, command=command)
@@ -124,7 +129,8 @@ def run(config: Mapping[str, Any], target: str, system: str, reader: str, *,
     else:
         kwargs["benchmark"] = t["benchmark"]
     return drive.run_system(engine_config=p["engine"], budget=p["budget"],
-                            experiment=EXPERIMENT, run_root=out_root, split=t["split"],
+                            experiment=config["experiment"], run_root=out_root,
+                            split=t["split"],
                             seed=seed, history_ids=history_ids or t.get("histories"),
                             client=client, backend_factory=backend_factory, code=code,
                             command=command, **kwargs)
@@ -322,7 +328,8 @@ def compare(config: Mapping[str, Any], target: str, score_dirs: Mapping[str, Pat
                 "cluster": _slim(metric.paired_bootstrap(
                     d_hi, d_lo, {r: clusters[names[0]][r] for r in common},
                     resamples=resamples, seed=seed))}
-    summary = {"experiment": EXPERIMENT, "target": target, "inputs": inputs, "arms": arms,
+    summary = {"experiment": config.get("experiment", EXPERIMENT), "target": target,
+               "inputs": inputs, "arms": arms,
                "paired": pairs, "difference_in_differences": did, "bootstrap": boot,
                "reads_of": reads_of, "restricted": restricted,
                "population": population,
@@ -401,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
         run_dir = ablation_c.run_score(score_config(config), args.config, args.run,
                                        command=shlex.join(sys.argv),
                                        out_root=args.run_root or runs_root() / config["run_root"],
-                                       experiment=EXPERIMENT)
+                                       experiment=config["experiment"])
         print(f"{run_dir.name}: score -> {run_dir}")
         return 0
     manifest = yaml.safe_load(args.manifest.read_text(encoding="utf-8"))

@@ -305,7 +305,7 @@ class Mem0(BaselineEngine):
         fragments, candidates = [], []
         for row in ranked:
             record = self.records[str(row["id"])]
-            stamp = f" ({record['time']})" if record["time"] else ""
+            stamp = f" ({api.render_time(record['time'])})" if record["time"] else ""
             text = f"[{', '.join(record['evidence_ids'])}]{stamp} {row['memory']}"
             fragments.append(packer.fragment(record["local_id"], "retrieved", text,
                                              record["evidence_ids"], record["evidence_ids"]))

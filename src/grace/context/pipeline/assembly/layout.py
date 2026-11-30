@@ -7,11 +7,11 @@ contract. The task (the request) and the output contract are parts of the shared
 this fixed order, each under its heading and omitted when empty:
 
     Recent messages:
-    [D9:4] (2023-05-08) Melanie: ...
+    [D9:4] (8 May 2023, 13:56) Melanie: ...
     Verified state:
     [D1:3, D2:5] train = TR123; arrival = 10:15
     Evidence:
-    [D1:3] (2023-05-07) Caroline: ...
+    [D1:3] (7 May 2023) Caroline: ...
     Open items (not found in memory):
     - the arrival time of the accepted train
 
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from grace.context import api
 from grace.context.memory.history.spans import message_of
 from grace.context.pipeline.assembly.demand import Variable
-from grace.context.pipeline.assembly.items import SECTIONS, Item
+from grace.context.pipeline.assembly.items import SECTIONS, STATE_KINDS, Item
 
 EMPTY = "[no memory]"
 HEADINGS = {"recent": "Recent messages:", "state": "Verified state:", "evidence": "Evidence:",
@@ -43,11 +43,19 @@ def line(item: Item, state_citations: bool = True) -> str:
     """The serialised line of one item: citation, optional time, text. With `state_citations`
     False (ablation C, no source annotation) an item of the state section is shown as its text
     alone, without the message IDs it cites; its fragment still records them."""
-    stamp = f" ({item.timestamp})" if item.timestamp else ""
+    stamp = f" ({api.render_time(item.timestamp)})" if item.timestamp else ""
+    text = item_text(item)
     if not state_citations and item.layout_section == "state":
-        return f"{stamp.strip()} {item.text}".strip()
+        return f"{stamp.strip()} {text}".strip()
     cite = "[" + ", ".join(item.citations) + "]" if item.citations else f"[{item.item_id}]"
-    return f"{cite}{stamp} {item.text}"
+    return f"{cite}{stamp} {text}"
+
+
+def item_text(item: Item) -> str:
+    """The text of an item as shown: in a state item (claim, view) every ISO date or date-time,
+    the lexical form of a typed graph value, in the shared natural form (`api.render_times`,
+    T037); message text is shown as written."""
+    return api.render_times(item.text) if item.kind in STATE_KINDS else item.text
 
 
 def item_cost(item: Item, count: Callable[[str], int], state_citations: bool = True) -> int:

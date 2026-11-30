@@ -87,10 +87,11 @@ def message_time(message: api.Message, history: api.HistoryInfo) -> str | None:
 
 
 def render_message(message: api.Message, history: api.HistoryInfo) -> str:
-    """One message as it appears in a working context, with its citable ID first."""
+    """One message as it appears in a working context, with its citable ID first and its time in
+    the shared natural form (`api.render_time`, T037)."""
     when = message_time(message, history)
     speaker = message.speaker or message.role
-    stamp = f" ({when})" if when else ""
+    stamp = f" ({api.render_time(when)})" if when else ""
     return f"[{message.message_id}]{stamp} {speaker}: {message.text}"
 
 

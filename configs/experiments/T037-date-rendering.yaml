@@ -1,0 +1,170 @@
+# T037 · Shared date rendering, development check (task file
+# docs/work/tasks/T037-shared-date-rendering.md; Issue #223; user decision 2026-11-30 in the D012
+# log). Development data only (no held-out split before the T033 tag).
+#
+# One factor changes against E022 (configs/experiments/E022-reader-scale.yaml): the code renders
+# every date and time the answering LLM sees in one natural form (`api.render_time`). Inputs,
+# engine configs, answer prompt, budget 1,024, seeds, servers and scorers are E022's, in both model
+# settings of D012: (a) all modules Qwen3-32B (reader `qwen3-32b`); (b) Qwen3-32B writer with
+# Qwen3-8B planning and answering (reader `qwen3-8b`). GRACE reads E022's view replays, so its
+# writer is Qwen3-32B in both settings. Mem0 (`mem0`) reads E014's Mem0 ingest, whose memory LLM is
+# Qwen3-8B (setting b, and the rendering-only comparison under the 32B reader); `mem0-m32` reads a
+# new Mem0 ingest of the two LoCoMo dev conversations with Qwen3-32B as Mem0's memory LLM
+# (setting a), made by this task with `drive.py --stage ingest` on the 8253 server.
+#
+# Driver: `uv run python -m grace.cli.reader_scale run --config <this file> --target <t>
+# --system <s> --reader <r>`, `score`, `compare` as for E022. Comparisons (not runs) pair each arm
+# with E022's arm of the same system and reader: manifest keys `<system>@<reader>` (T037) and
+# `<system>@<reader>-e022` (E022 score runs), `reader_pairs` below.
+experiment: T037
+seed: 0
+budget: 1024                  # primary budget (plan 8.1); the full-history row reads `full`
+run_root: T037/artifacts/w01-T037   # under runs_root (configs/common/paths.yaml)
+
+# The reading model per arm: the run's model (`--model-config` / `--base-url` of drive.py).
+readers:
+  qwen3-8b:
+    model: configs/models/qwen3-8b.yaml
+    base_url: http://localhost:8252/v1      # shared server (s00-super), no cached-token report
+  qwen3-32b:
+    model: configs/models/qwen3-32b.yaml
+    base_url: http://localhost:8253/v1      # shared server (s00-super), reports cached tokens
+servers:
+  writer: http://localhost:8253/v1          # GRACE writer_model (Qwen3-32B) on change-seq
+  embed: http://localhost:8251/v1           # Qwen3-Embedding-0.6B
+
+targets:
+  locomo:
+    benchmark: locomo
+    split: dev                # conv-26, conv-49; 308 end-of-history reads (categories 1-4 scored)
+    metric: f1
+  change-seq:
+    # E010/E011 change-seq development set: per-turn reading (system stage), one sequence per
+    # family at density 10, 5 sequences, 338 reads (262 in the scored population). Copied from
+    # configs/experiments/E010-ablation-c-extracted-v2-changeseq.yaml (target, population, scoring).
+    benchmark: change-seq
+    split: dev
+    metric: set-match
+    histories:
+      - train-travel-rho10-L200-000
+      - flight-travel-rho10-L200-000
+      - car-rental-rho10-L200-000
+      - hotel-stay-rho10-L200-000
+      - apartment-search-rho10-L200-000
+    config:
+      benchmark: change-seq
+      version: dataset
+      data_root: runs/T015/artifacts/T015-devmodel-20261125T192037Z
+      manifest_sha256: 9b147185381de5982ad94560e27d8eb1b20e1d7c41347db6cc66a736355c515a
+      splits:
+        dev:
+          kind: development
+          rule: every sequence of the T015 model-rendered development set
+          counts: {histories: 25, messages: 5000, read_tasks: 1145, gold: 9422}
+          histories:
+            - train-travel-rho10-L200-000
+            - train-travel-rho10-L200-001
+            - flight-travel-rho10-L200-000
+            - flight-travel-rho10-L200-001
+            - car-rental-rho10-L200-000
+            - car-rental-rho10-L200-001
+            - hotel-stay-rho10-L200-000
+            - hotel-stay-rho10-L200-001
+            - apartment-search-rho10-L200-000
+            - apartment-search-rho10-L200-001
+            - train-travel-rho1-L200-000
+            - train-travel-rho3-L200-000
+            - train-travel-rho30-L200-000
+            - flight-travel-rho1-L200-000
+            - flight-travel-rho3-L200-000
+            - flight-travel-rho30-L200-000
+            - car-rental-rho1-L200-000
+            - car-rental-rho3-L200-000
+            - car-rental-rho30-L200-000
+            - hotel-stay-rho1-L200-000
+            - hotel-stay-rho3-L200-000
+            - hotel-stay-rho30-L200-000
+            - apartment-search-rho1-L200-000
+            - apartment-search-rho3-L200-000
+            - apartment-search-rho30-L200-000
+    population:
+      include_types: [changed, uniform, presupposition, abstention]
+      descriptive_types: [known_then, seen_from_now]
+    scoring:
+      metric: set-match
+      code: grace.eval.analysis.metrics.changeseq:set_match
+      direction: higher
+      annotation: generator
+      invalid_policy: count_as_wrong
+      strata: [question_type, template, change_type]
+  longmemeval-s:
+    # The 67 main-text reads of E013/E014 (dev split). Registered metrics are judge metrics only;
+    # predictions are made here and judged when the local judge is served (none was running on
+    # 2026-11-29). Full history does not fit the 32,768-token window and is not run (as E014).
+    benchmark: longmemeval-s
+    split: dev
+    metric: null
+
+# Systems and their stage per target. `read` names the shared ingest (path under runs_root);
+# `system` runs the target's records directly. Engine configs are E014's, unchanged.
+systems:
+  grace:                      # main configuration (E007 + E013 decisions)
+    engine: configs/engines/grace.yaml
+    targets:
+      locomo:                 # view replay (ca46551) of final-writer ingest E007-20261128T174115Z-1b02
+        stage: read
+        upstream: E009/artifacts/w01-viewvocab/E009/E009-20261129T063359Z-1e53
+        workers: 2
+      change-seq: {stage: system}   # per-turn reading: writer (32B) runs inside each system run
+      longmemeval-s:          # view replay of final-writer ingest E007-20261128T174321Z-ac51
+        stage: read
+        upstream: E009/artifacts/w01-viewvocab/E009/E009-20261129T063409Z-2d47
+        workers: 2
+  rrf:
+    engine: configs/engines/rrf.yaml
+    targets:
+      locomo: {stage: system}
+      change-seq: {stage: system}
+      longmemeval-s: {stage: system}
+  full-history-cached:
+    engine: configs/engines/full-history-cached.yaml
+    budget: full
+    targets:
+      locomo: {stage: system}
+  mem0:                       # Mem0's memory LLM at ingest: Qwen3-8B (E014 ingest, both readers)
+    engine: configs/engines/mem0.yaml
+    targets:
+      locomo:
+        stage: read
+        upstream: E014/artifacts/w01-E014/E014/E014-20261128T090720Z-c4f1
+        workers: 2
+  mem0-m32:                   # Mem0's memory LLM at ingest: Qwen3-32B (setting a; T037 ingest)
+    engine: configs/engines/mem0.yaml
+    targets:
+      locomo:
+        stage: read
+        upstream: T037/artifacts/w01-T037/T037/T037-20261130T151524Z-6f96   # T037 ingest, Qwen3-32B
+        workers: 2
+
+# E022's runs of the same arms (the comparison reference), under runs_root.
+references:
+  run_root: E022/artifacts/w01-E022
+  judge_root: E022/artifacts/w02-E022
+
+comparison:
+  # Per system and reader: T037 - E022 (arm labels `<reader>` and `<reader>-e022`). Per label:
+  # grace - each baseline; and the difference in differences. Paired over the same reads; 95%
+  # percentile bootstrap at read level (primary, as E022) and over clusters (LoCoMo conversation,
+  # change-seq family; D002) as a sensitivity analysis.
+  reader_pairs: [[qwen3-32b, qwen3-32b-e022], [qwen3-8b, qwen3-8b-e022]]
+  system_reference: grace
+  bootstrap:
+    resamples: 10000
+    seed: 20261128
+    cluster_unit: {locomo: conversation, change-seq: family}
+  cost:
+    # Read-side ledgers per read from the read/system run's calls.jsonl: U (plan, repair, render)
+    # and A (answer), logical and computed (reported cached tokens: only the 8253 server reports
+    # them); W of system runs reported apart. Compute weight per token: Qwen3-32B 4, Qwen3-8B 1
+    # (E014 `cost.weights.compute`).
+    weights: {"Qwen/Qwen3-32B": 4.0, "Qwen/Qwen3-8B": 1.0}

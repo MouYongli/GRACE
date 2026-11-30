@@ -186,7 +186,7 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(out.text.splitlines(), [
             "Recent messages:", "[D1:9] A: hello",
             "Verified state:", "[D1:2, D1:5] The accepted train is TR123.",
-            "Evidence:", "[D1:2] A: earlier evidence", "[D1:5] (2023-05-05) B: later evidence",
+            "Evidence:", "[D1:2] A: earlier evidence", "[D1:5] (5 May 2023) B: later evidence",
             "Open items (not found in memory):", "- arrival time of the train"])
         frags = layout.fragments(out, words)
         view = next(f for f in frags if f.fragment_id == "v1")
@@ -444,7 +444,7 @@ class AssemblerTest(unittest.TestCase):
                                   (api.Segment("S1", 1, 1, "2023-05-08", None),))
         bare = api.Message("locomo", "dev", "h", 1, "D1:1", "S1", "A", "peer", "hi", None, None)
         self.assertEqual(layout.line(message_item(bare, history=history)),
-                         "[D1:1] (2023-05-08) A: hi")
+                         "[D1:1] (8 May 2023) A: hi")
         self.assertEqual(layout.line(message_item(bare)), "[D1:1] A: hi")
 
     def test_tiny_budget_keeps_the_empty_marker(self):

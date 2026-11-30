@@ -65,8 +65,8 @@ class RawTextTest(Base):
         full = engine.read(self.task, None).context
         self.assertEqual(full.context_ids, [m.message_id for m in self.item.messages])
         self.assertIsNone(full.budget_tokens)
-        cut = engine.read(self.task, 20).context
-        self.assertLessEqual(cut.tokens, 20)
+        cut = engine.read(self.task, 24).context  # the two newest lines (T037 date rendering)
+        self.assertLessEqual(cut.tokens, 24)
         self.assertEqual(cut.context_ids, ["D2:1", "D2:2"])
 
     def test_last_k(self):

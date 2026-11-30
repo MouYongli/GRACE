@@ -52,7 +52,7 @@ class HelperTest(unittest.TestCase):
     def test_render_edge(self):
         when = datetime(2023, 5, 7, tzinfo=UTC)
         self.assertEqual(adapter.render_edge("A likes B", ["D1:1"], when, None),
-                         "[D1:1] (valid 2023-05-07T00:00 to unknown) A likes B")
+                         "[D1:1] (valid 7 May 2023, 00:00 to unknown) A likes B")
         self.assertEqual(adapter.render_edge("A likes B", [], None, None), "A likes B")
 
 
