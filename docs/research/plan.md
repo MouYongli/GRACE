@@ -717,7 +717,8 @@ During writing, questions, reference answers and evidence annotations are invisi
 The main analysis uses question-level paired tests with history as a random effect; per-cluster differences and leave-one-cluster-out serve as sensitivity analyses.
 
 - **LoCoMo has only 8 held-out clusters.** A two-sided sign test reaches p ≈ 0.008 only if all 8 histories move in the same direction, and p ≈ 0.07 with 7. Even treating the 1,232 questions as independent, the 95% interval half-width at 80% to 90% accuracy is about 1.7 to 2.2 points. No 1-point non-inferiority is claimed on LoCoMo.
-- **Matched-quality criterion.** Non-inferiority margins are preregistered per benchmark during development, from sample sizes; where the data cannot support a margin, only paired-difference intervals are reported and no equivalence is claimed. Statistical power comes mainly from the controlled sequences, MultiWOZ, LongMemEval and HaluMem.
+- **Matched-quality criterion.** Non-inferiority margins are preregistered per benchmark during development, from sample sizes; where the data cannot support a margin, only paired-difference intervals are reported and no equivalence is claimed. The configuration lock (decision D012) sets no margin on any benchmark, so the second case applies everywhere.
+- **Model settings.** The held-out evaluation runs the two model settings of section 7.1 with identical analyses and reports them side by side. No primary setting is named before the held-out runs (decision D012); the paper discloses that the setting of the main table was chosen after the formal results. Statistical power comes mainly from the controlled sequences, MultiWOZ, LongMemEval and HaluMem.
 - **Form of the preregistration.** The protocol file (splits, metrics, non-inferiority margins, judge prompt, main configuration) is committed to the repository and tagged before any held-out data is run; its SHA-256 and the commit hash appear in the paper. The same file is registered on OSF for a third-party timestamp.
 - **Small subsets are descriptive only.** LoCoMo open-domain has 96 questions; the LongMemEval knowledge-update stratum has about 62 held out; single-session preference and abstention have 30 each, about 24 held out after splitting.
 - **Uncertainty is reported by source.** Judge reruns, answer prompt, answering model, sampling error and label noise are reported separately, not only the first.
@@ -728,6 +729,8 @@ The main analysis uses question-level paired tests with history as a random effe
 Every comparison fixes the same answering LLM, the same answer prompt and the same set of context budgets; the only thing that varies is how the context sent to the LLM was produced.
 
 ### 7.1 Model configuration
+
+The table gives the configuration as planned. Decisions D006 and D012 changed two rows. The writer of the main configuration is Qwen3-32B. The formal evaluation runs two settings: (a) every LLM module on Qwen3-32B, including every baseline's internal LLM; (b) a Qwen3-32B writer with Qwen3-8B planning and answering, and baselines' internal LLMs on Qwen3-8B. View content is template-serialised, so no rendering model is used in the main configuration (decision D008). The other rows stand, with the models named in D006.
 
 | Item | Choice | Rationale and caveats |
 | --- | --- | --- |
