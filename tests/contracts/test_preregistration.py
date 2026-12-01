@@ -28,11 +28,14 @@ class FrozenFilesTest(unittest.TestCase):
                          "frozen files changed; record a deviation, never edit the manifest")
 
     def test_manifest_equals_the_generator_output_at_its_commit(self):
-        try:
-            pre.resolve_rev(ROOT, self.manifest["base_sha"])
-            pre.resolve_rev(ROOT, self.manifest["added_rev"])
-        except pre.ManifestError as exc:   # shallow clone (CI) or no git
-            raise unittest.SkipTest(f"commit {self.manifest['base_sha']} unavailable") from exc
+        # Never skipped: without the two commits the manifest cannot be tied to the lock. CI
+        # fetches the full history (.github/workflows/ci.yml); a shallow clone fails here.
+        for key in ("base_sha", "added_rev"):
+            try:
+                pre.resolve_rev(ROOT, self.manifest[key])
+            except pre.ManifestError as exc:
+                self.fail(f"commit {self.manifest[key]} ({key}) is not in this clone; fetch the "
+                          f"full history (git fetch --unshallow): {exc}")
         rebuilt = pre.build_manifest(ROOT, self.manifest["base_sha"],
                                      added_rev=self.manifest["added_rev"])
         self.assertEqual(pre.dump_manifest(rebuilt),

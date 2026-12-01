@@ -32,9 +32,10 @@ from grace.eval.datasets.benchmarks.base import (
     write_records,
 )
 
-# Name of the git tag T033 creates on the committed preregistration protocol (plan 6.9).
-# The name is provisional until T033 fixes it; a change here is a one-line edit.
+# Name of the git tag T033 creates on the committed preregistration protocol (plan 6.9), fixed by
+# T033 and named in the protocol itself.
 PREREGISTRATION_TAG = "preregistration"
+PREREGISTRATION_PROTOCOL = "docs/research/preregistration.md"
 
 
 class HeldOutLocked(PermissionError):
@@ -42,9 +43,21 @@ class HeldOutLocked(PermissionError):
 
 
 def preregistration_tag_exists(tag: str = PREREGISTRATION_TAG, repo: Path = REPO_ROOT) -> bool:
-    result = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
-                            cwd=repo, capture_output=True, text=True, check=False)
-    return result.returncode == 0
+    """True when the tag exists, its commit contains the protocol file, and that commit is an
+    ancestor of (or equal to) HEAD. A tag of that name on an unrelated commit, on a commit without
+    the protocol, or on a commit this checkout does not descend from does not open held-out data.
+    """
+    def git(*args: str) -> bool:
+        try:
+            return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True,
+                                  check=False).returncode == 0
+        except OSError:
+            return False
+
+    commit = f"refs/tags/{tag}^{{commit}}"
+    return (git("rev-parse", "-q", "--verify", commit)
+            and git("cat-file", "-e", f"{commit}:{PREREGISTRATION_PROTOCOL}")
+            and git("merge-base", "--is-ancestor", commit, "HEAD"))
 
 
 def adapters() -> dict[str, Adapter]:

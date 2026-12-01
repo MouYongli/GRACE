@@ -32,6 +32,11 @@
     "configs/retrieval/",
     "configs/assembly/",
     "resources/changeseq/",
+    "configs/experiments/E003-ablation-a-gold.yaml",
+    "configs/experiments/E008-ablation-a-extracted.yaml",
+    "configs/experiments/E009-natural-staleness-distribution.yaml",
+    "configs/experiments/E022-reader-scale.yaml",
+    "configs/experiments/T037-date-rendering.yaml",
     "configs/changeseq/held-out.yaml"
   ],
   "files": [
@@ -378,6 +383,41 @@
       "bytes": 474,
       "group": "d012",
       "basis": "Baselines"
+    },
+    {
+      "path": "configs/experiments/E003-ablation-a-gold.yaml",
+      "sha256": "e35ccf3d1ce41c1f709368846f156b6e44a752dd8cfd3b2afbd89ce8e3120a28",
+      "bytes": 8263,
+      "group": "procedure",
+      "basis": "Development procedure of H2a (gold graphs) that E016 repeats"
+    },
+    {
+      "path": "configs/experiments/E008-ablation-a-extracted.yaml",
+      "sha256": "5084b6b5c8031a4ce442fb87537cbdfc39d9292fc68d8836a7dd1753a8f18a7b",
+      "bytes": 9353,
+      "group": "procedure",
+      "basis": "Development procedure of H2a and H2b (extracted graphs) that E016 repeats"
+    },
+    {
+      "path": "configs/experiments/E009-natural-staleness-distribution.yaml",
+      "sha256": "36f9628b7db5ba30ee24b91d3b8878e59c3de2bd04ddfe93c8a1ea988f99ca6e",
+      "bytes": 3673,
+      "group": "procedure",
+      "basis": "Development procedure of H2c (natural distribution of staleness)"
+    },
+    {
+      "path": "configs/experiments/E022-reader-scale.yaml",
+      "sha256": "df8e287d3233ece5f1490901af4db11c298e48ac54c5a41533e4ef7199b33f9d",
+      "bytes": 7855,
+      "group": "procedure",
+      "basis": "Development comparison behind H1b (systems, budget, comparison)"
+    },
+    {
+      "path": "configs/experiments/T037-date-rendering.yaml",
+      "sha256": "aef90a8562394e767869461419b3a9763c8444cb7a06c25f0ecd9b1c97142943",
+      "bytes": 8712,
+      "group": "procedure",
+      "basis": "Development comparison behind H1b after the shared date rendering (scored population)"
     },
     {
       "path": "configs/judges/blind.yaml",

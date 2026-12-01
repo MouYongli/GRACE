@@ -145,7 +145,7 @@ class PreregistrationManifest(unittest.TestCase):
         path = self.repo / "deviations.yaml"
         entry = "  - {{path: {}, sha256: {}, date: 2026-12-02, reason: {}}}\n"
         path.write_text("version: 1\ndeviations:\n"
-                        + entry.format("configs/a.yaml", "0" * 64, "superseded entry")
+                        + entry.format("configs/a.yaml", "f" * 64, "superseded entry")
                         + entry.format("configs/a.yaml", pre.sha256(b"a: 2\n"), "fix")
                         + entry.format("configs/b.yaml", "null", "removed")
                         + entry.format("configs/engines/y.yaml", pre.sha256(b"engine: y\n"),
@@ -162,6 +162,75 @@ class PreregistrationManifest(unittest.TestCase):
         with self.assertRaises(pre.ManifestError):
             pre.load_deviations(path)
         self.assertEqual(pre.load_deviations(self.repo / "absent.yaml"), {})
+
+    def test_deviation_hash_date_and_path_are_validated(self):
+        path = self.repo / "deviations.yaml"
+        good = {"path": "configs/a.yaml", "sha256": "a" * 64, "date": "2026-12-02",
+                "reason": "fix"}
+        bad = [{"sha256": "abc"}, {"sha256": "A" * 64}, {"sha256": 12}, {"date": "2 Dec 2026"},
+               {"date": "2026-13-40"}, {"date": 20261202}, {"path": "/etc/passwd"},
+               {"path": "../x.yaml"}]
+        for change in bad:
+            with self.subTest(change=change):
+                path.write_text(pre.yaml.safe_dump({"deviations": [{**good, **change}]}),
+                                encoding="utf-8")
+                with self.assertRaises(pre.ManifestError):
+                    pre.load_deviations(path)
+        for change in ({}, {"sha256": None}):
+            path.write_text(pre.yaml.safe_dump({"deviations": [{**good, **change}]}),
+                            encoding="utf-8")
+            self.assertEqual(list(pre.load_deviations(path)), ["configs/a.yaml"])
+        path.write_text("deviations:\n  - {path: configs/a.yaml, sha256: null, date: 2026-12-02,"
+                        " reason: unquoted date}\n", encoding="utf-8")
+        self.assertEqual(list(pre.load_deviations(path)), ["configs/a.yaml"])
+
+    def test_symbolic_links_are_hashed_as_links_in_both_readers(self):
+        (self.repo / "outside").mkdir()
+        (self.repo / "outside" / "big.yaml").write_text("x: 1\n", encoding="utf-8")
+        (self.repo / "configs" / "engines" / "link.yaml").symlink_to("x.yaml")
+        (self.repo / "configs" / "engines" / "dir").symlink_to("../../outside")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "links")
+        manifest = pre.build_manifest(self.repo, "HEAD", FROZEN, ())
+        entries = {e["path"]: e for e in manifest["files"]}
+        self.assertEqual(entries["configs/engines/link.yaml"]["sha256"], pre.sha256(b"x.yaml"))
+        self.assertEqual(entries["configs/engines/dir"]["sha256"],
+                         pre.sha256(b"../../outside"))
+        self.assertNotIn("configs/engines/dir/big.yaml", entries)
+        problems = [(p.kind, p.path) for p in pre.check(manifest, *pre.tree_reader(self.repo))]
+        self.assertEqual(problems, [])                    # same view of the links in both readers
+        self.write({"configs/engines/x.yaml": "engine: z\n"})   # the target changes: one problem
+        problems = [(p.kind, p.path) for p in pre.check(manifest, *pre.tree_reader(self.repo))]
+        self.assertEqual(problems, [("changed", "configs/engines/x.yaml")])
+        (self.repo / "configs" / "engines" / "link.yaml").unlink()
+        (self.repo / "configs" / "engines" / "link.yaml").symlink_to("../b.yaml")
+        problems = [(p.kind, p.path) for p in pre.check(manifest, *pre.tree_reader(self.repo))]
+        self.assertIn(("changed", "configs/engines/link.yaml"), problems)
+
+    def test_after_the_tag_protocol_and_manifest_must_equal_the_tagged_versions(self):
+        self.write({pre.PROTOCOL.as_posix(): "# Protocol\n",
+                    pre.MANIFEST.as_posix(): pre.dump_manifest(self.manifest)})
+        with mock.patch.object(pre, "FROZEN", FROZEN), mock.patch.object(pre, "ADDED", ()):
+            self.assertEqual(pre.check_repo(self.repo), [])          # no tag: nothing to compare
+            git(self.repo, "add", "-A")
+            git(self.repo, "commit", "-q", "-m", "protocol")
+            git(self.repo, "tag", "-a", pre.TAG, "-m", "preregistration")
+            self.assertEqual(pre.check_repo(self.repo), [])
+            self.assertEqual(pre.check_repo(self.repo, pre.TAG), [])
+            self.write({pre.PROTOCOL.as_posix(): "# Protocol, edited\n"})
+            problems = pre.check_repo(self.repo)
+            self.assertEqual([(p.kind, p.path) for p in problems],
+                             [("registered", pre.PROTOCOL.as_posix())])
+            self.assertIn("differs from the version registered", str(problems[0]))
+            git(self.repo, "commit", "-q", "-am", "edit after the tag")
+            self.assertEqual([p.kind for p in pre.check_repo(self.repo, "HEAD")], ["registered"])
+            # a regenerated manifest is refused as well
+            self.write({pre.PROTOCOL.as_posix(): "# Protocol\n", "configs/a.yaml": "a: 5\n"})
+            git(self.repo, "commit", "-q", "-am", "tune")
+            rebuilt = pre.build_manifest(self.repo, "HEAD", FROZEN, ())
+            self.write({pre.MANIFEST.as_posix(): pre.dump_manifest(rebuilt)})
+            self.assertEqual([(p.kind, p.path) for p in pre.check_repo(self.repo)],
+                             [("registered", pre.MANIFEST.as_posix())])
 
     def test_command_line_writes_checks_and_prints(self):
         target = self.repo / pre.MANIFEST
