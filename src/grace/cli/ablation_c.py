@@ -60,7 +60,7 @@ from grace.eval.analysis.metrics import changeseq as metric
 from grace.eval.analysis.metrics.align import read_jsonl
 from grace.eval.analysis.metrics.record import write_metrics
 from grace.eval.datasets.benchmarks.base import BenchmarkConfig, write_records
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import load_split, split_open
 from grace.eval.datasets.changeseq.template_families import load_family
 from grace.eval.engines.baselines.base import BaselineEngine, CallTag, Packer, pinned_prompt
 from grace.eval.runner.harness import drive, rundir
@@ -100,8 +100,9 @@ def load_experiment(path: Path) -> dict[str, Any]:
 
 def benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     bc = BenchmarkConfig.from_dict(config["benchmark"]["config"])
-    if bc.splits[config["benchmark"]["split"]].kind != "development":
-        raise ValueError("ablation C reads development splits only")
+    if not split_open(bc.splits[config["benchmark"]["split"]].kind):
+        raise ValueError("ablation C reads development splits only "
+                         "(held-out after the preregistration tag)")
     return bc
 
 
@@ -131,8 +132,9 @@ def surface_labels(seq_dir: Path) -> dict[str, str]:
     """Generator entity ID -> surface label: tasks ("k1" -> "car rental A") and offered items
     ("car-astra" -> "Opel Astra"), as the dialogue and the questions name them."""
     meta = json.loads((seq_dir / "meta.json").read_text(encoding="utf-8"))
-    if meta["split"] != "development":
-        raise ValueError(f"{seq_dir.name} is in split {meta['split']!r}; development only")
+    if not split_open(meta["split"]):
+        raise ValueError(f"{seq_dir.name} is in split {meta['split']!r}; development only "
+                         "(held-out after the preregistration tag)")
     labels = {k: v.removeprefix("the ") for k, v in meta["world"]["tasks"].items()}
     labels.update(dict(load_family(meta["family"]).task.items))
     return labels

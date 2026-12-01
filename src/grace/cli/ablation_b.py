@@ -114,7 +114,7 @@ def cs_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     spec = config["benchmarks"]["change-seq"]
     bc = BenchmarkConfig.from_dict(spec["config"])
     if bc.splits[spec["split"]].kind != "development":
-        raise ValueError("E011 reads development splits only")
+        raise ValueError("E011 reads development splits only (no registered held-out use)")
     return bc
 
 

@@ -15,7 +15,8 @@ an unregistered analysis (no scorer of `configs/common/scorers.yaml`), not a `sc
 
     uv run python -m grace.cli.streaming consistency --run <system RUN_DIR> --out <new dir>
 
-Development splits only; `--out` must be a new directory under runs_root.
+Development splits, and held-out splits after the preregistration tag; `--out` must be a new
+directory under runs_root.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from grace.eval.analysis.metrics.align import align, read_jsonl
 from grace.eval.datasets.benchmarks.base import load_config
 from grace.eval.datasets.benchmarks.locomo import STREAMING_SCHEDULE
 from grace.eval.datasets.benchmarks.locomo_read_points import load_committed
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import load_split, split_open
 from grace.eval.runner.harness.rundir import code_state, file_sha256
 
 SLUG = "locomo"
@@ -53,8 +54,9 @@ def copy_records(run_dir: Path, resolved: dict[str, Any], out: Path) -> dict[str
                          f"{resolved.get('benchmark')!r}, schedule {resolved.get('read_tasks')!r})")
     split = resolved["split"]
     config = load_config(SLUG)
-    if config.splits[split].kind != "development":
-        raise SystemExit(f"{SLUG}/{split} refused: development splits only")
+    if not split_open(config.splits[split].kind):
+        raise SystemExit(f"{SLUG}/{split} refused: development splits only "
+                         "(held-out after the preregistration tag)")
     records = load_split(SLUG, split)
     histories = set(resolved["histories"])
     tasks = set(resolved["task_ids"]) if "task_ids" in resolved else None

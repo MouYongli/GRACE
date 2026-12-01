@@ -59,7 +59,7 @@ from grace.context.pipeline.update.validate import LocalVocabulary
 from grace.context.views.template_families import load_view_config
 from grace.eval.analysis.metrics.natural_staleness import TYPES, intervals, summarise
 from grace.eval.datasets.benchmarks.base import load_config
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import load_split, split_open
 from grace.eval.runner.harness import drive, rundir
 from grace.eval.runner.probes import natural_extract as nx
 from grace.eval.runner.probes import natural_staleness as ns
@@ -108,8 +108,9 @@ def write_jsonl(handle, record: Mapping[str, Any]) -> None:
 def load_records(config: Mapping[str, Any], benchmark: str):
     spec = config["benchmarks"][benchmark]
     bc = load_config(benchmark)
-    if bc.splits[spec["split"]].kind != "development":
-        raise ValueError(f"{config['experiment']} reads development splits only")
+    if not split_open(bc.splits[spec["split"]].kind):
+        raise ValueError(f"{config['experiment']} reads development splits only "
+                         "(held-out after the preregistration tag)")
     records = load_split(benchmark, spec["split"], config=bc)
     data = [{"benchmark": benchmark, "version": bc.version,
              "manifest_sha256": bc.manifest_sha256, "split": spec["split"],

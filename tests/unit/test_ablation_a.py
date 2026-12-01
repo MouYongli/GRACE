@@ -11,6 +11,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -18,6 +19,7 @@ from grace.cli import ablation_a as cli
 from grace.config.paths import REPO_ROOT
 from grace.context.views.staleness import load_arms
 from grace.eval.analysis.metrics import ablation_a as metrics
+from grace.eval.datasets.benchmarks import splits
 from grace.eval.datasets.changeseq.build import generate_sequence, write_manifest, write_sequence
 from grace.eval.datasets.changeseq.gold_sequence import GoldSequenceError, load_gold_sequence
 from grace.eval.datasets.changeseq.template_families import CellConfig, ScheduleSpec, load_split
@@ -210,10 +212,11 @@ class ProbeRunTest(unittest.TestCase):
             self.assertFalse(bad["soundness"]["ok"])
             self.assertGreater(bad["soundness"]["misses"]["never_invalidate"], 0)
 
-    def test_refuses_a_held_out_split(self):
+    def test_refuses_a_held_out_split_before_the_preregistration_tag(self):
         config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
         config["benchmark"]["config"]["splits"]["dev"]["kind"] = "held-out"
-        with self.assertRaises(ValueError):
+        with mock.patch.object(splits, "preregistration_tag_exists", return_value=False), \
+                self.assertRaises(ValueError):
             cli.benchmark_config(config)
 
 

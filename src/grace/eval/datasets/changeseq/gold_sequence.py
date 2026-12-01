@@ -14,11 +14,13 @@ record for record; with `check_labels` the recomputed labels equal `labels.jsonl
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from grace.context.memory.graph.store import ClaimStore
+from grace.eval.datasets.benchmarks.splits import split_open
 from grace.eval.datasets.changeseq import gold
 from grace.eval.datasets.changeseq.events import LogRecord
 from grace.eval.datasets.changeseq.generate import world_of
@@ -79,12 +81,15 @@ def read_points(seq_dir: Path, schedule: str) -> list[int]:
 
 
 def load_gold_sequence(seq_dir: Path, *, check_stored_graph: bool = True,
-                       check_labels: bool = True) -> GoldSequence:
+                       check_labels: bool = True,
+                       tag_exists: Callable[[], bool] | None = None) -> GoldSequence:
+    """A development sequence, or a held-out one once the preregistration tag exists
+    (`splits.split_open`; `tag_exists` defaults to `splits.preregistration_tag_exists`)."""
     seq_dir = Path(seq_dir)
     meta = json.loads((seq_dir / "meta.json").read_text(encoding="utf-8"))
-    if meta.get("split") != "development":
+    if not split_open(meta.get("split"), tag_exists):
         raise GoldSequenceError(f"{seq_dir.name} is in split {meta.get('split')!r}; "
-                                "development only")
+                                "development only (held-out after the preregistration tag)")
     sid = meta["sequence_id"]
     log = tuple(LogRecord.from_record(r) for r in _jsonl(seq_dir / "events.jsonl"))
     if [r.version for r in log] != list(range(1, len(log) + 1)):
