@@ -1,0 +1,720 @@
+"""E018, the formal run on LoCoMo (preregistration protocol, section 8).
+
+    uv run python -m grace.cli.formal_locomo ingest --system grace --compute "<reservation>"
+    uv run python -m grace.cli.formal_locomo read --system grace --reader qwen3-32b \\
+        --budget 1024 --ingest <ingest run> --compute "<reservation>"
+    uv run python -m grace.cli.formal_locomo run --system rrf --reader qwen3-8b --budget 1024 \\
+        --compute "<reservation>"
+    uv run python -m grace.cli.formal_locomo score --run <read or system run>
+    uv run python -m grace.cli.formal_locomo evidence-score --run <read or system run>
+    uv run python -m grace.cli.formal_locomo judge --run <read or system run> \\
+        --judge-url <blind-judge server> --gpus <its GPUs> --compute "<reservation>"
+    uv run python -m grace.cli.formal_locomo judge-score --run <read or system run> \\
+        --judge-run <judge run>
+    uv run python -m grace.cli.formal_locomo staleness --ingest <ingest run of grace>
+
+An entry point only: it adds no measurement. Every command calls the function of the
+development driver that produced the LoCoMo development evidence, with the E018 configs under
+`configs/experiments/E018/`:
+
+- `ingest`: `grace.eval.runner.harness.stages.run_ingest` (what `drive.py --stage ingest` calls;
+  E007, E014), config `accuracy.yaml`;
+- `read`, `run`: `grace.cli.reader_scale.run`, stage `read` on the named ingest run or stage
+  `system` (E022, T037), config `accuracy.yaml`;
+- `score`: `grace.cli.locomo_score` (the registered token-F1); `evidence-score`:
+  `grace.cli.evidence_score` (E013);
+- `judge`: `grace.cli.run.judge` with `configs/judges/blind.yaml`; `judge-score`:
+  `grace.cli.judge_score`;
+- `staleness`: `grace.cli.staleness.measure` (E009), config `staleness.yaml`.
+
+So the records have the shape of the development runs (`run.json`, `resolved-config.yaml`,
+`predictions.jsonl`, `scores.jsonl`, `judgements.jsonl`, `events.jsonl`, `histories.jsonl`),
+which is what the registered analysis (`grace.cli.registered_analysis`) reads. No existing file
+is changed. What is done here, because the development drivers fix it in module state:
+
+- the experiment of every record and run directory is `E018`; the natural-staleness driver
+  keeps its experiments in a table (`staleness.EXPERIMENTS`), which gets the entry `E018` (a
+  copy of E009's) for the duration of one call, in this process only;
+- `reader_scale.run` takes a config mapping; the driver builds it for one cell (system, reader,
+  budget, and for a read the ingest run given on the command line) from `accuracy.yaml`;
+- the development drivers record `sys.argv` as the command; it is set to the command line of
+  this entry point for the duration of the call.
+
+A formal run reads the held-out split of the frozen binding `configs/benchmarks/locomo.yaml`
+and is written under `runs/E018/artifacts/<run_worker>/`. Before anything is created, a formal
+command
+
+- refuses a worktree with uncommitted or untracked files, and a tree in which
+  `grace.cli.preregistration check` reports a problem;
+- requires `--compute` (the reservation of `runs/compute.yaml`) for every command that calls a
+  model server (`ingest`, `read`, `run`, `judge`); the other commands are CPU only;
+- refuses `--fake-backend` and `--history`: a formal run covers the eight conversations;
+- checks the run a command builds on (the ingest run of a `read` or `staleness`, the read or
+  system run of a score or judge command, the judge run of `judge-score`): experiment E018,
+  completed, committed code, the bound held-out data, a formal run of this entry point (its
+  `formal-run.json`), not a smoke run. For a `read`: the ingest run is of the engine config the
+  system reads from (its own; `accuracy.yaml` names the one exception), with a `write_side`
+  identical to the one the read run will record; an ingest that calls the run's model
+  (`ingest: per-reader`) was made with the reader of the read; a shared ingest made no call on
+  the run's model. For `staleness`: the ingest run of the main configuration;
+- lists the earlier runs of the same cell in the run root and refuses when there is one, unless
+  `--another-attempt "<reason>"` is given. A run is repeated only after an infrastructure
+  failure (protocol section 7); the first completed run is the registered one.
+
+Every formal run directory gets a file `formal-run.json` when it is created: the command, the
+cell, the compute reservation, the earlier attempts found and the reason of another attempt.
+The harness records are not altered.
+
+`--smoke-root DIR` is the dry run of the same code path on development data: the split is the
+development split of the same binding, the run is written under `DIR`, which must lie outside
+`runs/E018/` (the score commands of the development drivers also require it under the runs
+root), and a file `SMOKE.txt`, written when the run directory is created, says so. With
+`--fake-backend` the model stages run on the harness's fake backend (no server, no model call;
+record shapes only). A smoke run is not a formal run and no result of it is reported. Without
+`--smoke-root` a split that is not held-out is refused, and with it a held-out run is.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import shlex
+import sys
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from grace.cli import (
+    evidence_score,
+    judge_score,
+    locomo_score,
+    preregistration,
+    reader_scale,
+    staleness,
+)
+from grace.cli.run import judge as judge_stage
+from grace.config.paths import REPO_ROOT, shared_dir
+from grace.eval.runner.harness import drive, rundir, stages
+from grace.eval.runner.harness.models import FakeBackend
+
+EXPERIMENT = "E018"
+CONFIG_DIR = REPO_ROOT / "configs" / "experiments" / "E018"
+CONFIGS = {"accuracy": CONFIG_DIR / "accuracy.yaml", "staleness": CONFIG_DIR / "staleness.yaml"}
+BENCHMARK = "locomo"
+BOUND_CONFIG = "configs/benchmarks/locomo.yaml"       # the only binding of a formal run
+GRACE_ENGINE = "configs/engines/grace.yaml"           # the main configuration (H2c upstream)
+STALENESS_SOURCE = "E009"                             # whose procedure `staleness` repeats
+STALENESS_CONFIG = "configs/experiments/E009-natural-staleness-distribution.yaml"
+SIDECAR = "formal-run.json"
+SMOKE_FILE = "SMOKE.txt"
+SMOKE_NOTE = ("Smoke run of grace.cli.formal_locomo on development data (dry run of the E018 "
+              "code path). Not a formal run; no result of it is reported.\n")
+CPU = "none (CPU only)"
+MODEL_COMMANDS = ("ingest", "read", "run", "judge")   # they call a model server
+ACCURACY_KEYS = ("experiment", "seed", "run_worker", "benchmark", "budgets", "readers",
+                 "servers", "settings", "workers", "judge", "shared_ingest_reader", "systems")
+SCORE_KINDS = {"score": "f1", "evidence-score": "evidence", "judge-score": "judge-accuracy"}
+
+
+class FormalRunError(ValueError):
+    """The config, the run root or an upstream run is not one a formal (or a smoke) run of E018
+    may use."""
+
+
+def _yaml(path: Path) -> Any:
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def _run_json(run_dir: Path) -> dict[str, Any] | None:
+    path = Path(run_dir) / "run.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _resolved(run_dir: Path) -> dict[str, Any]:
+    path = Path(run_dir) / "resolved-config.yaml"
+    return (_yaml(path) or {}) if path.is_file() else {}
+
+
+# ---------------------------------------------------------------------------------------------
+# Configs
+
+
+def load_accuracy(path: Path = CONFIGS["accuracy"]) -> dict[str, Any]:
+    """`accuracy.yaml`, checked: the experiment, the bound benchmark config, budgets that are
+    memory levels of `configs/common/budgets.yaml`, and systems that name what they need."""
+    config = _yaml(path)
+    missing = [k for k in ACCURACY_KEYS if k not in config]
+    if missing:
+        raise FormalRunError(f"{path}: missing {missing}")
+    if config["experiment"] != EXPERIMENT:
+        raise FormalRunError(f"{path}: experiment must be {EXPERIMENT}")
+    bench = config["benchmark"]
+    if bench["name"] != BENCHMARK or bench["config"] != BOUND_CONFIG:
+        raise FormalRunError(f"{path}: {EXPERIMENT} reads {BENCHMARK} through {BOUND_CONFIG}")
+    levels = drive.budgets()["answer"]["memory_levels"]
+    for name, spec in config["systems"].items():
+        unknown = [b for b in spec["budgets"] if b not in levels or b not in config["budgets"]]
+        if unknown:
+            raise FormalRunError(f"{path}: {name}: budgets {unknown} are not memory levels")
+        if spec["stage"] not in ("read", "system"):
+            raise FormalRunError(f"{path}: {name}: unknown stage {spec['stage']!r}")
+        if (spec["stage"] == "read") != ("ingest" in spec):
+            raise FormalRunError(f"{path}: {name}: `ingest` goes with stage read, and only "
+                                 "with it")
+        mode = spec.get("ingest")
+        if isinstance(mode, Mapping):
+            other = config["systems"].get(mode.get("of"))
+            if set(mode) != {"of"} or other is None or other.get("ingest") != "shared":
+                raise FormalRunError(f"{path}: {name}: `ingest: {{of: <system>}}` names a "
+                                     "system with a shared ingest")
+        elif mode not in (None, "shared", "per-reader"):
+            raise FormalRunError(f"{path}: {name}: unknown ingest mode {mode!r}")
+    if config["shared_ingest_reader"] not in config["readers"]:
+        raise FormalRunError(f"{path}: shared_ingest_reader is not a reader")
+    return config
+
+
+def bound() -> dict[str, Any]:
+    return _yaml(REPO_ROOT / BOUND_CONFIG)
+
+
+def split_for(config: Mapping[str, Any], *, smoke: bool) -> str:
+    """The split a run reads: held-out for a formal run, development for a smoke run; the kind
+    is the one the frozen binding gives the split."""
+    name = config["benchmark"]["smoke_split" if smoke else "split"]
+    spec = (bound().get("splits") or {}).get(name)
+    kind = spec["kind"] if spec else None
+    if kind != ("development" if smoke else "held-out"):
+        raise FormalRunError(f"a {'smoke' if smoke else 'formal'} run of {EXPERIMENT} does not "
+                             f"read the split {name!r} of kind {kind!r}")
+    return name
+
+
+def system_spec(config: Mapping[str, Any], system: str) -> dict[str, Any]:
+    if system not in config["systems"]:
+        raise FormalRunError(f"unknown system {system!r}; systems are "
+                             f"{sorted(config['systems'])}")
+    return config["systems"][system]
+
+
+def reader_spec(config: Mapping[str, Any], reader: str) -> dict[str, Any]:
+    if reader not in config["readers"]:
+        raise FormalRunError(f"unknown reader {reader!r}; readers are "
+                             f"{sorted(config['readers'])}")
+    return config["readers"][reader]
+
+
+def budget_of(config: Mapping[str, Any], system: str, budget: str) -> int | None:
+    """`--budget` as the harness takes it (None for `full`); it must be a budget of the system."""
+    value: Any = "full" if budget == "full" else int(budget)
+    if value not in system_spec(config, system)["budgets"]:
+        raise FormalRunError(f"{system} is not run at budget {budget}; its budgets are "
+                             f"{system_spec(config, system)['budgets']}")
+    return None if value == "full" else value
+
+
+def ingest_plan(config: Mapping[str, Any], system: str, reader: str | None
+                ) -> dict[str, Any]:
+    """Of the ingest run a system reads from: the system that owns it, its engine config, its
+    mode (`shared` or `per-reader`) and the reader that is the run's model."""
+    spec = system_spec(config, system)
+    if spec["stage"] != "read":
+        raise FormalRunError(f"{system} has no ingest run: its stage is {spec['stage']!r}")
+    owner = spec["ingest"]["of"] if isinstance(spec["ingest"], Mapping) else system
+    mode = config["systems"][owner]["ingest"]
+    if mode == "per-reader":
+        if reader is None:
+            raise FormalRunError(f"the ingest of {owner} calls the run's model: give --reader")
+        reader_spec(config, reader)
+    return {"owner": owner, "engine": config["systems"][owner]["engine"], "mode": mode,
+            "reader": reader if mode == "per-reader" else config["shared_ingest_reader"]}
+
+
+def client_for(config: Mapping[str, Any], reader: str, urls: Mapping[str, str | None]
+               ) -> drive.ClientSettings:
+    """The endpoints of one run: the reader's and the servers of the config, or the ones given
+    on the command line (`--reader-url`, `--writer-url`, `--embed-url`: another server of the
+    same model)."""
+    spec = reader_spec(config, reader)
+    return drive.ClientSettings(
+        urls.get("reader") or spec["base_url"], REPO_ROOT / spec["model"],
+        urls.get("embed") or config["servers"]["embed"],
+        writer_url=urls.get("writer") or config["servers"]["writer"])
+
+
+def reader_scale_config(config: Mapping[str, Any], system: str, reader: str,
+                        budget: int | None, split: str, upstream: Path | None,
+                        urls: Mapping[str, str | None]) -> dict[str, Any]:
+    """The config mapping `reader_scale.run` takes, for one cell."""
+    spec = system_spec(config, system)
+    read = reader_spec(config, reader)
+    entry: dict[str, Any] = {"stage": spec["stage"], "workers": int(config["workers"])}
+    if upstream is not None:
+        entry["upstream"] = Path(upstream).resolve().as_posix()
+    return {"experiment": EXPERIMENT, "seed": int(config["seed"]),
+            "budget": "full" if budget is None else budget,
+            "run_root": f"{EXPERIMENT}/artifacts/{config['run_worker']}",
+            "readers": {reader: {"model": read["model"],
+                                 "base_url": urls.get("reader") or read["base_url"]}},
+            "servers": {"writer": urls.get("writer") or config["servers"]["writer"],
+                        "embed": urls.get("embed") or config["servers"]["embed"]},
+            "targets": {BENCHMARK: {"benchmark": BENCHMARK, "split": split}},
+            "systems": {system: {"engine": spec["engine"], "targets": {BENCHMARK: entry}}}}
+
+
+def load_staleness(path: Path = CONFIGS["staleness"], *, smoke: bool = False) -> dict[str, Any]:
+    """`staleness.yaml` as `staleness.measure` reads it; `smoke` replaces the split by the
+    development split of the frozen procedure config."""
+    config = _yaml(path)
+    if config.get("experiment") != EXPERIMENT:
+        raise FormalRunError(f"{path}: experiment must be {EXPERIMENT}")
+    missing = [k for k in staleness.EXPERIMENTS[STALENESS_SOURCE]["keys"] if k not in config]
+    if missing:
+        raise FormalRunError(f"{path}: missing {missing}")
+    if list(config["benchmarks"]) != [BENCHMARK]:
+        raise FormalRunError(f"{path}: {EXPERIMENT} measures {BENCHMARK} only")
+    if smoke:
+        source = _yaml(REPO_ROOT / STALENESS_CONFIG)
+        config["benchmarks"][BENCHMARK]["split"] = source["benchmarks"][BENCHMARK]["split"]
+    name = config["benchmarks"][BENCHMARK]["split"]
+    kind = ((bound().get("splits") or {}).get(name) or {}).get("kind")
+    if kind != ("development" if smoke else "held-out"):
+        raise FormalRunError(f"a {'smoke' if smoke else 'formal'} run of {EXPERIMENT} does not "
+                             f"read the split {name!r} of kind {kind!r}")
+    return config
+
+
+# ---------------------------------------------------------------------------------------------
+# Run root, cells and attempts
+
+
+def home() -> Path:
+    return (shared_dir("runs_root") / EXPERIMENT).resolve()
+
+
+def run_root(config: Mapping[str, Any], smoke_root: Path | None) -> Path:
+    """Where the run directories go: `runs/E018/artifacts/<run_worker>`, or the smoke root,
+    which must lie outside `runs/E018/`."""
+    if smoke_root is not None:
+        root = Path(smoke_root).resolve()
+        if root == home() or home() in root.parents:
+            raise FormalRunError(f"a smoke run is not written under {home()}")
+        return root
+    root = home() / "artifacts" / config["run_worker"]
+    if home() not in root.resolve().parents:
+        raise FormalRunError(f"a formal run of {EXPERIMENT} is written under {home()}, "
+                             f"not {root}")
+    return root
+
+
+def cell_of(run_dir: Path) -> dict[str, Any] | None:
+    """What a run directory under the run root is a run of, from its own records: the stage and
+    what identifies the cell. None for a directory without records."""
+    run = _run_json(run_dir)
+    if run is None or not (Path(run_dir) / "resolved-config.yaml").is_file():
+        return None
+    config = _resolved(run_dir)
+    stage = run.get("stage")
+    model = config.get("model") if isinstance(config.get("model"), dict) else {}
+    if stage == "ingest":
+        return {"stage": "ingest", "engine_config": config.get("engine_config"),
+                "model_config": model.get("model_config")}
+    if stage in ("read", "system"):
+        return {"stage": stage, "engine_config": config.get("engine_config"),
+                "model_config": model.get("model_config"),
+                "budget_tokens": config.get("budget_tokens")}
+    if stage == "judge":
+        return {"stage": "judge", "system_run": config.get("upstream_run")}
+    if stage == "score":
+        if "judge" in config:
+            return {"stage": "score", "metric": "judge-accuracy",
+                    "system_run": config.get("system_run"),
+                    "judge_run": config.get("judge_run")}
+        if config.get("scorer") == "grace.cli.evidence_score":
+            return {"stage": "score", "metric": "evidence",
+                    "system_run": config.get("upstream_run")}
+        return {"stage": "score", "metric": "f1", "system_run": config.get("system_run")}
+    if stage == "probe":
+        return {"stage": "probe", "measurement": "natural-staleness",
+                "benchmark": config.get("benchmark")}
+    return {"stage": stage}
+
+
+def wanted_cell(args: argparse.Namespace, config: Mapping[str, Any]) -> dict[str, Any]:
+    """The cell of the command, in the form `cell_of` reads back from a run directory."""
+    command = args.command
+    if command == "ingest":
+        plan = ingest_plan(config, args.system, args.reader)
+        if plan["owner"] != args.system:
+            raise FormalRunError(f"{args.system} reads the ingest of {plan['owner']}; it has "
+                                 "no ingest run of its own")
+        if plan["mode"] == "shared" and args.reader not in (None, plan["reader"]):
+            raise FormalRunError(f"the ingest of {args.system} is shared by the two model "
+                                 f"settings and is made with {plan['reader']}; omit --reader")
+        return {"stage": "ingest", "engine_config": plan["engine"],
+                "model_config": reader_spec(config, plan["reader"])["model"]}
+    if command in ("read", "run"):
+        spec = system_spec(config, args.system)
+        stage = "read" if command == "read" else "system"
+        if spec["stage"] != stage:
+            raise FormalRunError(f"{args.system} is run with the command "
+                                 f"`{'read' if spec['stage'] == 'read' else 'run'}`")
+        return {"stage": stage, "engine_config": spec["engine"],
+                "model_config": reader_spec(config, args.reader)["model"],
+                "budget_tokens": budget_of(config, args.system, args.budget)}
+    system = (_run_json(args.run) or {}).get("run_id") if command != "staleness" else None
+    if command == "judge":
+        return {"stage": "judge", "system_run": system}
+    if command == "judge-score":
+        return {"stage": "score", "metric": "judge-accuracy", "system_run": system,
+                "judge_run": (_run_json(args.judge_run) or {}).get("run_id")}
+    if command in SCORE_KINDS:
+        return {"stage": "score", "metric": SCORE_KINDS[command], "system_run": system}
+    return {"stage": "probe", "measurement": "natural-staleness", "benchmark": BENCHMARK}
+
+
+def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The runs of `cell` under the run root, oldest first: run ID, start, status, failure."""
+    found = []
+    where = Path(root) / EXPERIMENT
+    for run_dir in sorted(p for p in where.iterdir() if p.is_dir()) if where.is_dir() else []:
+        if cell_of(run_dir) != dict(cell):
+            continue
+        run = _run_json(run_dir) or {}
+        found.append({"run_id": run.get("run_id"), "started_at": run.get("started_at"),
+                      "status": run.get("status"), "failure": run.get("failure")})
+    return sorted(found, key=lambda a: (a["started_at"] or "", a["run_id"] or ""))
+
+
+def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
+    for a in earlier:
+        print(f"earlier attempt: {a['run_id']} started {a['started_at']} status {a['status']}"
+              + (f" ({a['failure']})" if a.get("failure") else ""))
+    if any(a["status"] == "completed" for a in earlier) and not reason:
+        raise FormalRunError("a completed run of this cell exists; the first completed run is "
+                             "the registered one. A further run needs --another-attempt "
+                             "\"<reason>\" and is reported as additional")
+    if earlier and not reason:
+        raise FormalRunError("earlier attempts of this cell exist and none completed; a rerun "
+                             "is allowed only after an infrastructure failure: pass "
+                             "--another-attempt \"<reason>\"")
+
+
+# ---------------------------------------------------------------------------------------------
+# Upstream checks
+
+
+def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool) -> dict[str, Any]:
+    """The run a command builds on. Formal: a completed formal E018 run of one of the stages
+    `wanted`, of committed code, on the bound held-out data. Smoke: a completed run of one of
+    these stages on a development split (never a held-out run)."""
+    run_dir = Path(run_dir)
+    run = _run_json(run_dir)
+    if run is None:
+        raise FormalRunError(f"{run_dir}: not a run directory")
+    binding = bound()
+    kinds = {name: spec["kind"] for name, spec in binding["splits"].items()}
+    data = [(d.get("benchmark"), d.get("split"), d.get("manifest_sha256"))
+            for d in run.get("data") or []]
+    checks = [(f"stage is {run.get('stage')!r}, not one of {wanted}", run.get("stage") in wanted),
+              ("status is not completed", run.get("status") == "completed")]
+    if smoke:
+        checks.append((f"data {data} is not a development split of {BENCHMARK}", bool(data) and all(
+            b == BENCHMARK and kinds.get(s) == "development" for b, s, _ in data)))
+    else:
+        expected = [(BENCHMARK, "held-out", binding["manifest_sha256"])]
+        checks += [
+            (f"experiment is not {EXPERIMENT}", run.get("experiment") == EXPERIMENT),
+            ("code_dirty is not false", run.get("code_dirty") is False),
+            (f"data {data} is not the bound held-out data {expected}", data == expected),
+            ("a smoke run", not (run_dir / SMOKE_FILE).exists()),
+            (f"no {SIDECAR}: not a formal run of this entry point",
+             (run_dir / SIDECAR).is_file())]
+    problems = [name for name, ok in checks if not ok]
+    if problems:
+        raise FormalRunError(f"{run_dir}: " + "; ".join(problems))
+    return run
+
+
+def calls_on_run_model(ingest_dir: Path) -> int:
+    """Number of calls of an ingest run that went to the run's model (not to the writer of the
+    engine config, not to the embedding server)."""
+    label = (_resolved(ingest_dir).get("model") or {}).get("label")
+    count = 0
+    with (Path(ingest_dir) / "calls.jsonl").open(encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip() and json.loads(line).get("model") == label:
+                count += 1
+    return count
+
+
+def check_ingest(ingest_dir: Path, config: Mapping[str, Any], system: str, reader: str, *,
+                 smoke: bool, fake: bool = False) -> None:
+    """The ingest run a read run of `system` with `reader` sits on (module docstring)."""
+    check_upstream(ingest_dir, ("ingest",), smoke=smoke)
+    plan = ingest_plan(config, system, reader)
+    resolved = _resolved(ingest_dir)
+    problems = []
+    if resolved.get("engine_config") != plan["engine"]:
+        problems.append(f"its engine config is {resolved.get('engine_config')!r}; {system} "
+                        f"reads from an ingest of {plan['engine']!r}")
+    engine = system_spec(config, system)["engine"]
+    if plan["owner"] == system and resolved.get("write_side") != stages.write_side(
+            drive.load_engine_config(REPO_ROOT / engine)):
+        problems.append(f"its write_side is not the one {engine} fixes")
+    if not fake:
+        model = (resolved.get("model") or {}).get("model_config")
+        wanted = reader_spec(config, plan["reader"])["model"]
+        if model != wanted:
+            problems.append(f"its model is {model!r}; "
+                            + (f"the ingest of {plan['owner']} calls the run's model and the "
+                               f"read uses {wanted!r}" if plan["mode"] == "per-reader" else
+                               f"a shared ingest is made with {wanted!r}"))
+        if plan["mode"] == "shared" and (n := calls_on_run_model(Path(ingest_dir))):
+            problems.append(f"{n} of its calls went to the run's model: it cannot be shared "
+                            "by the two model settings")
+    if problems:
+        raise FormalRunError(f"{ingest_dir}: " + "; ".join(problems))
+
+
+def check_judge_run(judge_dir: Path, run_dir: Path, *, smoke: bool) -> None:
+    check_upstream(judge_dir, ("judge",), smoke=smoke)
+    named = [(u.get("run_id"), u.get("run_json_sha256"))
+             for u in (_run_json(judge_dir) or {}).get("upstream") or []]
+    run = _run_json(run_dir) or {}
+    if named != [(run.get("run_id"), rundir.file_sha256(Path(run_dir) / "run.json"))]:
+        raise FormalRunError(f"{judge_dir}: not the judge run of {run.get('run_id')} as it is "
+                             "now")
+
+
+def check_main_ingest(ingest_dir: Path, *, smoke: bool) -> None:
+    """H2c is measured on the graphs of the frozen writer in the main configuration."""
+    check_upstream(ingest_dir, ("ingest",), smoke=smoke)
+    engine = _resolved(ingest_dir).get("engine_config")
+    if engine != GRACE_ENGINE:
+        raise FormalRunError(f"{ingest_dir}: its engine config is {engine!r}; the staleness "
+                             f"probe takes the ingest run of {GRACE_ENGINE}")
+
+
+# ---------------------------------------------------------------------------------------------
+# The calls
+
+
+@contextlib.contextmanager
+def marked_run_dirs(smoke: bool, sidecar: Mapping[str, Any] | None) -> Iterator[list[Path]]:
+    """Every run directory created during the call gets its marker at creation: `SMOKE.txt` for
+    a smoke run, `formal-run.json` for a formal run. Yields the directories."""
+    created: list[Path] = []
+    original = rundir.create
+
+    def create(parent: Path, experiment: str, run_id: str | None = None) -> Path:
+        path = original(parent, experiment, run_id)
+        if smoke:
+            (path / SMOKE_FILE).write_text(SMOKE_NOTE, encoding="utf-8")
+        else:
+            (path / SIDECAR).write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
+        created.append(path)
+        return path
+
+    rundir.create = create
+    try:
+        yield created
+    finally:
+        rundir.create = original
+
+
+@contextlib.contextmanager
+def recorded_command(line: str) -> Iterator[None]:
+    """The development drivers record `sys.argv` as the command of a run."""
+    saved, sys.argv = sys.argv, shlex.split(line)
+    try:
+        yield
+    finally:
+        sys.argv = saved
+
+
+@contextlib.contextmanager
+def staleness_as_e018(config: Mapping[str, Any], root: Path) -> Iterator[None]:
+    """For the duration of one call: `grace.cli.staleness` knows the experiment E018 with the
+    config keys and upstream kinds of E009, reads the config given, and writes under `root`."""
+    saved = staleness.load_experiment, staleness.run_root
+    staleness.EXPERIMENTS[EXPERIMENT] = dict(staleness.EXPERIMENTS[STALENESS_SOURCE])
+    staleness.load_experiment = lambda path: json.loads(json.dumps(config))
+    staleness.run_root = lambda config=None: Path(root)
+    try:
+        yield
+    finally:
+        staleness.load_experiment, staleness.run_root = saved
+        del staleness.EXPERIMENTS[EXPERIMENT]
+
+
+def fake_backend(caching: bool) -> FakeBackend:
+    return FakeBackend(prefix_caching=caching)
+
+
+def execute(args: argparse.Namespace, config: Mapping[str, Any], root: Path, line: str, *,
+            smoke: bool, created: list[Path]) -> tuple[Path | None, str | None, str | None]:
+    """Run the command; the run directory, its status and its failure."""
+    command = args.command
+    fake = getattr(args, "fake_backend", False)
+    urls = {"reader": getattr(args, "reader_url", None),
+            "writer": getattr(args, "writer_url", None),
+            "embed": getattr(args, "embed_url", None)}
+    histories = getattr(args, "history", None)
+    if command == "ingest":
+        plan = ingest_plan(config, args.system, args.reader)
+        result = stages.run_ingest(
+            engine_config=REPO_ROOT / plan["engine"], experiment=EXPERIMENT, run_root=root,
+            benchmark=BENCHMARK, split=split_for(config, smoke=smoke), seed=int(config["seed"]),
+            history_ids=histories, command=line, workers=int(config["workers"]),
+            client=None if fake else client_for(config, plan["reader"], urls),
+            backend_factory=fake_backend if fake else None)
+        return result.run_dir, result.status, result.failure
+    if command in ("read", "run"):
+        mapping = reader_scale_config(
+            config, args.system, args.reader, budget_of(config, args.system, args.budget),
+            split_for(config, smoke=smoke), getattr(args, "ingest", None), urls)
+        result = reader_scale.run(mapping, BENCHMARK, args.system, args.reader,
+                                  history_ids=histories, out_root=root,
+                                  backend_factory=fake_backend if fake else None)
+        return result.run_dir, result.status, result.failure
+    if command == "staleness":
+        resolved = load_staleness(args.config, smoke=smoke)
+        with staleness_as_e018(resolved, root):
+            run_dir = staleness.measure(args.config, [args.ingest], processes=args.processes,
+                                        command=line, label=args.label)
+        written = _run_json(run_dir) or {}
+        return run_dir, written.get("status"), written.get("failure")
+    common = ["--run", str(args.run), "--experiment", EXPERIMENT, "--run-root", str(root)]
+    if command == "score":
+        locomo_score.main(common)
+    elif command == "evidence-score":
+        evidence_score.main(common)
+    elif command == "judge-score":
+        judge_score.main([*common, "--judge-run", str(args.judge_run)])
+    else:
+        judge_stage.main([str(args.run), "--base-url", args.judge_url, "--gpus", args.gpus,
+                          "--run-root", str(root), "--experiment", EXPERIMENT,
+                          "--judge-config", str(REPO_ROOT / config["judge"]["config"]),
+                          "--workers", str(args.workers),
+                          *(["--server-args", args.server_args] if args.server_args else [])])
+    if not created:
+        return None, None, "no run directory was created"
+    written = _run_json(created[-1]) or {}
+    return created[-1], written.get("status"), written.get("failure")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="grace.cli.formal_locomo",
+                                     description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def command(name: str, part: str = "accuracy") -> argparse.ArgumentParser:
+        p = sub.add_parser(name)
+        p.set_defaults(part=part)
+        p.add_argument("--config", type=Path, default=CONFIGS[part])
+        p.add_argument("--smoke-root", type=Path, default=None,
+                       help="dry run on development data, written under this directory")
+        p.add_argument("--compute", default=None,
+                       help="reservation of runs/compute.yaml used by the run")
+        p.add_argument("--another-attempt", default=None, metavar="REASON",
+                       help="why this cell is run again (infrastructure failure only)")
+        return p
+
+    def model_command(name: str) -> argparse.ArgumentParser:
+        p = command(name)
+        p.add_argument("--system", required=True)
+        p.add_argument("--reader-url", default=None, help="another server of the reader's model")
+        p.add_argument("--writer-url", default=None, help="another server of the writer's model")
+        p.add_argument("--embed-url", default=None, help="another embedding server")
+        p.add_argument("--fake-backend", action="store_true",
+                       help="smoke runs only: the harness's fake backend, no model call")
+        p.add_argument("--history", action="append", default=None,
+                       help="smoke runs only: limit the run to these histories")
+        return p
+
+    i = model_command("ingest")
+    i.add_argument("--reader", default=None,
+                   help="the run's model, for a system whose ingest calls it (per-reader)")
+    for name in ("read", "run"):
+        r = model_command(name)
+        r.add_argument("--reader", required=True)
+        r.add_argument("--budget", required=True, help="memory budget in tokens, or `full`")
+        if name == "read":
+            r.add_argument("--ingest", type=Path, required=True,
+                           help="the completed E018 ingest run the read sits on")
+    for name in ("score", "evidence-score"):
+        command(name).add_argument("--run", type=Path, required=True,
+                                   help="the completed E018 read or system run")
+    j = command("judge")
+    j.add_argument("--run", type=Path, required=True, help="the completed E018 read or system run")
+    j.add_argument("--judge-url", required=True, help="the blind-judge server")
+    j.add_argument("--gpus", required=True, help="GPUs of the judge server (recorded)")
+    j.add_argument("--workers", type=int, default=16)
+    j.add_argument("--server-args", default=None)
+    js = command("judge-score")
+    js.add_argument("--run", type=Path, required=True)
+    js.add_argument("--judge-run", type=Path, required=True)
+    s = command("staleness", "staleness")
+    s.add_argument("--ingest", type=Path, required=True,
+                   help="the completed E018 ingest run of the main configuration")
+    s.add_argument("--processes", type=int, default=None)
+    s.add_argument("--label", default="graphs as extracted (no correction)")
+    args = parser.parse_args(argv)
+    line = " ".join(["python", "-m", "grace.cli.formal_locomo",
+                     *(shlex.quote(a) for a in (argv if argv is not None else sys.argv[1:]))])
+    smoke = args.smoke_root is not None
+    command_name = args.command
+    fake = getattr(args, "fake_backend", False)
+    compute = args.compute or (None if command_name in MODEL_COMMANDS else CPU)
+    config = (load_staleness(args.config, smoke=smoke) if args.part == "staleness"
+              else load_accuracy(args.config))
+    root = run_root(config, args.smoke_root)
+    if args.part == "accuracy":
+        split_for(config, smoke=smoke)
+    sidecar = None
+    if not smoke:
+        code = rundir.code_state()
+        if code.dirty:
+            raise FormalRunError("the worktree has uncommitted or untracked files; a formal "
+                                 "run is made from committed code")
+        if fake or getattr(args, "history", None):
+            raise FormalRunError("--fake-backend and --history are for smoke runs; a formal "
+                                 "run covers the eight held-out conversations on the servers")
+        if compute is None:
+            raise FormalRunError(f"a formal {command_name} needs --compute, the reservation "
+                                 "of runs/compute.yaml it uses")
+        problems = preregistration.check_repo()
+        if problems:
+            raise FormalRunError("the preregistration check reports problems: "
+                                 + "; ".join(str(p) for p in problems[:5]))
+    cell = wanted_cell(args, config)
+    if command_name == "read":
+        check_ingest(args.ingest, config, args.system, args.reader, smoke=smoke, fake=fake)
+    elif command_name == "staleness":
+        check_main_ingest(args.ingest, smoke=smoke)
+    elif command_name in ("score", "evidence-score", "judge", "judge-score"):
+        check_upstream(args.run, ("read", "system"), smoke=smoke)
+        if command_name == "judge-score":
+            check_judge_run(args.judge_run, args.run, smoke=smoke)
+    if not smoke:
+        earlier = attempts(root, cell)
+        check_attempts(earlier, args.another_attempt)
+        sidecar = {"experiment": EXPERIMENT, "command": line, "cell": cell, "compute": compute,
+                   "code_sha": code.sha, "earlier_attempts": earlier,
+                   "another_attempt_reason": args.another_attempt}
+    with marked_run_dirs(smoke, sidecar) as created, recorded_command(line):
+        run_dir, status, failure = execute(args, config, root, line, smoke=smoke,
+                                           created=created)
+    print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
+          + (" (smoke run, not a formal run)" if smoke else ""))
+    return 0 if status == "completed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

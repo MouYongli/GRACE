@@ -1,0 +1,51 @@
+# E018 · Formal run on LoCoMo: the natural distribution of staleness on the graphs extracted by
+# the frozen writer (the LoCoMo share of H2c; preregistration docs/research/preregistration.md,
+# sections 2 and 7, "Measurement of H2c"; experiment file
+# docs/work/experiments/E018-formal-locomo.md).
+# Driver: `uv run python -m grace.cli.formal_locomo staleness --ingest <the E018 ingest run of
+# configs/engines/grace.yaml>`, which runs `grace.cli.staleness measure` (E009) unchanged with
+# this file. No model call: the change sets of the ingest run are replayed version by version.
+# Shape and values of the frozen procedure config
+# configs/experiments/E009-natural-staleness-distribution.yaml; what differs is the experiment,
+# the run directory, the split (held-out), the benchmark (LoCoMo only: LongMemEval-S is E019)
+# and the upstream table, which is empty because the ingest run is given on the command line.
+# The extracted graphs are not corrected (protocol section 7).
+experiment: E018
+seed: 0
+run_worker: m01-E018     # run directories: runs/E018/artifacts/m01-E018/E018/<run-id>
+
+# `roles: null`: a history of two peers; the task families (constraints, pending, choice) are
+# measured in both speaker orientations and the entity families (list, current, count) once.
+benchmarks:
+  locomo:
+    split: held-out
+    roles: null
+
+# The ingest run is named on the command line (`--ingest`) and recorded as the upstream of the
+# probe run; the driver accepts only a completed formal E018 ingest run of the main
+# configuration (configs/engines/grace.yaml) on the bound held-out data.
+upstream: {}
+
+# The template views as frozen (configs/views/default.yaml): all six families, instantiation
+# threshold 1, `state_speaker: null` (any speaker; the value `user` of E016 applies to the
+# controlled sequences only), and the choice predicate of the writer prompt.
+views:
+  base_config: configs/views/default.yaml
+  instantiation_threshold: 1
+  state_speaker: null
+  choice_predicate: selectedService
+
+# "On LoCoMo every view is re-queried at every version" (protocol section 7). The strategies
+# are those the tagged probe code hard-codes (grace.eval.runner.probes.natural_staleness).
+measurement:
+  full_check: {locomo: true, longmemeval-s: false}
+  processes: 32                    # histories replayed in parallel (CPU)
+
+# Kept from E009 because the probe requires the blocks; none of them is a registered number.
+# The registered share, its interval (10,000 resamples, seed 20261129, over conversations) and
+# the version without the count family are computed by `grace.cli.registered_analysis` from
+# `events.jsonl` and `histories.jsonl`. With 8 histories (fewer than `min_histories`) the probe
+# writes no interval of its own into `distribution.json`.
+decision_rule: {max_per_thousand: 1.0, max_share: 0.10}
+intervals: {resamples: 2000, seed: 0, level: 0.95, min_histories: 10}
+audit_sample: {per_type: 20, seed: 20261128}
