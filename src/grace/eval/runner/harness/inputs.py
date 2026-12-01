@@ -5,8 +5,9 @@ gold records are never handed on:
 
 - `load_dev(slug, split)`: benchmark data, through the single split entry point
   `grace.eval.datasets.benchmarks.splits.load_split` (manifest check, held-out guard, record and
-  count checks). The harness accepts development splits only (`kind: development` in
-  `configs/benchmarks/<slug>.yaml`), whatever the state of the preregistration tag.
+  count checks). The harness accepts development splits (`kind: development` in
+  `configs/benchmarks/<slug>.yaml`) and, once the preregistration tag exists, held-out splits
+  (`splits.split_open`, the rule of `load_split`); no other kind. The function keeps its name.
 - `load_fixture(directory)`: synthetic fixture records for tests and CI (`tests/fixtures/`). Only
   the split `fixture` is accepted, and only the three visible files are opened, never
   `gold.jsonl`.
@@ -17,14 +18,19 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from grace.config.paths import project_root
 from grace.context import api
 from grace.eval.datasets.benchmarks.base import NATIVE_SCHEDULE, BenchmarkConfig, load_config
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import (
+    PREREGISTRATION_TAG,
+    load_split,
+    preregistration_tag_exists,
+    split_open,
+)
 
 VISIBLE = ("histories.jsonl", "messages.jsonl")
 
@@ -97,16 +103,21 @@ def assemble(histories: Sequence[api.HistoryInfo], messages: Sequence[api.Messag
 
 def load_dev(slug: str, split: str = "dev", schedule: str | None = None,
              history_ids: list[str] | None = None, *, data_root: Path | None = None,
-             config: BenchmarkConfig | None = None) -> Inputs:
-    """Visible records of a development split, loaded and checked by `load_split`.
+             config: BenchmarkConfig | None = None,
+             tag_exists: Callable[[], bool] = preregistration_tag_exists) -> Inputs:
+    """Visible records of a development split, or of a held-out split once the preregistration
+    tag exists, loaded and checked by `load_split`.
 
     `config` replaces `configs/benchmarks/<slug>.yaml` (E001: change-seq development data that is
-    still the output of an upstream T015 run); its split must still be of kind `development`."""
+    still the output of an upstream T015 run); its split must still be of kind `development` or
+    `held-out`. `tag_exists` is handed on to `load_split`."""
     config = config or load_config(slug)
     spec = config.splits.get(split)
-    if spec is None or spec.kind != "development":
-        raise ValueError(f"{slug}/{split} refused: the harness runs development splits only")
-    records = load_split(slug, split, config=config, data_root=data_root)
+    if spec is None or not split_open(spec.kind, tag_exists):
+        raise ValueError(f"{slug}/{split} refused: the harness runs development splits, and "
+                         f"held-out splits only after the preregistration tag "
+                         f"{PREREGISTRATION_TAG!r} of T033 exists")
+    records = load_split(slug, split, config=config, data_root=data_root, tag_exists=tag_exists)
     name = schedule_file(schedule)
     if name not in records.schedules:
         raise ValueError(f"{slug}/{split} has no schedule {name}; has {sorted(records.schedules)}")

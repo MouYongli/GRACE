@@ -6,7 +6,7 @@ the T015 generator), as every module under `eval/analysis/` does. It imports no 
 
 The sample is a pure function of the dataset and the seed string `SAMPLE_SEED`:
 
-- per development scenario family, `PER_FAMILY` sequences, stratified over revision density
+- per scenario family, `PER_FAMILY` sequences, stratified over revision density
   (one per density level in seeded order, then the rest in seeded order);
 - per sequence one audit window of `WINDOW` consecutive messages after the setup episode, with a
   seeded start, and the `CONTEXT` preceding messages as read-only context;
@@ -16,7 +16,13 @@ The sample is a pure function of the dataset and the seed string `SAMPLE_SEED`:
   from the audit window and its context.
 
 Every seeded choice orders candidates by the SHA-256 of `SAMPLE_SEED:<purpose>:<key>`, so it does
-not depend on Python's random module or on file order. Held-out families are refused.
+not depend on Python's random module or on file order.
+
+A pool is sampled only when all its sequences are in one split. Held-out sequences are refused
+unless the caller passes `held_out_open=True`; the command line (`grace.cli.annotate.sequence`)
+passes the state of the preregistration tag, checked by the one function that guards held-out
+splits (`splits.preregistration_tag_exists`). This module does not import it (`eval/analysis/`
+imports no other group).
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ CONTEXT = 10
 MAX_QUESTIONS = 5
 PILOT_WINDOWS = 2
 DEVELOPMENT = "development"
+HELD_OUT = "held-out"
 
 SHEET_COLUMNS = (
     "item_id", "kind", "part", "window", "family", "sequence_id", "density", "version",
@@ -144,12 +151,23 @@ def load_dataset(root: Path, verify: bool = True) -> Dataset:
     return data
 
 
-def select_sequences(sequences: Mapping[str, SequenceData],
-                     per_family: int = PER_FAMILY) -> dict[str, list[str]]:
-    """family -> sampled sequence IDs, stratified over revision density. Refuses held-out data."""
-    held_out = sorted(s for s, d in sequences.items() if d.meta.get("split") != DEVELOPMENT)
-    if held_out:
-        raise SampleError(f"held-out or unsplit sequences in the pool: {held_out[:5]}")
+def pool_split(sequences: Mapping[str, SequenceData]) -> str | None:
+    """The split all sequences of the pool are in; None for an empty or mixed pool."""
+    splits = {d.meta.get("split") for d in sequences.values()}
+    return splits.pop() if len(splits) == 1 else None
+
+
+def select_sequences(sequences: Mapping[str, SequenceData], per_family: int = PER_FAMILY, *,
+                     held_out_open: bool = False) -> dict[str, list[str]]:
+    """family -> sampled sequence IDs, stratified over revision density. A development pool is
+    always sampled; a pool of held-out sequences only with `held_out_open` (the caller's check of
+    the preregistration tag); a mixed or unsplit pool never."""
+    if held_out_open and sequences and pool_split(sequences) == HELD_OUT:
+        refused = []
+    else:
+        refused = sorted(s for s, d in sequences.items() if d.meta.get("split") != DEVELOPMENT)
+    if refused:
+        raise SampleError(f"held-out or unsplit sequences in the pool: {refused[:5]}")
     by_family: dict[str, list[SequenceData]] = {}
     for seq in sequences.values():
         by_family.setdefault(seq.family, []).append(seq)
@@ -380,9 +398,10 @@ def _window_rows(seq: SequenceData, start: int, part: str, window_id: str) -> li
     return [{c: r.get(c, "") for c in SHEET_COLUMNS} for r in rows]
 
 
-def build_sheet(data: Dataset) -> tuple[list[dict], dict]:
-    """Sheet rows (pilot windows first, then audit windows by family) and the sample record."""
-    chosen = select_sequences(data.sequences)
+def build_sheet(data: Dataset, *, held_out_open: bool = False) -> tuple[list[dict], dict]:
+    """Sheet rows (pilot windows first, then audit windows by family) and the sample record.
+    `held_out_open`: see `select_sequences`."""
+    chosen = select_sequences(data.sequences, held_out_open=held_out_open)
     starts = {sid: window_start(data.sequences[sid]) for ids in chosen.values() for sid in ids}
     pilots = pilot_windows(data.sequences, starts)
     rows: list[dict] = []
@@ -411,6 +430,8 @@ def build_sheet(data: Dataset) -> tuple[list[dict], dict]:
         "families": sorted(chosen), "sequences": chosen, "windows": windows,
         "counts": _counts(rows),
     }
+    if pool_split(data.sequences) == HELD_OUT:  # the development record has no such key
+        record["split"] = HELD_OUT
     return rows, record
 
 

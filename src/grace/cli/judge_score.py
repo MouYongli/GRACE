@@ -35,7 +35,7 @@ from grace.eval.analysis.judging.judge import read_judgements
 from grace.eval.analysis.metrics.align import align, gold_index, read_jsonl
 from grace.eval.analysis.metrics.record import MetricRecord, aggregate, write_metrics
 from grace.eval.datasets.benchmarks.base import load_config
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import held_out_access, load_split, split_open
 from grace.eval.runner.harness import rundir
 
 SCORERS = REPO_ROOT / "configs" / "common" / "scorers.yaml"
@@ -99,8 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         judge_name = judge_cfg["judge"]
     resolved = yaml.safe_load((args.run / "resolved-config.yaml").read_text(encoding="utf-8"))
     slug, split = resolved["benchmark"], resolved["split"]
-    if load_config(slug).splits[split].kind != "development":
-        parser.error("development splits only")
+    kind = load_config(slug).splits[split].kind
+    if not split_open(kind):
+        parser.error("development splits only (held-out after the preregistration tag)")
     if not str(args.run_root.resolve()).startswith(str(shared_dir("runs_root").resolve())):
         parser.error("--run-root must be under runs_root")
     metrics_spec = judged_metrics(slug, judge_name)
@@ -128,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         "resources_sha256": rundir.resources_sha256(), "data": system["data"],
         "project_root": project_root().as_posix(), "seed": system["seed"],
         "command": " ".join(shlex.quote(a) for a in sys.argv),
-        "environment": rundir.environment("cpu"), "held_out_access": "none"})
+        "environment": rundir.environment("cpu"), "held_out_access": held_out_access(kind)})
     log = (run_dir / "run.log").open("a", encoding="utf-8")
     n = 0
     try:

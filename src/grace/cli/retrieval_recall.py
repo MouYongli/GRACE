@@ -88,7 +88,8 @@ def benchmark_config(entry: dict[str, Any]) -> BenchmarkConfig:
     bc = (BenchmarkConfig.from_dict(entry["config"]) if "config" in entry
           else load_config(entry["slug"]))
     if bc.splits[entry["split"]].kind != "development":
-        raise ValueError(f"{entry['slug']}/{entry['split']}: development splits only")
+        raise ValueError(f"{entry['slug']}/{entry['split']}: development splits only "
+                         "(no registered held-out use)")
     return bc
 
 

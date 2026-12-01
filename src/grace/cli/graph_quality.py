@@ -394,7 +394,8 @@ def _sequence_config(config: dict):
     seq = config["sequences"]
     bc = BenchmarkConfig.from_dict(seq["dataset"])
     if bc.splits[seq["split"]].kind != "development":
-        raise SystemExit("controlled sequences: development splits only")
+        raise SystemExit("controlled sequences: development splits only "
+                         "(no registered held-out use)")
     return seq, bc
 
 
@@ -559,6 +560,7 @@ def coverage(args: argparse.Namespace) -> int:
     `metrics.json` and `coverage.jsonl`. `n_records`: questions."""
     from grace.eval.analysis.metrics import graph as g
     from grace.eval.analysis.metrics import graph_sequences as gs
+    from grace.eval.datasets.benchmarks.base import load_config
     from grace.eval.datasets.benchmarks.splits import load_split
 
     config_path, config = _load_config(args.config)
@@ -567,6 +569,11 @@ def coverage(args: argparse.Namespace) -> int:
     if ingest_json.get("stage") != "ingest" or ingest_json.get("status") != "completed":
         raise SystemExit(f"{ingest_dir.name}: a completed ingest run is required")
     ingest_cfg = yaml.safe_load((ingest_dir / "resolved-config.yaml").read_text("utf-8"))
+    # Ingest runs can be of a held-out split since the harness follows the preregistration tag;
+    # this development measurement does not follow them.
+    spec = load_config(ingest_cfg["benchmark"]).splits.get(ingest_cfg["split"])
+    if spec is None or spec.kind != "development":
+        raise SystemExit(f"{ingest_dir.name}: development splits only (no registered held-out use)")
     resolved = {"experiment": config, "ingest_run": ingest_dir.as_posix(),
                 "benchmark": ingest_cfg["benchmark"], "split": ingest_cfg["split"],
                 "histories": ingest_cfg["histories"]}
