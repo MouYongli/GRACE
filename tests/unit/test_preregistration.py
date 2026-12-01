@@ -42,7 +42,7 @@ class PreregistrationManifest(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "lock")
         self.base = git(self.repo, "rev-parse", "HEAD")
-        self.manifest = pre.build_manifest(self.repo, "HEAD", FROZEN)
+        self.manifest = pre.build_manifest(self.repo, "HEAD", FROZEN, ())
 
     def write(self, files):
         for name, text in files.items():
@@ -69,7 +69,7 @@ class PreregistrationManifest(unittest.TestCase):
 
     def test_manifest_is_read_from_the_commit_not_the_working_tree(self):
         self.write({"configs/a.yaml": "a: 99\n", "configs/new.yaml": "n: 1\n"})
-        again = pre.build_manifest(self.repo, self.base, FROZEN)
+        again = pre.build_manifest(self.repo, self.base, FROZEN, ())
         self.assertEqual(pre.dump_manifest(again), pre.dump_manifest(self.manifest))
 
     def test_manifest_has_no_absolute_path_and_round_trips(self):
@@ -86,9 +86,36 @@ class PreregistrationManifest(unittest.TestCase):
 
     def test_missing_frozen_path_or_unknown_commit_is_an_error(self):
         with self.assertRaises(pre.ManifestError):
-            pre.build_manifest(self.repo, "HEAD", (*FROZEN, ("configs/absent.yaml", "d012", "x")))
+            pre.build_manifest(self.repo, "HEAD", (*FROZEN, ("configs/absent.yaml", "d012", "x")),
+                               ())
         with self.assertRaises(pre.ManifestError):
-            pre.build_manifest(self.repo, "0" * 40, FROZEN)
+            pre.build_manifest(self.repo, "0" * 40, FROZEN, ())
+
+    def test_file_added_after_the_lock_is_hashed_at_its_own_commit(self):
+        added = (("splits/held-out.yaml", "split", "Generation config"),)
+        with self.assertRaises(pre.ManifestError):      # not in the lock commit, no commit named
+            pre.build_manifest(self.repo, self.base, FROZEN, added)
+        self.write({"splits/held-out.yaml": "seed: 1\n", "configs/a.yaml": "a: 7\n"})
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "held-out config")
+        head = git(self.repo, "rev-parse", "HEAD")
+        manifest = pre.build_manifest(self.repo, self.base, FROZEN, added, "HEAD")
+        entries = {e["path"]: e for e in manifest["files"]}
+        self.assertEqual(manifest["added_rev"], head)
+        self.assertEqual(entries["splits/held-out.yaml"]["rev"], head)
+        self.assertEqual(entries["splits/held-out.yaml"]["sha256"], pre.sha256(b"seed: 1\n"))
+        self.assertNotIn("rev", entries["configs/a.yaml"])               # still the lock commit
+        self.assertEqual(entries["configs/a.yaml"]["sha256"], pre.sha256(b"a: 1\n"))
+        self.assertEqual([e["path"] for e in manifest["files"]], sorted(entries))
+        problems = [(p.kind, p.path) for p in pre.check(manifest, *pre.tree_reader(self.repo))]
+        self.assertEqual(problems, [("changed", "configs/a.yaml")])
+        self.write({"splits/held-out.yaml": "seed: 2\n"})
+        problems = [(p.kind, p.path) for p in pre.check(manifest, *pre.tree_reader(self.repo))]
+        self.assertEqual(problems, [("changed", "configs/a.yaml"),
+                                    ("changed", "splits/held-out.yaml")])
+        with self.assertRaises(pre.ManifestError):      # a file of the lock is not an addition
+            pre.build_manifest(self.repo, self.base, FROZEN,
+                               (("configs/b.yaml", "split", "x"),), "HEAD")
 
     def test_unchanged_tree_passes(self):
         self.assertEqual(self.problems(), [])
@@ -140,6 +167,7 @@ class PreregistrationManifest(unittest.TestCase):
         target = self.repo / pre.MANIFEST
         with mock.patch.object(pre, "REPO_ROOT", self.repo), \
                 mock.patch.object(pre, "FROZEN", FROZEN), \
+                mock.patch.object(pre, "ADDED", ()), \
                 redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
             self.assertEqual(pre.main(["manifest", "--rev", "HEAD", "--out", str(target)]), 0)
             self.assertEqual(pre.main(["check"]), 0)

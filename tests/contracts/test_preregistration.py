@@ -30,16 +30,21 @@ class FrozenFilesTest(unittest.TestCase):
     def test_manifest_equals_the_generator_output_at_its_commit(self):
         try:
             pre.resolve_rev(ROOT, self.manifest["base_sha"])
+            pre.resolve_rev(ROOT, self.manifest["added_rev"])
         except pre.ManifestError as exc:   # shallow clone (CI) or no git
             raise unittest.SkipTest(f"commit {self.manifest['base_sha']} unavailable") from exc
-        rebuilt = pre.build_manifest(ROOT, self.manifest["base_sha"])
+        rebuilt = pre.build_manifest(ROOT, self.manifest["base_sha"],
+                                     added_rev=self.manifest["added_rev"])
         self.assertEqual(pre.dump_manifest(rebuilt),
                          (ROOT / pre.MANIFEST).read_text(encoding="utf-8"))
 
     def test_manifest_covers_every_file_named_by_the_lock(self):
         paths = {entry["path"] for entry in self.manifest["files"]}
-        self.assertEqual(self.manifest["roots"], [root for root, _, _ in pre.FROZEN])
-        for root, _, _ in pre.FROZEN:
+        self.assertEqual(self.manifest["roots"],
+                         [root for root, _, _ in (*pre.FROZEN, *pre.ADDED)])
+        self.assertEqual({e["path"] for e in self.manifest["files"] if "rev" in e},
+                         {path for path, _, _ in pre.ADDED})
+        for root, _, _ in (*pre.FROZEN, *pre.ADDED):
             self.assertTrue(any(p == root or p.startswith(root) for p in paths), root)
         for entry in self.manifest["files"]:
             self.assertIn(entry["group"], pre.GROUPS)
@@ -59,6 +64,11 @@ class FrozenFilesTest(unittest.TestCase):
         text = PROTOCOL.read_text(encoding="utf-8")
         self.assertIn(pre.table(self.manifest), text)
         self.assertIn(self.manifest["base_sha"], text)
+        self.assertIn(self.manifest["added_rev"], text)
+
+    def test_plan_and_contracts_are_not_frozen(self):
+        paths = {entry["path"] for entry in self.manifest["files"]}
+        self.assertFalse({"docs/research/plan.md", "docs/research/contracts.md"} & paths)
 
 
 if __name__ == "__main__":

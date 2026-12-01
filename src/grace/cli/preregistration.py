@@ -1,6 +1,6 @@
 """Preregistration (task T033): the manifest of the files frozen by decision D012, and its check.
 
-    uv run python -m grace.cli.preregistration manifest --rev <commit>   # write the manifest
+    uv run python -m grace.cli.preregistration manifest --rev <commit> --added-rev <commit>
     uv run python -m grace.cli.preregistration check                     # working tree
     uv run python -m grace.cli.preregistration check --rev <commit or tag>
     uv run python -m grace.cli.preregistration table                     # appendix of the protocol
@@ -9,7 +9,13 @@
 the working tree; it records the full commit SHA, and for every frozen file its path relative to
 the repository root, size and SHA-256. `FROZEN` below lists the frozen paths: the files named in
 the Decision table of D012 (`docs/work/decisions/D012-configuration-lock.md`), the resources and
-config variants those files pin, and the split files.
+config variants those files pin, and the split files. `ADDED` lists the frozen files that
+were committed after the lock and before the preregistration tag; they are read at `--added-rev`,
+and each of their entries names that commit.
+
+The research plan and the contracts document are not in the manifest (user decision of
+2026-12-01): the protocol quotes the hypotheses and analysis rules it registers, and the two
+documents may be edited later.
 
 `check` fails (exit status 1) when a frozen file differs from the manifest, is missing, or when a
 file that the manifest does not know appears under a frozen directory. A change after the lock is
@@ -59,10 +65,8 @@ FROZEN: tuple[tuple[str, str, str], ...] = (
     ("configs/common/budgets.yaml", "d012", "Budgets"),
     ("configs/benchmarks/", "d012", "Splits and exclusions"),
     ("configs/common/scorers.yaml", "d012", "Metrics and statistics"),
-    ("docs/research/contracts.md", "d012", "Metrics and statistics"),
     ("configs/judges/blind.yaml", "d012", "Judge"),
     ("configs/judges/longmemeval-official.yaml", "d012", "Judge"),
-    ("docs/research/plan.md", "d012", "Hypotheses (section 4.4)"),
     ("resources/prompts/", "pinned", "Prompts pinned in configs/common/prompts.yaml"),
     ("resources/schemas/llm/", "pinned", "Output schemas pinned in configs/common/prompts.yaml"),
     ("configs/models/deepseek-v4-flash-0731.yaml", "pinned",
@@ -77,6 +81,11 @@ FROZEN: tuple[tuple[str, str, str], ...] = (
     ("configs/assembly/", "pinned", "Assembly variants named by engine configs"),
     ("resources/changeseq/", "split",
      "Scenario families, generator grammar and the development / held-out split"),
+)
+# Frozen files committed after the configuration lock and before the tag (same fields).
+ADDED: tuple[tuple[str, str, str], ...] = (
+    ("configs/changeseq/held-out.yaml", "split",
+     "Generation config and seed of the held-out controlled sequences"),
 )
 GROUPS = ("d012", "pinned", "split")
 IGNORED_PARTS = {"__pycache__", ".DS_Store"}
@@ -163,9 +172,15 @@ def frozen_paths(listing: Callable[[str], list[str]],
 
 
 def build_manifest(repo: Path, rev: str,
-                   frozen: Iterable[tuple[str, str, str]] | None = None) -> dict[str, Any]:
-    """The manifest of the frozen files at commit `rev` of `repo` (default entries: `FROZEN`)."""
+                   frozen: Iterable[tuple[str, str, str]] | None = None,
+                   added: Iterable[tuple[str, str, str]] | None = None,
+                   added_rev: str | None = None) -> dict[str, Any]:
+    """The manifest of the frozen files at commit `rev` of `repo` (default entries: `FROZEN`),
+    plus the single files of `added` (default: `ADDED`) as they are at commit `added_rev`."""
     frozen = tuple(FROZEN if frozen is None else frozen)
+    added = tuple(ADDED if added is None else added)
+    if added and added_rev is None:
+        raise ManifestError(f"--added-rev is required for {[path for path, _, _ in added]}")
     commit = resolve_rev(repo, rev)
     listing, read = git_reader(repo, commit)
     paths = frozen_paths(listing, frozen)
@@ -178,13 +193,24 @@ def build_manifest(repo: Path, rev: str,
         group, basis = classify(path, frozen)
         files.append({"path": path, "sha256": sha256(data), "bytes": len(data),
                       "group": group, "basis": basis})
+    added_commit = resolve_rev(repo, added_rev) if added else None
+    for path, group, basis in added:
+        if classify(path, frozen) is not None or listing(path):
+            raise ManifestError(f"{path} is already frozen at {commit}; it is not an addition")
+        data = git_reader(repo, added_commit)[1](path)
+        files.append({"path": path, "sha256": sha256(data), "bytes": len(data),
+                      "group": group, "basis": basis, "rev": added_commit})
+    files.sort(key=lambda entry: entry["path"])
     return {
         "version": MANIFEST_VERSION,
         "description": "Files frozen by decision D012 (configuration lock), with their SHA-256 "
-                       "at base_sha. Generated by grace.cli.preregistration; do not edit.",
+                       "at base_sha; an entry with `rev` was committed after the lock and is "
+                       "hashed at that commit. Generated by grace.cli.preregistration; do not "
+                       "edit.",
         "base_sha": commit,
+        "added_rev": added_commit,
         "algorithm": "sha256",
-        "roots": [root for root, _, _ in frozen],
+        "roots": [root for root, _, _ in (*frozen, *added)],
         "files": files,
     }
 
@@ -267,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     make = sub.add_parser("manifest", help="write the manifest of the frozen files at a commit")
     make.add_argument("--rev", required=True, help="commit whose files are hashed")
+    make.add_argument("--added-rev", default=None,
+                      help="commit at which the files of ADDED are hashed")
     make.add_argument("--out", type=Path, default=REPO_ROOT / MANIFEST)
     verify = sub.add_parser("check", help="fail when a frozen file differs from the manifest")
     verify.add_argument("--rev", default=None, help="commit or tag (default: the working tree)")
@@ -274,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "manifest":
-            manifest = build_manifest(REPO_ROOT, args.rev)
+            manifest = build_manifest(REPO_ROOT, args.rev, added_rev=args.added_rev)
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(dump_manifest(manifest), encoding="utf-8")
             print(f"{len(manifest['files'])} frozen files at {manifest['base_sha']}")
