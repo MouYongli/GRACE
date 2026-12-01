@@ -44,8 +44,8 @@ A formal run reads the held-out split of the frozen binding `configs/benchmarks/
 and is written under `runs/E018/artifacts/<run_worker>/`. Before anything is created, a formal
 command
 
-- refuses a worktree with uncommitted or untracked files, and a tree in which
-  `grace.cli.preregistration check` reports a problem;
+- refuses a worktree with uncommitted or untracked files, a config outside the repository,
+  and a tree in which `grace.cli.preregistration check` reports a problem;
 - requires `--compute` (the reservation of `runs/compute.yaml`) for every command that calls a
   model server (`ingest`, `read`, `run`, `judge`); the other commands are CPU only;
 - refuses `--fake-backend` and `--history`: a formal run covers the eight conversations;
@@ -683,6 +683,9 @@ def main(argv: list[str] | None = None) -> int:
         if code.dirty:
             raise FormalRunError("the worktree has uncommitted or untracked files; a formal "
                                  "run is made from committed code")
+        if REPO_ROOT.resolve() not in Path(args.config).resolve().parents:
+            raise FormalRunError(f"{args.config}: a formal run reads a config committed in "
+                                 "the repository")
         if fake or getattr(args, "history", None):
             raise FormalRunError("--fake-backend and --history are for smoke runs; a formal "
                                  "run covers the eight held-out conversations on the servers")

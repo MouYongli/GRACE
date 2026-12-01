@@ -470,8 +470,10 @@ class Main(unittest.TestCase):
                 self.formal(tmp, [*base, *self.COMPUTE], dirty=True)
             with self.assertRaisesRegex(fl.FormalRunError, "preregistration check"):
                 self.formal(tmp, [*base, *self.COMPUTE], problems=["a frozen file differs"])
+            outside = Path(tmp).parent / "accuracy-outside-the-repository.yaml"
             for argv, message in (
                     (base, "--compute"),
+                    ([*base, *self.COMPUTE, "--config", str(outside)], None),
                     ([*base, *self.COMPUTE, "--fake-backend"], "smoke runs"),
                     ([*base, *self.COMPUTE, "--history", "conv-30"], "smoke runs"),
                     ([*base, *self.COMPUTE, "--reader", "qwen3-32b"], "omit --reader"),
@@ -487,6 +489,10 @@ class Main(unittest.TestCase):
                     (["score", "--run", tmp], "not a run directory"),
                     (["staleness", "--ingest", tmp], "not a run directory"),
                     (["judge", "--run", tmp, "--judge-url", "u", "--gpus", "5"], "--compute")):
+                if message is None:                     # a copy of the config, not committed
+                    outside.write_text(fl.CONFIGS["accuracy"].read_text())
+                    self.addCleanup(outside.unlink)
+                    message = "committed in the repository"
                 with self.assertRaisesRegex(fl.FormalRunError, message, msg=argv):
                     self.formal(tmp, argv)
             self.assertEqual(list(Path(tmp).iterdir()), [])
