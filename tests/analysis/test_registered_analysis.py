@@ -1817,8 +1817,13 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(frozen["engines"][GRACE]["writer_model"], provenance.WRITER_MODEL)
         self.assertEqual(len(frozen["staleness_arms"]), 9)
         self.assertEqual(len(frozen["manifests"]["locomo"]), 64)
-        self.assertTrue(all(f["as_frozen"] and f["basis"] == "manifest"
-                            for f in files.values()))
+        # every frozen file read is as registered: at its manifest value, or at the value of its
+        # last entry in the deviations file when it has one
+        deviated = set(cli.preregistration.load_deviations(cli.REPO_ROOT / cli.DEVIATIONS))
+        for path, f in files.items():
+            with self.subTest(path=path):
+                self.assertTrue(f["as_frozen"])
+                self.assertEqual(f["basis"], "deviation" if path in deviated else "manifest")
         self.assertIn(cli.CHANGESEQ_BINDING, files)
 
     def test_cli_frozen_file_under_a_recorded_deviation(self) -> None:
