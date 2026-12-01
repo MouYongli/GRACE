@@ -116,11 +116,14 @@ class ClientModelTest(unittest.TestCase):
 
 
 class DevInputGuardTest(unittest.TestCase):
-    def test_only_development_splits(self):
-        with self.assertRaises(ValueError):
-            load_dev("locomo", "held-out")
-        with self.assertRaises(ValueError):
-            load_dev("locomo", "no-such-split")
+    def test_held_out_is_refused_before_the_tag_and_unknown_splits_always(self):
+        # Refused before any data is read; the opened guard is in
+        # tests/unit/test_held_out_guards.py.
+        with self.assertRaisesRegex(ValueError, "preregistration tag"):
+            load_dev("locomo", "held-out", tag_exists=lambda: False)
+        for tag in (False, True):
+            with self.assertRaises(ValueError):
+                load_dev("locomo", "no-such-split", tag_exists=lambda tag=tag: tag)
 
 
 if __name__ == "__main__":

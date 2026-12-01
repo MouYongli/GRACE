@@ -6,9 +6,9 @@
         [--limit 12] [--histories conv-26] [--workers 2]
 
 Runs `grace.eval.runner.probes.writer_extract` over every history of the config's benchmarks
-(development splits only; the driver refuses any other split kind) with the writer of
-`configs/common/writer.yaml` and the model of `model_config`, and writes, in a new run directory
-under `$PROJECT_ROOT/runs/T022/artifacts/manager/T022/<run-id>/`:
+(development splits, and held-out splits after the preregistration tag; no other split kind) with
+the writer of `configs/common/writer.yaml` and the model of `model_config`, and writes, in a new
+run directory under `$PROJECT_ROOT/runs/T022/artifacts/manager/T022/<run-id>/`:
 
 - `run.json`, `resolved-config.yaml`, `run.log`, `calls.jsonl` (contracts.md, Experiment run);
 - `records/<benchmark>/` the checked benchmark records (the writer reads only the messages and
@@ -44,7 +44,7 @@ from grace.config.paths import REPO_ROOT, project_root, shared_dir
 from grace.context.pipeline.update.updater import WriterConfig, llm_writer
 from grace.eval.analysis.metrics import writer as metric
 from grace.eval.datasets.benchmarks.base import write_records
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import held_out_access, load_split
 from grace.eval.runner.harness import rundir
 from grace.eval.runner.probes.writer_extract import drive_history
 from grace.llm.client import ChatClient, Endpoint
@@ -110,7 +110,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "project_root": root.as_posix(), "seed": int(config["seed"]),
         "command": " ".join(shlex.quote(a) for a in sys.argv),
         "environment": rundir.environment("cpu (writer model on the serving endpoint)"),
-        "compute": args.compute or "none", "held_out_access": "none"})
+        "compute": args.compute or "none",
+        "held_out_access": held_out_access(*(bc.splits[e["split"]].kind for e, bc in
+                                             zip(entries, configs.values(), strict=True)))})
     n_units = 0
     try:
         ledger = CallLedger(run_dir / "calls.jsonl", run_id)

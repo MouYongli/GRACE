@@ -36,8 +36,8 @@
   in the config). `n_records`: instances (sequence x read point x view).
 - `summary` (not a run): recomputes the metrics of a completed probe run to `<out>/summary.json`.
 
-Development data only (the config's split must be of kind `development`, and every sequence's
-meta says so).
+Development data, and held-out data once the preregistration tag exists (`splits.split_open` on
+the kind of the config's split and on the split in every sequence's meta).
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ from grace.context.views.template_families import ViewConfig, load_view_config
 from grace.context.views.view import Binding
 from grace.eval.analysis.metrics import ablation_a as analysis
 from grace.eval.datasets.benchmarks.base import BenchmarkConfig, verify_manifest
+from grace.eval.datasets.benchmarks.splits import split_open
 from grace.eval.datasets.changeseq.gold_sequence import (
     GoldSequence,
     load_gold_sequence,
@@ -118,8 +119,9 @@ def load_experiment(path: Path) -> dict[str, Any]:
 
 def benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     bc = BenchmarkConfig.from_dict(config["benchmark"]["config"])
-    if bc.splits[config["benchmark"]["split"]].kind != "development":
-        raise ValueError("E003 reads development splits only")
+    if not split_open(bc.splits[config["benchmark"]["split"]].kind):
+        raise ValueError("E003 reads development splits only "
+                         "(held-out after the preregistration tag)")
     return bc
 
 

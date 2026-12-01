@@ -379,13 +379,14 @@ def upstream_inputs(upstream_dir: Path, annotation: str
     through `load_split` (manifest checks), its data entries and its benchmark."""
     from grace.eval.analysis.metrics.align import gold_index
     from grace.eval.datasets.benchmarks.base import load_config
-    from grace.eval.datasets.benchmarks.splits import load_split
+    from grace.eval.datasets.benchmarks.splits import load_split, split_open
 
     run = json.loads((upstream_dir / "run.json").read_text(encoding="utf-8"))
     resolved = yaml.safe_load((upstream_dir / "resolved-config.yaml").read_text(encoding="utf-8"))
     slug, split = resolved["benchmark"], resolved["split"]
-    if load_config(slug).splits[split].kind != "development":
-        raise ValueError(f"{run['run_id']}: development splits only")
+    if not split_open(load_config(slug).splits[split].kind):
+        raise ValueError(f"{run['run_id']}: development splits only "
+                         "(held-out after the preregistration tag)")
     if resolved.get("read_tasks", "read_tasks.jsonl") != "read_tasks.jsonl":
         raise ValueError(f"{run['run_id']}: native schedule only")
     histories = set(resolved["histories"])

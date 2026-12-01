@@ -12,7 +12,8 @@ schema, temperature, seed and the update rules. Thinking on sends `enable_thinki
 template argument; the server must run a reasoning parser so that the thinking does not land in
 `content` (the output tokens recorded include the thinking tokens).
 
-Targets (development data only; the driver refuses any other split kind):
+Targets (development data, and held-out data after the preregistration tag; no other split
+kind):
 
 - `kind: histories`: every message of the listed histories, in order, as `grace.cli.writer_smoke`
   does (`writer_extract.drive_history`); graphs per history.
@@ -56,7 +57,7 @@ from grace.context.pipeline.update.segment import Granularity
 from grace.context.pipeline.update.updater import WriterConfig, llm_writer
 from grace.eval.analysis.metrics import writer as metric
 from grace.eval.datasets.benchmarks.base import write_records
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import held_out_access, load_split
 from grace.eval.runner.harness import rundir
 from grace.eval.runner.probes import extract as segment_probe
 from grace.eval.runner.probes.extract import graph_id as segment_graph_id
@@ -212,7 +213,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "project_root": root.as_posix(), "seed": int(config["seed"]),
         "command": " ".join(shlex.quote(a) for a in sys.argv),
         "environment": rundir.environment("cpu (writer model on the serving endpoint)"),
-        "compute": args.compute or "none", "held_out_access": "none"})
+        "compute": args.compute or "none",
+        "held_out_access": held_out_access(*(bc.splits[e["split"]].kind for e, bc in
+                                             zip(entries, configs.values(), strict=True)))})
     n_units = 0
     try:
         serialise_shacl()

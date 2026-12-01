@@ -39,8 +39,9 @@ The node the run belongs to (`task` in run.json) is `--task`, by default the nod
 `--out` (`runs_root/<NODE>/...`), so that reruns by another node are labelled with that node.
 
 Writes `run.json`, `summary.json`, `mismatches.jsonl` and `queries.txt` into a new directory under
-runs_root. Refuses a dirty worktree unless `--allow-dirty`, and any sequence not in the
-development split. CPU only, no model calls.
+runs_root. Refuses a dirty worktree unless `--allow-dirty`, and any sequence that is neither in
+the development split nor, once the preregistration tag exists, in the held-out split
+(`splits.split_open`). CPU only, no model calls.
 """
 
 from __future__ import annotations
@@ -85,6 +86,7 @@ from grace.context.pipeline.query.ir import (
     Var,
 )
 from grace.context.pipeline.query.result import QueryResult
+from grace.eval.datasets.benchmarks.splits import held_out_access, split_open
 from grace.eval.datasets.changeseq.generate import world_of
 from grace.eval.datasets.changeseq.invalidation import Binding, World
 from grace.eval.datasets.changeseq.template_families import load_family
@@ -388,6 +390,9 @@ def main(argv: list[str] | None = None) -> int:
     manifest = file_sha256(dataset_dir / "MANIFEST.sha256")
     if manifest != up_run.get("manifest_sha256"):
         parser.error(f"dataset manifest {manifest} differs from the upstream run.json")
+    listed = json.loads((dataset_dir / "dataset.json").read_text(encoding="utf-8"))["sequences"]
+    splits = {json.loads((dataset_dir / e["path"] / "meta.json").read_text("utf-8"))["split"]
+              for e in listed}
     out.mkdir(parents=True)
     run = {
         "run_id": out.name, "task": task, "stage": "check", "upstream": [up_run["run_id"]],
@@ -401,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
                                *(argv if argv is not None else sys.argv[1:])]),
         "environment": environment("cpu"), "started_at": utc_now(), "finished_at": None,
         "graphs": list(GRAPHS), "modes": args.modes, "model_calls": 0,
-        "held_out_access": "none",
+        "held_out_access": held_out_access(*splits),
     }
 
     def save() -> None:
@@ -427,8 +432,9 @@ def run_check(dataset_dir: Path, out: Path, modes: Sequence[str]) -> dict[str, A
     with (out / "mismatches.jsonl").open("w", encoding="utf-8") as handle:
         for entry in dataset["sequences"]:
             seq = load_sequence(dataset_dir / entry["path"])
-            if seq.split != "development":
-                raise ValueError(f"{seq.sequence_id} is in split {seq.split!r}; development only")
+            if not split_open(seq.split):
+                raise ValueError(f"{seq.sequence_id} is in split {seq.split!r}; development only "
+                                 "(held-out after the preregistration tag)")
             if not per_sequence:
                 (out / "queries.txt").write_text(queries_text(seq.bindings, seq.world, "rdf11"),
                                                  encoding="utf-8")

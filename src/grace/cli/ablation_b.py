@@ -49,7 +49,7 @@ from grace.eval.analysis.metrics.record import MetricRecord, aggregate, write_me
 from grace.eval.datasets.benchmarks import multiwoz_derived
 from grace.eval.datasets.benchmarks import multiwoz_offers as mo
 from grace.eval.datasets.benchmarks.base import BenchmarkConfig, load_config
-from grace.eval.datasets.benchmarks.splits import load_split
+from grace.eval.datasets.benchmarks.splits import load_split, split_open
 from grace.eval.runner.harness import drive, rundir
 from grace.eval.runner.harness.drive import ClientSettings
 
@@ -113,8 +113,9 @@ def mw_population(spec: Mapping[str, Any], split: str = "dev",
 def cs_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     spec = config["benchmarks"]["change-seq"]
     bc = BenchmarkConfig.from_dict(spec["config"])
-    if bc.splits[spec["split"]].kind != "development":
-        raise ValueError("E011 reads development splits only")
+    if not split_open(bc.splits[spec["split"]].kind):
+        raise ValueError("E011 reads development splits only "
+                         "(held-out after the preregistration tag)")
     return bc
 
 
