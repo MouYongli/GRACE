@@ -30,6 +30,7 @@ COUNTS_AGAINST = "counts against"                       # not supported or contr
 NOT_PROVIDED = "not provided"
 NOT_EVALUATED = "not evaluated: an input is not provided"
 BLOCKED = "withheld until the soundness miss is explained"
+ERROR = "error"
 H1A_LABEL_NOTE = ("The H1a cell of the protocol table says \"not supported\" for a setting in "
                   "which the lower bound is at or below 0 or the co-requirement fails. An "
                   "interval that lies entirely below 0 is labelled \"contradicted\" here, "
@@ -103,9 +104,9 @@ def combine(components: Mapping[str, str]) -> dict[str, Any]:
 
     Supported exactly when every component is supported (LoCoMo in H2c: point estimate above
     one half). Otherwise "counts against"; the component verdicts are always stated. A
-    component that is not tested, blocked or not provided leaves the hypothesis without a
-    verdict; when a component that was analysed already counts against, the note says that the
-    hypothesis cannot be supported."""
+    component that is not tested, withheld, not provided or ended in an input error leaves the
+    hypothesis without a verdict; when a component that was analysed already counts against,
+    the note says that the hypothesis cannot be supported."""
     if not components:
         raise ValueError("no component")
     against = [name for name, v in components.items()
@@ -118,7 +119,7 @@ def combine(components: Mapping[str, str]) -> dict[str, Any]:
         out["verdict"] = COUNTS_AGAINST
         out["description"] = "; ".join(f"{name}: {components[name]}" for name in against)
     else:
-        out["verdict"] = (BLOCKED if BLOCKED in states else
+        out["verdict"] = (ERROR if ERROR in states else BLOCKED if BLOCKED in states else
                           NOT_TESTED if NOT_TESTED in states else NOT_EVALUATED)
         if against:
             out["note"] = "cannot be supported: " + "; ".join(

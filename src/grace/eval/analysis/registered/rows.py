@@ -167,6 +167,13 @@ def _arm(row: Mapping[str, Any], arm: str, entry: Callable[..., Any]) -> Any:
 
 
 def _population(rows: Sequence[Mapping[str, Any]]) -> tuple[frozenset[str], frozenset[str]]:
+    """Histories and families of all instances; the family of an instance must be the family
+    its sequence ID names."""
+    for r in rows:
+        named = SEQUENCE_ID.match(str(r["history_id"]))
+        if named and named["family"] != str(r["family"]):
+            raise InputShapeError(f"{_instance(r)}: family {r['family']!r}, but the sequence "
+                                  f"ID names {named['family']!r}")
     return (frozenset(str(r["history_id"]) for r in rows),
             frozenset(str(r["family"]) for r in rows))
 
@@ -340,9 +347,20 @@ def read_values(scores: Iterable[Mapping[str, Any]], hypothesis: str) -> Reads:
             raise ValueError(f"no read population for {hypothesis!r}")
         if read in out:
             raise UnpairedError(f"read {read} occurs more than once in one run")
-        invalid = row.get("output") == "invalid" or value is None
-        out[read] = (0.0 if invalid else float(value), cluster, history)
+        out[read] = (_value(read, value, row.get("output")), cluster, history)
     return Reads(out, frozenset(histories), schedules=frozenset(read_schedules))
+
+
+def _value(read: str, value: Any, output: Any) -> float:
+    """The registered value of a read: 0 for an invalid output; otherwise a real number in
+    [0, 1]. A missing value on a read whose output is not `invalid`, or a value of another
+    type or range, is an error of the input."""
+    if output == "invalid":
+        return 0.0
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise InputShapeError(f"read {read}: the value {value!r} is not a number in [0, 1] "
+                              f"(output {output!r})")
+    return float(value)
 
 
 def schedule_of(read_id: str, history: str) -> str:
@@ -369,12 +387,11 @@ def judge_values(scores: Iterable[Mapping[str, Any]]) -> Reads:
         histories.add(history)
         if read in out or read in left_out:
             raise UnpairedError(f"read {read} occurs more than once in one run")
-        if row.get("output") == "invalid":
-            out[read] = (0.0, history, history)
-        elif row.get("verdict") == "invalid" or row.get(JUDGE_METRIC) is None:
+        if row.get("output") != "invalid" and row.get("verdict") == "invalid":
             left_out.add(read)
         else:
-            out[read] = (float(row[JUDGE_METRIC]), history, history)
+            out[read] = (_value(read, row.get(JUDGE_METRIC), row.get("output")), history,
+                         history)
     if not out and not left_out:
         raise InputShapeError("not a judge score run: no record carries a verdict")
     return Reads(out, frozenset(histories), frozenset(left_out))

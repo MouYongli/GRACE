@@ -18,16 +18,25 @@ Record shapes (those of the development runs; a formal driver must write the sam
   `path`, `run_json_sha256` per entry).
 - `resolved-config.yaml` of a `system` or `read` run: `engine_config` (path of the engine
   config), `engine` (the resolved engine block, equal to the frozen engine config),
-  `budget_tokens`, `model.model_config` (the answering model), for an engine with a writer
-  `model.writer.model_config`, and `engine_settings` (recorded and not compared with anything
-  registered).
-- `resolved-config.yaml` of an `ingest` run: `engine_config`, `engine`,
-  `model.writer.model_config`.
+  `budget_tokens`, `model.model_config` (the answering model), `write_side` (the write side
+  the run reads from or writes), and the writer model of an engine with a writer: a `system`
+  run records `model.writer.model_config`, a `read` run `write_side.writer_model`.
+  `engine_settings`, `seed`, `model.decoding`, `model.thinking` and `answer_max_tokens` are
+  recorded in the output and not compared with anything registered.
+- `resolved-config.yaml` of an `ingest` run: `engine_config`, `engine`, `write_side`, and the
+  writer model under `model.writer.model_config` (harness ingest) or, without a `model` block
+  (replay of stored change sets), under `write_side.writer_model`. An ingest run must be the
+  write side of the run that reads from it (same `engine_config`, same `write_side`), and
+  every `read` run names at least one ingest run.
 - `resolved-config.yaml` of a `judge` run: `judge_config`, `judge_config_sha256`,
   `model_config`, `prompt_sha256`.
 - `resolved-config.yaml` of a replay probe run (H2a, H2b): `arms_config`, `arms`, `schedule`,
-  `views.state_speaker`; of a natural-staleness probe run (H2c): `arms_config`,
+  `views.state_speaker`; of a natural-staleness probe run (H2c): `strategies`,
   `views.state_speaker`, `views.base_config`, `views.instantiation_threshold`.
+
+Disclosed limit: nothing ties a run directory to the runs root of the project. The paths are
+those the caller gives and those the `upstream` entries of the runs name (resolved and
+recorded); what is verified is what the files at these paths record.
 """
 
 from __future__ import annotations
@@ -56,7 +65,25 @@ PROBE_SCHEDULE = "per_turn"
 STATE_SPEAKER = {"replay": "user", "natural": None}
 SYSTEM_STAGES = ("system", "read")
 SYSTEM_KEYS = ("engine_config", "budget_tokens", "model_config")
-ENGINE_SETTINGS_NOTE = "not compared (no frozen counterpart)"
+NOT_COMPARED_NOTE = "not compared (no frozen counterpart)"
+# The strategies of the natural-staleness probe, as its tagged code hard-codes them
+# (`STRATEGIES` of `src/grace/eval/runner/probes/natural_staleness.py`:
+#     "used_claims": ("used_claims", {"watch_mentions": False}),
+#     "used_claims_patterns": ("used_claims_patterns",
+#                              {"watch_mentions": False, "local_filters": True}),
+#     "claim_pattern_filters": ("claim_pattern_push", {"local_filters": True}),
+#     "predicate_level": ("predicate_level", {}),
+#     "filter": ("claim_pattern_push", {"local_filters": False}),
+# ) and as `grace.cli.staleness` writes them into the resolved config of a probe run
+# (`"strategies": {k: {"strategy": s, **o} for k, (s, o) in ns.STRATEGIES.items()}`).
+NATURAL_STRATEGIES = {
+    "used_claims": {"strategy": "used_claims", "watch_mentions": False},
+    "used_claims_patterns": {"strategy": "used_claims_patterns", "watch_mentions": False,
+                             "local_filters": True},
+    "claim_pattern_filters": {"strategy": "claim_pattern_push", "local_filters": True},
+    "predicate_level": {"strategy": "predicate_level"},
+    "filter": {"strategy": "claim_pattern_push", "local_filters": False},
+}
 
 
 class PopulationError(ValueError):
@@ -101,11 +128,13 @@ def _data_problem(data: Mapping[str, Any], scope: str, benchmark: str) -> str | 
     return None
 
 
-def load_run(run_dir: Path, files: Sequence[str], scope: str, benchmark: str) -> dict[str, Any]:
+def load_run(run_dir: Path, files: Sequence[str], scope: str, benchmark: str,
+             stage: str | None = None) -> dict[str, Any]:
     """`run.json` of a run directory and the checksums of the record files that will be read.
     Fails before any record is read unless every data entry of the run names the split of the
-    scope (`held-out` or `dev`) and the benchmark of the input; in registered scope also when
-    the run's code was dirty."""
+    scope (`held-out` or `dev`) and the benchmark of the input, and the run is of the `stage`
+    the input takes (`score` or `probe`, as the development runs record it); in registered
+    scope also when the run's code was dirty."""
     if scope not in SCOPES:
         raise ValueError(f"scope must be one of {SCOPES}")
     run_dir = Path(run_dir).resolve()
@@ -113,6 +142,9 @@ def load_run(run_dir: Path, files: Sequence[str], scope: str, benchmark: str) ->
     problem = _data_problem(data, scope, benchmark)
     if problem:
         raise PopulationError(f"{run_dir}: {problem}")
+    if stage is not None and data.get("stage") != stage:
+        raise PopulationError(f"{run_dir}: this input takes a {stage!r} run; this run is of "
+                              f"stage {data.get('stage')!r}")
     if scope == "registered" and data.get("code_dirty") is not False:
         raise PopulationError(f"{run_dir}: code_dirty is {data.get('code_dirty')!r}; a "
                               "registered analysis takes only runs of committed code")
@@ -154,19 +186,36 @@ class _Check:
         verified. `always`: a recorded value that differs is an error in both scopes."""
         if recorded is None and registered is not None:
             self.fail(f"{name} is not recorded (registered: {registered!r})")
-        elif recorded != registered:
+        elif (recorded is not registered) if isinstance(registered, bool) else (
+                recorded != registered):
             (self.mismatch if always else self.fail)(
                 f"{name} is {recorded!r}; registered for this input: {registered!r}")
 
 
-def _writer(config: Mapping[str, Any]) -> Any:
-    model = config.get("model")
-    writer = model.get("writer") if isinstance(model, dict) else None
-    return writer.get("model_config") if isinstance(writer, dict) else None
+def _block(config: Mapping[str, Any], key: str) -> dict[str, Any]:
+    value = config.get(key)
+    return value if isinstance(value, dict) else {}
 
 
-def _engine(check: _Check, node: str, config: Mapping[str, Any], frozen: Mapping[str, Any] | None,
-            expected: str | None) -> None:
+def _writer(check: _Check, node: str, stage: str, config: Mapping[str, Any]) -> None:
+    """The writer model of a node whose engine has a writer, where the stage records it.
+
+    A `system` run and an ingest run of the harness call the writer and record its endpoint
+    under `model.writer` (`model.writer.model_config`). A `read` run never calls the writer:
+    the harness builds its port without the writer's endpoint and records the write side it
+    reads from under `write_side` (`write_side.writer_model`). An ingest run that replays
+    stored change sets (`grace.cli.replay_views`) has no `model` block and records
+    `write_side.writer_model` too."""
+    if stage == "read" or (stage == "ingest" and not _block(config, "model")):
+        check.equal(f"{node}: write_side.writer_model",
+                    _block(config, "write_side").get("writer_model"), WRITER_MODEL)
+    else:
+        check.equal(f"{node}: model.writer.model_config",
+                    _block(_block(config, "model"), "writer").get("model_config"), WRITER_MODEL)
+
+
+def _engine(check: _Check, node: str, stage: str, config: Mapping[str, Any],
+            frozen: Mapping[str, Any] | None, expected: str | None) -> None:
     """The engine a system, read or ingest run records: its config path, its resolved block
     against the frozen engine config (no parameter beyond or different from the registered
     ones), and the writer model of an engine that has a writer."""
@@ -175,26 +224,43 @@ def _engine(check: _Check, node: str, config: Mapping[str, Any], frozen: Mapping
         check.equal(f"{node}: engine_config", path, expected, always=True)
     elif path is None:
         check.fail(f"{node}: engine_config is not recorded")
-    block = config.get("engine")
+    block = _block(config, "engine")
     engines = (frozen or {}).get("engines")
     if engines is None:
         check.fail(f"{node}: the engine block is not compared with the frozen engine config "
                    "(no frozen content given)")
-        has_writer = _writer(config) is not None or bool((block or {}).get("writer_model"))
+        has_writer = bool(block.get("writer_model"))
     elif path not in engines:
         check.fail(f"{node}: {path!r} is not a registered engine config")
         has_writer = False
     else:
         if block != engines[path]:
-            keys = sorted(k for k in set(block or {}) | set(engines[path])
-                          if (block or {}).get(k) != engines[path].get(k))
+            keys = sorted(k for k in set(block) | set(engines[path])
+                          if block.get(k) != engines[path].get(k))
             check.fail(f"{node}: the resolved engine block differs from the frozen {path} "
                        f"in {keys}")
         has_writer = "writer_model" in engines[path]
     if has_writer:
-        check.equal(f"{node}: model.writer.model_config", _writer(config), WRITER_MODEL)
-        check.equal(f"{node}: engine.writer_model", (block or {}).get("writer_model"),
-                    WRITER_MODEL)
+        check.equal(f"{node}: engine.writer_model", block.get("writer_model"), WRITER_MODEL)
+        _writer(check, node, stage, config)
+
+
+def _write_side(check: _Check, node: str, config: Mapping[str, Any], downstream: str,
+                below: Mapping[str, Any]) -> None:
+    """An ingest run must be the write side of the run that reads from it: the same engine
+    config and the same `write_side` block (the block the harness derives from the engine
+    config on both sides: writer, writer model, resident views, dense index, extension and the
+    hashes of the write-side files). Both comparisons are made: the write-side block alone
+    does not tell two engines apart that differ only on the read side."""
+    check.equal(f"{node}: engine_config (the engine of {downstream}, which reads from it)",
+                config.get("engine_config"), below.get("engine_config"))
+    mine, theirs = config.get("write_side"), below.get("write_side")
+    if mine is None or theirs is None:
+        check.fail(f"{node}: write_side is not recorded by the run or by {downstream}")
+    elif mine != theirs:
+        keys = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
+        check.fail(f"{node}: its write_side differs from the one {downstream} recorded, in "
+                   f"{keys}")
 
 
 def _judge(check: _Check, node: str, config: Mapping[str, Any], frozen: Mapping[str, Any] | None
@@ -219,15 +285,18 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
                     ) -> dict[str, Any]:
     """Walk the whole upstream graph of a run (score -> system or read -> ingest; judge).
 
-    For every node: the run directory exists, its `run_id` is the one its downstream names, the
-    SHA-256 of its `run.json` is the `run_json_sha256` its downstream recorded, it is completed,
-    of committed code, on the split of the scope and on the benchmark of the input. By stage:
+    For every node: the run directory exists (the path is resolved and recorded), its `run_id`
+    is the one its downstream names, the SHA-256 of its `run.json` is the `run_json_sha256` its
+    downstream recorded, it is completed, of committed code, on the split of the scope and on
+    the benchmark of the input. By stage:
 
     - `system`, `read`: on every such node the engine config, the memory budget and the
       answering model of `system` (`engine_config`, `budget_tokens`, `model_config`); the
       engine block; the writer model. Without `system` (the upstream of a probe run) the engine
       must be the main configuration.
     - `ingest`: the engine block and the writer model; without `system` the main configuration.
+      Behind a system, read or ingest run it must be that run's write side (`_write_side`),
+      and every read run must have one.
     - `judge`: the blind-judge config (path, SHA-256, judge model config, prompt hash).
 
     Returns the nodes, the data manifests named anywhere in the graph and what could not be
@@ -236,23 +305,30 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
     nodes: list[dict[str, Any]] = []
     manifests = {d.get("manifest_sha256") for d in info["data"]}
     seen: set[str] = set()
-    pending = [(info["run_id"], u) for u in info["upstream"]]
+    pending = [(info["run_id"], info.get("stage"), {}, u) for u in info["upstream"]]
     if needs_upstream and not pending:
         check.fail("the run names no upstream run")
     stages = set()
+    reads: dict[str, bool] = {}          # read run -> an ingest run directly behind it
     while pending:
-        downstream, named = pending.pop(0)
+        downstream, below_stage, below, named = pending.pop(0)
         node = f"upstream {named.get('run_id')} of {downstream}"
-        path = Path(named["path"]) if named.get("path") else None
+        path = Path(named["path"]).resolve() if named.get("path") else None
         if path is None or not (path / "run.json").is_file():
             check.fail(f"{node}: no run directory")
             continue
         recorded = sha256(path / "run.json")
         check.equal(f"{node}: SHA-256 of run.json", recorded, named.get("run_json_sha256"))
+        data = run_json(path)
+        stage = data.get("stage")
+        config = resolved_config(path)
+        if stage == "ingest" and below_stage in (*SYSTEM_STAGES, "ingest"):
+            _write_side(check, node, config or {}, str(downstream), below)
+            if below_stage == "read":
+                reads[str(downstream)] = True
         if path.as_posix() in seen:
             continue
         seen.add(path.as_posix())
-        data = run_json(path)
         check.equal(f"{node}: run_id", data.get("run_id"), named.get("run_id"))
         check.equal(f"{node}: status", data.get("status"), "completed")
         check.equal(f"{node}: code_dirty", data.get("code_dirty"), False)
@@ -260,51 +336,60 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
         if problem:
             check.mismatch(f"{node}: {problem}")
         manifests |= {d.get("manifest_sha256") for d in data["data"]}
-        stage = data.get("stage")
         stages.add(stage)
         nodes.append({"run_id": data.get("run_id"), "stage": stage, "path": path.as_posix(),
                       "run_json_sha256": recorded, "code_sha": data.get("code_sha")})
-        config = resolved_config(path)
         if stage in SYSTEM_STAGES:
-            nodes[-1]["engine_settings"] = (config or {}).get("engine_settings")
-            nodes[-1]["engine_settings_note"] = ENGINE_SETTINGS_NOTE
+            model = _block(config or {}, "model")
+            nodes[-1]["not_compared"] = {
+                "engine_settings": (config or {}).get("engine_settings"),
+                "seed": (config or {}).get("seed"), "decoding": model.get("decoding"),
+                "thinking": model.get("thinking"),
+                "answer_max_tokens": (config or {}).get("answer_max_tokens")}
+            nodes[-1]["not_compared_note"] = NOT_COMPARED_NOTE
+        if stage == "read":
+            reads.setdefault(str(data.get("run_id")), False)
         if config is None:
             check.fail(f"{node}: no resolved-config.yaml")
         elif stage in SYSTEM_STAGES:
             if system is not None:
-                model = config.get("model")
-                answering = model.get("model_config") if isinstance(model, dict) else None
                 check.equal(f"{node}: budget_tokens", config.get("budget_tokens"),
                             system["budget_tokens"], always=True)
-                check.equal(f"{node}: model.model_config", answering, system["model_config"],
-                            always=True)
-            _engine(check, node, config, frozen,
+                check.equal(f"{node}: model.model_config",
+                            _block(config, "model").get("model_config"),
+                            system["model_config"], always=True)
+            _engine(check, node, stage, config, frozen,
                     system["engine_config"] if system else GRACE_ENGINE)
         elif stage == "ingest":
-            _engine(check, node, config, frozen, None if system else GRACE_ENGINE)
+            _engine(check, node, stage, config, frozen, None if system else GRACE_ENGINE)
         elif stage == "judge":
             _judge(check, node, config, frozen)
         else:
             check.fail(f"{node}: stage {stage!r} is not one this analysis knows how to verify")
-        pending += [(data.get("run_id"), u) for u in data.get("upstream") or []]
+        pending += [(data.get("run_id"), stage, config or {}, u)
+                    for u in data.get("upstream") or []]
     if system is not None and nodes and not stages & set(SYSTEM_STAGES):
         check.fail("no system or read run in the upstream graph")
+    for run_id in sorted(r for r, found in reads.items() if not found):
+        check.fail(f"read run {run_id} names no ingest run upstream")
     info["provenance"] = {"nodes": nodes, "data_manifests": sorted(m or "none" for m in manifests),
                           "expected_system": dict(system) if system else None,
                           "not_verified": check.not_verified}
     return info["provenance"]
 
 
-def engine_settings(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def settings_of_paired_runs(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Whether the system and read runs of the paired runs of an analysis record the same
-    `engine_settings` (decoding, rendering mode). They have no frozen counterpart and are not
-    compared with anything registered; different engines legitimately record different ones
-    (or none). Information only: nothing is refused."""
-    found = [settings for run in runs for settings in (
-        n.get("engine_settings") for n in run["provenance"]["nodes"]
-        if n["stage"] in SYSTEM_STAGES)]
-    return {"identical": all(settings == found[0] for settings in found),
-            "system_runs": len(found), "note": ENGINE_SETTINGS_NOTE + "; information only"}
+    values for what is recorded and not compared with anything registered (`engine_settings`,
+    `seed`, `model.decoding`, `model.thinking`, `answer_max_tokens`). Different engines
+    legitimately record different engine settings (or none). Information only: nothing is
+    refused."""
+    found = [n["not_compared"] for run in runs for n in run["provenance"]["nodes"]
+             if n["stage"] in SYSTEM_STAGES]
+    keys = ("engine_settings", "seed", "decoding", "thinking", "answer_max_tokens")
+    same = {k: all(f.get(k) == found[0].get(k) for f in found) for k in keys}
+    return {"identical": all(same.values()), "identical_by_key": same,
+            "system_runs": len(found), "note": NOT_COMPARED_NOTE + "; information only"}
 
 
 def verify_manifest(runs: Sequence[Mapping[str, Any]], scope: str, benchmark: str,
@@ -335,22 +420,21 @@ def verify_probe(info: dict[str, Any], scope: str, kind: str,
     speaker of the views (`kind` "replay": H2a, H2b; "natural": H2c). Adds to
     `info["provenance"]["not_verified"]`; an error in registered scope.
 
-    For the natural-staleness probe only the path `arms_config` is required and the arms block
-    is not compared: that probe runs a subset of the arms of `configs/views/staleness.yaml`
-    under its own names (the development run E009 records five strategies, one of them named
-    `filter`), so equality with the frozen block cannot hold."""
+    The natural-staleness probe never reads `configs/views/staleness.yaml`: its strategies are
+    hard-coded in the probe (`NATURAL_STRATEGIES` quotes the source), and its resolved config
+    records them under `strategies`. That block is compared; no `arms_config` is required."""
     check = _Check(scope, info["path"])
     config = resolved_config(Path(info["path"]))
     if config is None:
         check.fail("no resolved-config.yaml")
         config = {}
-    check.equal("arms_config", config.get("arms_config"), ARMS_CONFIG)
     views = config.get("views") if isinstance(config.get("views"), dict) else {}
     if "state_speaker" not in views:
         check.fail("views.state_speaker is not recorded")
     else:
         check.equal("views.state_speaker", views["state_speaker"], STATE_SPEAKER[kind])
     if kind == "replay":
+        check.equal("arms_config", config.get("arms_config"), ARMS_CONFIG)
         check.equal("schedule", config.get("schedule"), PROBE_SCHEDULE)
         arms = (frozen or {}).get("staleness_arms")
         if arms is None:
@@ -362,6 +446,10 @@ def verify_probe(info: dict[str, Any], scope: str, kind: str,
         if isinstance(nested, dict) and nested.get("state_speaker") != STATE_SPEAKER[kind]:
             check.fail(f"view_config.state_speaker is {nested.get('state_speaker')!r}")
     else:
+        if config.get("strategies") is None:
+            check.fail("strategies is not recorded")
+        elif config["strategies"] != NATURAL_STRATEGIES:
+            check.fail("the recorded strategies differ from those of the tagged probe code")
         check.equal("views.base_config", views.get("base_config"), VIEWS_CONFIG)
         check.equal("views.instantiation_threshold", views.get("instantiation_threshold"), 1)
     info["provenance"]["not_verified"] += check.not_verified

@@ -44,12 +44,16 @@ Further inputs:
 - `--longmemeval-sessions FILE`: a JSON object, history ID -> list of its session IDs, produced
   from the data after the tag by the manager of E019; for the H2c interval over clusters of
   histories that share a session.
-- `--soundness-explanation FILE`: the written explanation of a soundness miss. Without it the
-  H2a and H2b numbers of a run whose sound strategies show a miss are withheld in registered
-  scope; with it they are released and labelled.
+- `--soundness-explanation FILE`: the written explanation of a soundness miss (not empty). A
+  miss of a sound strategy in the gold or in the extracted run withholds every H2a and H2b
+  number in registered scope; with the file they are released and labelled.
 
 In a list file, empty lines and lines that start with `#` are ignored. Every input file is
 recorded with its SHA-256.
+
+An error in the inputs of one analysis (a record of the wrong shape, a population that is not
+the registered one, a run that fails the verification) ends that analysis with the status
+`error` and its message; the other analyses are still written, and the exit status is 1.
 
 `--scope registered` checks every population by identity (the LoCoMo held-out conversations of
 `configs/benchmarks/locomo.yaml`, the held-out scenario families and their composition by
@@ -58,11 +62,12 @@ revision density of `configs/changeseq/held-out.yaml`, the held-out histories of
 against the frozen engine configs, `configs/views/staleness.yaml`, `configs/judges/blind.yaml`
 and the data manifests the benchmark configs bind, accepts only runs on the split `held-out`
 with clean code, and refuses to start unless the worktree is clean, the tag `preregistration`
-is the registered commit and an ancestor of HEAD, and every frozen file it reads has either
-the SHA-256 of `docs/research/preregistration/manifest.json` or the SHA-256 of its last entry
-in `docs/research/preregistration/deviations.yaml` (the rule of
-`grace.cli.preregistration check`; the planned binding of `configs/benchmarks/change-seq.yaml`
-is such an entry). A file read under a deviation entry is listed in `result.json`
+is the registered commit and an ancestor of HEAD, and the registered check
+`grace.cli.preregistration check` reports no problem (every frozen file has the SHA-256 of
+`docs/research/preregistration/manifest.json` or, when it has an entry in
+`docs/research/preregistration/deviations.yaml`, the SHA-256 of its last entry; manifest and
+protocol are those of the tag; the planned binding of `configs/benchmarks/change-seq.yaml` is
+such an entry). A file read under a deviation entry is listed in `result.json`
 (`frozen_files`) and in `table.md` with the entry's date, reason and record.
 
 Upstream requirements of registered scope (details and record shapes:
@@ -146,8 +151,9 @@ def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     from the frozen configs, and for every file read its SHA-256 and whether it is the one of
     the preregistration manifest.
 
-    A file is as frozen when its SHA-256 is that of the manifest or that of its last entry in
-    `deviations.yaml` (read with `grace.cli.preregistration.load_deviations`).
+    A file is as frozen when its SHA-256 is that of its last entry in `deviations.yaml` (read
+    with `grace.cli.preregistration.load_deviations`) or, without an entry, that of the
+    manifest.
 
     Populations: the LoCoMo held-out conversations; the held-out scenario families (the same in
     every cell of the generation config) and their composition, revision density -> sequences
@@ -160,18 +166,18 @@ def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     files: dict[str, Any] = {}
 
     def read(path: str) -> Any:
-        """A frozen file is accepted with the SHA-256 of the manifest or with the SHA-256 of
-        its last entry in `deviations.yaml`; with any other content it is not as frozen."""
+        """The rule of `grace.cli.preregistration check`: a frozen file with an entry in
+        `deviations.yaml` must have the SHA-256 of its last entry (also when it is back at the
+        manifest value); a file without an entry must have the SHA-256 of the manifest."""
         digest = _sha256(REPO_ROOT / path)
-        record = files[path] = {"sha256": digest, "manifest_sha256": manifest.get(path),
-                                "as_frozen": manifest.get(path) == digest, "basis": "manifest"}
         entry = deviations.get(path)
-        if not record["as_frozen"] and entry is not None and entry["sha256"] == digest:
-            record.update(as_frozen=True, basis="deviation", deviation={
+        record = files[path] = {"sha256": digest, "manifest_sha256": manifest.get(path)}
+        if entry is None:
+            record.update(as_frozen=manifest.get(path) == digest, basis="manifest")
+        else:
+            record.update(as_frozen=entry["sha256"] == digest, basis="deviation", deviation={
                 "sha256": entry["sha256"], "date": str(entry.get("date")),
                 "reason": entry.get("reason"), "record": entry.get("record")})
-        elif not record["as_frozen"]:
-            record["basis"] = None
         return _yaml(path)
 
     locomo, longmemeval, changeseq = read(LOCOMO_CONFIG), read(LONGMEMEVAL_CONFIG), read(
@@ -208,6 +214,8 @@ def read_file(path: Path | None, files: dict[str, Any], name: str, kind: str = "
     path = Path(path).resolve()
     record = files[name] = {"path": path.as_posix(), "sha256": _sha256(path)}
     if kind == "text":
+        if not path.read_text(encoding="utf-8").strip():
+            raise SystemExit(f"{path}: the file is empty")
         return dict(record)
     if kind == "json":
         return json.loads(path.read_text(encoding="utf-8"))
@@ -227,6 +235,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if tag_commit() != TAG_COMMIT or not tag_is_ancestor():
             raise SystemExit(f"the tag {TAG!r} is not the registered commit {TAG_COMMIT} or is "
                              "not an ancestor of HEAD")
+        problems = [str(problem) for problem in preregistration.check_repo()]
+        if problems:
+            raise SystemExit("the preregistration check reports problems: "
+                             + "; ".join(problems[:5]))
         changed = sorted(p for p, f in frozen_record.items() if not f["as_frozen"])
         if changed:
             raise SystemExit(f"frozen files that have neither the SHA-256 of {MANIFEST} nor "
@@ -279,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     result = run(args)
     sys.stdout.write(report.render_table(result))
-    return 0
+    return 1 if result["errors"] else 0
 
 
 if __name__ == "__main__":
