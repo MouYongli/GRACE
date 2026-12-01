@@ -12,21 +12,139 @@ On the eight held-out histories, how do accuracy, evidence recall and cumulative
 
 ## Design
 
+Governed by the preregistration (`docs/research/preregistration.md` at the git tag `preregistration`, sections 2, 3, 4, 5, 6, 7, 8, 10 and 11) and by the Log of D012 (decisions 1 to 25, readings 23a to 24j). Where this file and the protocol differ, the protocol holds. Configs: `configs/experiments/E018/accuracy.yaml` and `staleness.yaml`, written from frozen files only and committed with the driver before the first formal run.
+
 | Item | Value |
 | --- | --- |
-| Benchmarks and splits | LoCoMo held-out histories, categories 1 to 4 (1,232 questions); also reported without the 99 audited questions; category 5 listed separately |
-| Systems and baselines | Full system; all main-text baselines; ablation D |
-| Metrics | Token-F1 and calibrated blind accuracy; strict and lenient evidence recall; view hit rate; cumulative tokens over reads; under streaming, answer consistency between v(q) and N, over-marking and rebuild tokens |
-| Seeds and budget | TBD in config |
-| Config | `configs/experiments/E018-formal-locomo.yaml` (to be created) |
+| Benchmarks and splits | LoCoMo `3eb6f2c`, held-out split of the frozen binding `configs/benchmarks/locomo.yaml`: conv-30, conv-41, conv-42, conv-43, conv-44, conv-47, conv-48, conv-50; 4,954 messages; 1,232 questions of categories 1 to 4, each read at the end of its history. Category 5 (359 held-out questions) is excluded by the frozen adapter option and is not evaluated (open point 4 below) |
+| Systems and baselines | GRACE (`grace.yaml`) and the baselines of protocol section 4: full history without and with prefix caching, hybrid retrieval (`rrf.yaml`), rolling summary rewritten and reused, the fixed slot table standalone (`slot-table.yaml`) and inside the GRACE assembly (`grace-slots.yaml`), query-time resolution (`grace-append-only.yaml`), the template variant (`grace-template.yaml`), Mem0. Model settings (a) and (b) of protocol section 3, no primary. The channel ablation and the streaming read points are part 2 (below) |
+| Metrics | Token-F1 (`configs/common/scorers.yaml#locomo`, `f1`) and blind-judge accuracy (`judge-accuracy`, judge config `configs/judges/blind.yaml`, not yet calibrated: T035); evidence recall, strict and lenient; view hit rate; cumulative tokens over reads; per category; the natural distribution of staleness on the extracted graphs. Under streaming (part 2): answer consistency between v(q) and N, over-marking and rebuild tokens |
+| Hypotheses | H1a, one verdict per model setting: GRACE minus the slot table inside the same assembly, token-F1 at 1,024 tokens, end-of-history reads; supported only when the interval lies above 0 and all 8 conversations show a positive difference. H2c, LoCoMo share: read from the point estimate against one half (no test with 8 clusters). Decision rules, bootstrap routine (10,000 resamples, seed 20261129, conversation) and the mixed-model test: protocol sections 2 and 7 |
+| Sensitivity versions | Every registered LoCoMo result also on the 7 conversations without conv-30 (1,151 questions; protocol section 10) and H1a also without the audited questions (list: section "Inputs of the registered analysis") |
+| Seeds and budget | One run per system, budget and model setting; temperature 0, seed 0. Memory budgets 256, 512, 1,024 and full; hypotheses on accuracy at 1,024. A rerun only after an infrastructure failure; every attempt is listed; the first completed run is the registered one |
+| View settings | Engines as frozen. The staleness probe uses the six template families of `configs/views/default.yaml` with instantiation threshold 1 and `state_speaker: null`; the graphs are not corrected |
+| Config | `configs/experiments/E018/accuracy.yaml`, `configs/experiments/E018/staleness.yaml` |
+
+### Driver
+
+`uv run python -m grace.cli.formal_locomo <command>` (new file). It adds no measurement: every command calls the development driver that produced the LoCoMo development evidence, so the records have the development shapes that `grace.cli.registered_analysis` reads.
+
+| Command | Development driver it calls | Development precedent | Stage of the run |
+| --- | --- | --- | --- |
+| `ingest --system S [--reader R]` | `harness.stages.run_ingest` | E007, E014 | `ingest` |
+| `read --system S --reader R --budget B --ingest RUN` | `grace.cli.reader_scale.run`, stage `read` | E022, T037 | `read` |
+| `run --system S --reader R --budget B` | `grace.cli.reader_scale.run`, stage `system` | E022, T037 | `system` |
+| `score --run RUN` | `grace.cli.locomo_score` | E014, T037 | `score` |
+| `evidence-score --run RUN` | `grace.cli.evidence_score` | E013 | `score` |
+| `judge --run RUN --judge-url U --gpus G` | `grace.cli.run.judge` | E014, E022 | `judge` |
+| `judge-score --run RUN --judge-run RUN` | `grace.cli.judge_score` | E014, E022 | `score` |
+| `staleness --ingest RUN` | `grace.cli.staleness.measure` | E009 | `probe` |
+
+Guards of a formal command, applied before anything is created: a clean worktree; `grace.cli.preregistration check` without a problem; the held-out split of the frozen binding only; `--compute` for every command that calls a model server; no fake backend and no subset of the conversations; the run a command builds on is a completed formal E018 run of committed code on the bound data; attempts are listed and a further run of a cell needs `--another-attempt "<reason>"`. For a read: the ingest run is of the engine config the system reads from, with an identical `write_side`; an ingest that calls the run's model was made with the reader of the read; a shared ingest made no call on the run's model. Every formal run directory gets `formal-run.json` at creation; a smoke run (`--smoke-root`, development data, outside `runs/E018`) gets `SMOKE.txt`.
+
+### Ingest runs and model settings
+
+The writer of GRACE is Qwen3-32B in both settings, and the write side of an engine with a writer calls only the writer and the embedding server (development ingests E007, E014: 44 to 46 extraction calls on Qwen3-32B, 928 embedding calls, no call on the run's model). Such an engine is ingested once and both settings read from that run (`ingest: shared`); the run's model recorded by the ingest is Qwen3-8B, as in development, and the driver refuses to share an ingest in which that model was called. A baseline whose write side calls the run's model (standalone slot table, rolling summaries, Mem0) is ingested once per setting (`ingest: per-reader`). Every read run of `grace`, `grace-slots` and `slot-table` sits on an ingest run of its own engine config; the template variant reads the ingest of `grace`, as in E014 (it changes the read side only).
+
+### Cells
+
+Every run of the experiment. "x2" means one run per model setting, (a) Qwen3-32B and (b) Qwen3-8B as the run's model. Part 1 is what the driver and config of this file cover; part 2 gets its configs and commands before it runs.
+
+Part 1a, the runs behind H1a and H2c (run first):
+
+| # | Cell | Command | Runs | Consumed by |
+| --- | --- | --- | --- | --- |
+| 1 | Ingest of `grace` (shared) | `ingest --system grace` | 1 | cells 3, 5; the reads of `grace` and `grace-template` |
+| 2 | Ingest of `grace-slots` (shared) | `ingest --system grace-slots` | 1 | cell 5 |
+| 3 | Natural-staleness probe on the graphs of cell 1 | `staleness --ingest <1>` | 1 | registered analysis `--h2c-locomo` (H2c, LoCoMo share; without conv-30; without the count family) |
+| 4 | Ingest of `slot-table`, x2 | `ingest --system slot-table --reader R` | 2 | cell 5 |
+| 5 | Reads at 1,024 of `grace`, `grace-slots`, `slot-table`, x2 | `read --system S --reader R --budget 1024 --ingest <run>` | 6 | cells 6, 7 |
+| 6 | Token-F1 of the 6 read runs | `score --run <5>` | 6 | registered analysis `--h1a-a`, `--h1a-b` (GRACE, comparator), `--h1a-a-standalone`, `--h1a-b-standalone` |
+| 7 | Blind judge and judge score of the reads of `grace` and `grace-slots`, x2 | `judge --run <5>`, `judge-score --run <5> --judge-run <judge>` | 4 + 4 | registered analysis `--h1a-a-judge`, `--h1a-b-judge` (accuracy alongside) |
+
+Part 1b, the other end-of-history runs (descriptive: comparisons without a hypothesis, protocol section 2):
+
+| # | Cell | Command | Runs | Consumed by |
+| --- | --- | --- | --- | --- |
+| 8 | Ingest of `grace-append-only` (shared) | `ingest` | 1 | cell 10 |
+| 9 | Ingests of `summary-rewrite`, `summary-reuse`, `mem0`, x2 | `ingest --reader R` | 6 | cell 10 |
+| 10 | Reads of the 8 systems with an ingest (`grace`, `grace-slots`, `slot-table`, `grace-append-only`, `grace-template`, `summary-rewrite`, `summary-reuse`, `mem0`) at 256, 512, 1,024 and full, x2, without the 6 of cell 5 | `read` | 58 | cells 12 to 14 |
+| 11 | System runs: `rrf` at 256, 512, 1,024 and full, x2; `full-history` and `full-history-cached` at full, x2 | `run` | 12 | cells 12 to 14 |
+| 12 | Token-F1 of the 70 runs of cells 10 and 11 | `score` | 70 | accuracy tables per system, budget and setting; paired differences to GRACE with intervals over conversations; per category |
+| 13 | Evidence metrics of all 76 read and system runs | `evidence-score` | 76 | evidence recall, strict and lenient |
+| 14 | Blind judge and judge score of the 72 read and system runs not judged in cell 7 | `judge`, `judge-score` | 72 + 72 | blind-judge accuracy tables |
+
+In all: 11 ingest runs, 64 read runs, 12 system runs, 1 probe run; 76 F1 score runs, 76 evidence score runs, 76 judge runs and 76 judge score runs.
+
+Part 2, not covered by the driver yet (second PR; nothing of it is needed by H1a or H2c):
+
+| Cell | Development precedent | What is open |
+| --- | --- | --- |
+| Streaming read points: each question at v(q) and at N (1,225 held-out questions with a read point; schedule `streaming` of the frozen `configs/benchmarks/read-points/locomo.yaml`), then answer consistency, over-marking and rebuild tokens | T031 (`drive.py --schedule streaming --state-probe`, `grace.cli.streaming consistency`) | Which systems, budgets and settings (open point 7) |
+| Channel ablation: GRACE with and without each retrieval channel, reads at 1,024 from the ingest of cell 1 | E012 (`grace.cli.channel_ablation`) | The arm engine configs of E012 are not frozen; the arms are rebuilt from `grace.yaml` and the frozen `configs/retrieval/no-*.yaml` (open point 6) |
+| Cost: cumulative tokens over reads, break-even over the cache ratio, cost per correct answer | E014 (`grace.cli.quality_cost`) | The cost block of the E014 config is not a frozen file (open point 8) |
+| View hit rate; tables of the comparisons without a hypothesis with the registered bootstrap routine | E009 supplement, E022 | Reporting code |
+
+### Inputs of the registered analysis
+
+- **Conversations and read counts**, from committed configs only: the 8 held-out conversations and 1,232 read tasks are the `held-out` split of `configs/benchmarks/locomo.yaml`; per conversation, the questions with a read point plus the excluded ones in `configs/benchmarks/read-points/locomo.yaml` give 81, 152, 199, 178, 123, 150, 191 and 158 (sum 1,232), so 1,151 without conv-30; with a read point 1,225, and 1,144 without conv-30.
+- **Audited questions** (`--locomo-audited`): `runs/E018/artifacts/locomo-audited-20261202/locomo-audited-held-out.txt`, 70 question IDs of the form `<conversation>:<question>` (SHA-256 `9b63b9b41c54799cf95256d6fae16aa72debee6c2738f82876276edba343e013`). They are the held-out part of the 99 answer errors of the independent audit `dial481/locomo-audit` @ `9493fb4` (error types HALLUCINATION, TEMPORAL_ERROR, ATTRIBUTION_ERROR, INCOMPLETE, AMBIGUOUS; 29 are in the development conversations). Two sources agree on every question: the record of T007 (`runs/T007/artifacts/read-points-all-20261125T005549Z/read_points.jsonl`, whose loader checked each audit entry against the question at its index) and the audit files of the data directory, read again for `question_id` and `error_type` only and checked against the data manifest. The script, the provenance and the checksums are in the same directory. Without the audited questions 1,162 held-out reads remain. The 57 evidence errors of the audit (`WRONG_CITATION`) are a different list and are not removed here (open point 1).
+
+### Run plan
+
+Estimates are development measurements on the two development conversations (928 messages, 308 reads) scaled by 5.34 for ingests (4,954 messages) and by 4.0 for reads (1,232 reads); they are not measurements of the formal runs. The development timings were taken with 2 workers on the shared servers at whatever load they had. "32B" is the shared Qwen3-32B server (port 8253, GPU 0), "8B" the shared Qwen3-8B server (8252), "emb" the embedding server (8251), "judge" the blind-judge server (DeepSeek-V4-Flash-0731, not running; in development on port 8254 with two GPUs, started with `scripts/serve-model.sh`, serve arguments in `runs/judge-server/serve-20261130.log` and in the T037 log).
+
+| Step | Run | Servers | Calls and tokens (scaled from) | Wall-clock |
+| --- | --- | --- | --- | --- |
+| 1 | Ingest `grace` | 32B, emb | about 235 extraction calls, 1.6M input (about 70% cached) and 0.2M output tokens; 4,954 embedding calls (E007 `1b02`: 44 calls, 304K and 37K tokens) | about 41 min (460 s); E006 `21cb`: 29 min |
+| 2 | Ingest `grace-slots` | 32B, emb | about 235 calls, 0.42M input and 0.22M output tokens (E014 `ece7`) | about 61 min (690 s) |
+| 3 | Staleness probe | none (CPU) | no model call | minutes (E009 `f155`: 34 s for 2 conversations; the replay grows faster than linearly with the length of a conversation) |
+| 4b | Ingest `slot-table`, setting (b) | 8B | about 4,960 calls, 2.7M input and 0.17M output tokens (E014 `84b2`: 929 calls) | about 18 min (201 s) |
+| 4a | Ingest `slot-table`, setting (a) | 32B | the same calls on Qwen3-32B; not measured in development | about 1 h (assumed 3 times the 8B time, the ratio of the Mem0 ingests) |
+| 5 | Read `grace` at 1,024, (a) | 32B, emb | about 2,820 planning, repair and answer calls, 6.3M input (about 72% cached) and 0.19M output tokens (T037 `cc0e`: 706 calls) | about 29 min (431 s) |
+| 5 | Read `grace` at 1,024, (b) | 8B, emb | about 2,980 calls, 6.9M input and 0.21M output tokens (T037 `8528`) | about 10 min (152 s) |
+| 5 | Read `grace-slots` at 1,024, (b) | 8B, emb | about 2,650 calls, 5.2M input and 0.12M output tokens (E014 `4547`) | about 9 min (135 s) |
+| 5 | Read `grace-slots` at 1,024, (a) | 32B, emb | as (b) on Qwen3-32B; not measured | about 25 min (assumed) |
+| 5 | Read `slot-table` at 1,024, (b) and (a) | 8B; 32B | about 1,240 answer calls, 1.8M input tokens each (E014 `2839`) | about 3 min; about 7 min (assumed) |
+| 6 | 6 F1 score runs | none (CPU) | no model call | seconds |
+| 7 | 4 judge runs, 4 judge score runs | judge | about 1,060 judge calls and 0.31M input tokens per run (E014 `add0`: 265 calls) | seconds per run once the server is up |
+| 8 to 14 | Part 1b | 32B, 8B, emb, judge | per budget level about 3 h of reads and system runs on 32B and about 1.3 h on 8B; ingests about 1 h for `grace-append-only`, about 1.1 h for Mem0 (a), 20 min for Mem0 (b), 2.5 h for `summary-rewrite` (b) and several hours for `summary-rewrite` (a) (2.0M output tokens; not measured on Qwen3-32B); Mem0 ingests send about 43M input tokens each | about 23 h of 32B time and 8 h of 8B time in all, if run one after another |
+
+Order: steps 1 and 2 (in parallel), then 3, which completes the input of H2c; 4a and 4b in parallel with 1 and 2; then the six reads of step 5, their scores, and the judge stage as soon as the judge server is up. That is the input of `grace.cli.registered_analysis --scope registered` for H1a and for the LoCoMo share of H2c: about 3.7 h of Qwen3-32B time and 40 min of Qwen3-8B time at the development timings, less in wall-clock when runs go in parallel. Part 1b follows, budget 1,024 first. Nothing is chosen from a held-out result and no run depends on the numbers of an earlier one; the registered analysis is run once, when all its inputs exist, and no result is read before.
+
+### Open points
+
+Listed for the integration owner and the user; none is resolved here.
+
+1. "Without the audited questions" is read as: without the audit's answer errors (99 in the file, 70 in the held-out conversations). The audit's evidence errors (`WRONG_CITATION`, 57; 40 held-out ones are "reported separately" under streaming) are not removed.
+2. The budget level `full` is in the config for every system (protocol section 4 lists four levels; E016 plans it the same way). In development (E014) only the full-history rows ran at `full`.
+3. "Full history without prefix caching" (`full-history.yaml`): the shared servers cache prefixes. In development (E001) this row ran on a server without prefix caching. Either such a server is started, or the row is reported from a run on a caching server with the cached tokens counted as uncached.
+4. Category 5: the frozen binding excludes it in the adapter (`exclude_categories: [5]`), so no read task exists. The protocol says "if evaluated, it is reported separately". Evaluating it needs another adapter option, which the frozen binding does not have.
+5. The template variant reads the ingest run of `grace` (E014). The alternative is its own ingest run (a second writer pass, which need not produce the same graph).
+6. Channel ablation: which arms. The protocol names "GRACE with and without each retrieval channel"; E012 had nine arms, among them two ways of removing the graph, a verification switch and rule routing, in engine configs that are not frozen.
+7. Streaming: which systems, budgets and model settings are run on the streaming schedule.
+8. Cost reporting: the cache-ratio marks, compute weights and cache imputation of E014 live in a config that is not frozen; they must be fixed for E018 before any formal cost number is read. The Qwen3-8B server reports no cached tokens.
+9. Evidence recall is computed by `grace.cli.evidence_score` (E013; not a scorer of `configs/common/scorers.yaml`); E012's channel analysis has its own strict and path recall. Which of the two the paper reports as "strict and lenient".
+10. Workers: 2, as in development. A higher value shortens the runs and can change the batching on the servers.
+11. The staleness probe writes `audit-sample.tsv` with up to 500 characters of message text per sampled event into its run directory, as in E009. For the formal run this file holds held-out text; it is an output and is read by no analysis.
+12. The judge accuracy of the standalone slot table is not an input of the registered analysis (it takes the judge runs of GRACE and of the comparator); it appears in the descriptive tables only.
 
 ## Acceptance
 
 - [ ] Every number traces to a run report.
+- [ ] The design and the cells are written before the first formal run; one run per system, budget and model setting.
+- [ ] The runs behind H1a and the LoCoMo share of H2c are accepted by `grace.cli.registered_analysis --scope registered` without a change to the analysis code.
 
 ## Runs
 
 | Run ID | Date | Status | Code SHA | Report |
+| --- | --- | --- | --- | --- |
+
+### Attempts
+
+Every attempt of every formal run is listed, completed or failed. A cell is run again only after an infrastructure failure (protocol section 7); the first completed run is the registered one. The driver lists the earlier attempts of a cell before it starts and records them in `formal-run.json` of the new run directory.
+
+| Run ID | Cell | Started (UTC) | Status | Reason, if not the first attempt |
 | --- | --- | --- | --- | --- |
 
 ## Results
@@ -40,3 +158,7 @@ Pending.
 ## Log
 
 - 2026-11-23: created from the full project DAG.
+- 2026-12-02: manager session `m01-E018` started on `task/E018-formal-locomo` from base `fde2b93fc96b57512e3e5b7767bc76a6590dad55`; Issue #254. Dependencies T033 (tag `preregistration` on `075d8a1`) and T031 are done. `uv run python -m grace.cli.preregistration check`: 0 problems in 155 frozen files. This dispatch is preparation only: no model call, no server, no formal run, no held-out result.
+- 2026-12-02: Design, cells, run plan and open points written before any run. Driver and configs of part 1 as new files only: `src/grace/cli/formal_locomo.py`, `configs/experiments/E018/accuracy.yaml` and `staleness.yaml`, `tests/unit/test_formal_locomo.py`. The configs name frozen files only (engine, model, judge and benchmark configs; readers, servers and seed of `configs/experiments/T037-date-rendering.yaml`; `staleness.yaml` equals the frozen `configs/experiments/E009-natural-staleness-distribution.yaml` except experiment, run directory, split, benchmark list and the empty upstream table). No existing file is changed.
+- 2026-12-02: inputs of the registered analysis. Held-out conversations and read counts confirmed from committed configs (8 conversations; 1,232 reads; 1,151 without conv-30). Audited questions: `runs/E018/artifacts/locomo-audited-20261202/locomo-audited-held-out.txt`, 70 IDs (SHA-256 `9b63b9b4…a343e013`), the held-out part of the audit's 99 answer errors; the T007 record and the audit files of the data directory agree on all 156 audit entries (57 evidence errors, 99 answer errors, all on questions of categories 1 to 4). Read for this: `question_id` and `error_type` of the audit entries, `sample_id` of the source file, and task ID, split, category and audit label of the T007 record; no question, answer or message text was printed or written, and no held-out conversation was opened.
+- 2026-12-02: dry run on development data (smoke mode of the driver at `1caf6582391f1efb0d4692b331cf71dae93bee6d`, clean; written under `runs/scratch/E018-smoke-1caf658`, every run directory marked `SMOKE.txt`; not a formal run, no result reported; record `runs/E018/artifacts/dry-run-1caf658/`). Run for real (CPU stages): the natural-staleness probe on the development ingest `E007-20261128T174115Z-1b02` (`events.jsonl` identical to the E009 run `f155` after sorting; the resolved config differs in config path, experiment and label only); F1 scores of five development read runs (`scores.jsonl` byte-identical to the T037 score runs `461a` and `481a`); the evidence score of one; the judge score of the development read `E014 5f08` with its judge run `add0` (byte-identical to E014 `31e1`). Run on the harness's fake backend (no model, record shapes only): ingests of `grace`, `grace-slots` and `slot-table`; reads of `grace` (1,024 with both readers, and full), `grace-template`, `grace-slots`, `slot-table`; system runs of `rrf` and `full-history-cached`; their F1 scores; the probe on the fake ingest. Checks of the registered analysis: (1) its verification of runs and upstream graphs in registered scope with the split relabelled to `dev` accepts all seven real chains (score -> read -> ingest; judge score -> read, judge -> ingest; probe -> ingest) and refuses a GRACE run given as the comparator; (2) on the fake chains the same verification, in development scope, lists only what a fake backend cannot record (`model.model_config`, `model.writer.model_config`); (3) the `model` block the driver's client settings give for ingest, read and system runs is identical to that of eight development runs of the same engine, stage and reader; (4) `grace.cli.registered_analysis --scope development` on the smoke records runs H1a in setting (b) (with the standalone slot table and the version without the 29 audited development questions) and the LoCoMo share of H2c without an error. Not exercised: any model call; the judge stage itself (it needs the judge server); a held-out load; the registered scope end to end (it needs held-out runs); `mem0`, the summaries, `grace-append-only` and `full-history` through the driver; H1a in setting (a) and the blind-judge pair in the analysis (development has no `grace-slots` run with Qwen3-32B and no judge run of `grace-slots`).
