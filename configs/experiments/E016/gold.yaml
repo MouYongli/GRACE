@@ -1,0 +1,67 @@
+# E016 · Formal run on the controlled sequences, part 1a: the staleness strategies on gold graphs
+# (H2a on gold graphs; preregistration docs/research/preregistration.md, sections 2, 7 and 8;
+# experiment file docs/work/experiments/E016-formal-controlled.md).
+# Driver: `uv run python -m grace.cli.formal_controlled gold-probe --schedule per_turn` (and
+# `native`), which runs the replay probe of E003 (`grace.cli.ablation_a`) unchanged with this
+# file. Stage `probe`, CPU only, no model call, no question.
+# Shape and values of the frozen procedure config configs/experiments/E003-ablation-a-gold.yaml;
+# what differs is the experiment, the run directory, the data (the bound held-out split) and
+# nothing else. Written from frozen files only, before the first formal run; nothing is tuned.
+experiment: E016
+seed: 0                  # the replay is deterministic; recorded in run.json (bootstrap seed below)
+run_worker: m01-E016     # run directories: runs/E016/artifacts/m01-E016/E016/<run-id>
+
+benchmark:
+  slug: change-seq
+  split: held-out
+  # The bound benchmark config (planned addition, recorded in
+  # docs/research/preregistration/deviations.yaml): the driver reads this file and passes its
+  # content as the inline benchmark config the probe takes; the resolved config of every run
+  # holds it in full (version held-out-20261201, the manifest checksum and the 525 sequence IDs).
+  config: configs/benchmarks/change-seq.yaml
+
+gold:
+  check_stored_graph: true
+  check_labels: true
+
+# Resident views: one per gold binding, built at the end of the setup episode. `state_speaker:
+# user` is set here for this resident-view measurement only (D012 Log decision 1; protocol
+# section 7); configs/views/default.yaml stays as frozen.
+views:
+  base_config: configs/views/default.yaml
+  state_speaker: user
+  choice_predicate: selectedService
+  rendering: template
+
+arms_config: configs/views/staleness.yaml   # nine arms, eight strategies
+reference_arm: requery
+rebuild_arm: rebuild_every_turn
+
+schedules: [per_turn, native]
+primary_schedule: per_turn    # every version after the setup episode (H2a, H2b)
+
+sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters, requery,
+             push_confirm]   # must show 0 misses (soundness check of protocol section 7)
+repaired_variants: [never_invalidate, used_claims, used_claims_patterns]
+
+rebuild_tokens:
+  e005_llm_run: E005/artifacts/manager/E005/E005-20261126T024149Z-4287   # as E003
+
+# Contrasts written into metrics.json by the probe's own summary, as in E003. The registered
+# analysis of H2a is `grace.cli.registered_analysis --scope registered`; it reads instances.jsonl
+# and decides. This block decides nothing.
+d008:
+  contrasts:
+    - [claim_pattern, predicate_level]
+    - [claim_pattern_filters, predicate_level]
+    - [claim_pattern_filters, claim_pattern]
+  decision_contrast: [claim_pattern, predicate_level]
+
+comparison:
+  bootstrap:
+    resamples: 10000
+    seed: 20261129
+    cluster_unit: family
+    sensitivity_units: [sequence]
+
+processes: 25                  # sequences replayed in parallel (CPU)
