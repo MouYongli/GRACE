@@ -274,8 +274,12 @@ def render_stats(entries: list[dict[str, Any]], logs: Mapping[str, list[dict[str
 
 
 def build_dataset(config: DatasetConfig, out_dir: Path, code_sha: str, renderer=None,
-                  workers: int = 1) -> dict[str, Any]:
+                  workers: int = 1, tag_exists=None) -> dict[str, Any]:
     """Generate every sequence of `config` into `out_dir` (must not exist) with the manifest.
+
+    A held-out family is generated only when the config sets `allow_held_out` and the
+    preregistration tag of T033 exists (`tag_exists`, default
+    `splits.preregistration_tag_exists`); otherwise nothing is written.
 
     `renderer` defaults to the template renderer. With `workers > 1` sequences are generated in
     parallel threads (messages of one sequence stay sequential, since each sees the six before
@@ -288,6 +292,13 @@ def build_dataset(config: DatasetConfig, out_dir: Path, code_sha: str, renderer=
         if which == "held-out" and not config.allow_held_out:
             raise FamilyError(f"{cell.family} is a held-out family; set allow_held_out to "
                               f"generate it")
+        if which == "held-out":
+            if tag_exists is None:
+                from grace.eval.datasets.benchmarks.splits import preregistration_tag_exists
+                tag_exists = preregistration_tag_exists
+            if not tag_exists():
+                raise FamilyError(f"{cell.family} is a held-out family; held-out sequences are "
+                                  f"generated only after the preregistration tag of T033 exists")
         jobs.append((sequence_id, cell, which, sequence_seed(config.seed, sequence_id)))
     out_dir.mkdir(parents=True, exist_ok=False)
 

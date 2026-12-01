@@ -12,7 +12,12 @@ jobs:
     name: contracts
     runs-on: ubuntu-latest
     steps:
+      # Full history and tags: the preregistration tests rebuild the manifest from the lock commit
+      # and compare the protocol with the tagged version (tests/contracts/test_preregistration.py).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: astral-sh/setup-uv@v6
       - run: make setup
       - run: make test

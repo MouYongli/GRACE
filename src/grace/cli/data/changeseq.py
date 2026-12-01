@@ -7,7 +7,12 @@ Writes into a new directory under runs_root (never into `$PROJECT_ROOT/data`): `
 (status `running`, then `completed` or `failed`), `resolved-config.yaml`, and the dataset under
 `dataset/` with `dataset.json` and `MANIFEST.sha256`. Refuses a dirty worktree unless
 `--allow-dirty` is given (then `code_dirty: true` is recorded and the run is not formal), and
-refuses held-out families unless the config sets `allow_held_out`.
+refuses held-out families unless the config sets `allow_held_out`. A config with `allow_held_out`
+is refused until the preregistration tag of T033 exists (`splits.preregistration_tag_exists`):
+held-out sequences are generated only after the tag, from the committed config. `run.json` names
+the node the run belongs to (`--task`, default: the node directory of `--out` under runs_root) and
+the SHA-256 of the config file as committed (`config_file_sha256`, the value the preregistration
+manifest lists), next to the hash of the resolved config.
 
 Surface text comes from the renderer the config names: the deterministic template renderer
 (`renderer: template-v1`, development and test renderer, no model calls) or the model renderer of
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shlex
 import sys
 import traceback
@@ -30,6 +36,10 @@ from pathlib import Path
 import yaml
 
 from grace.config.paths import REPO_ROOT, project_root, shared_dir
+from grace.eval.datasets.benchmarks.splits import (
+    PREREGISTRATION_TAG,
+    preregistration_tag_exists,
+)
 from grace.eval.datasets.changeseq.build import DatasetConfig, build_dataset
 from grace.eval.runner.harness.rundir import (
     code_state,
@@ -39,10 +49,22 @@ from grace.eval.runner.harness.rundir import (
     utc_now,
 )
 
+NODE = re.compile(r"^[TE]\d{3}$")
 
-def main(argv: list[str] | None = None) -> int:
+
+def task_of(out: Path, runs: Path, explicit: str | None = None) -> str:
+    """The node a run belongs to: `explicit`, else the node directory of `out` under `runs`."""
+    task = explicit or out.relative_to(runs).parts[0]
+    if not NODE.match(task):
+        raise ValueError(f"{task!r} is not a node ID (T<NNN> or E<NNN>); pass --task")
+    return task
+
+
+def main(argv: list[str] | None = None, *, tag_exists=preregistration_tag_exists) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("config", type=Path, help="dataset config under configs/changeseq/")
+    parser.add_argument("--task", default=None,
+                        help="node the run belongs to (default: the node directory of --out)")
     parser.add_argument("--out", type=Path, required=True, help="new directory under runs_root")
     parser.add_argument("--allow-dirty", action="store_true")
     parser.add_argument("--base-url", help="OpenAI-compatible URL of the renderer model server "
@@ -57,12 +79,19 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--out must lie under {runs}")
     if out.exists():
         parser.error(f"{out} exists; a run directory is created exclusively")
+    try:
+        task = task_of(out, runs, args.task)
+    except ValueError as exc:
+        parser.error(str(exc))
     code = code_state()
     if code.dirty and not args.allow_dirty:
         parser.error("the worktree has uncommitted changes; commit first or pass --allow-dirty")
     config_path = args.config.resolve()
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     config = DatasetConfig.from_dict(raw)
+    if config.allow_held_out and not tag_exists():
+        parser.error(f"{args.config} sets allow_held_out: held-out sequences are generated only "
+                     f"after the preregistration tag {PREREGISTRATION_TAG!r} of T033 exists")
     if config.renderer_kind == "model" and not args.base_url:
         parser.error("the config uses the model renderer: pass --base-url")
     out.mkdir(parents=True)
@@ -73,9 +102,10 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError:
         config_rel = str(config_path)
     run = {
-        "run_id": out.name, "task": "T015", "stage": "data", "upstream": [],
+        "run_id": out.name, "task": task, "stage": "data", "upstream": [],
         "status": "running", "code_sha": code.sha, "code_dirty": code.dirty,
         "config_path": config_rel, "config_sha256": file_sha256(resolved),
+        "config_file_sha256": file_sha256(config_path),
         "resources_sha256": resources_sha256(), "data": [],
         "project_root": str(project_root()), "seed": config.seed,
         "command": shlex.join([sys.executable, "-m", "grace.cli.data.changeseq",
@@ -106,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         run["workers"] = workers
         save()
         dataset = build_dataset(config, out / "dataset", code.sha, renderer=renderer,
-                                workers=workers)
+                                workers=workers, tag_exists=tag_exists)
     except Exception:
         run.update(status="failed", finished_at=utc_now(), error=traceback.format_exc())
         if ledger is not None:
