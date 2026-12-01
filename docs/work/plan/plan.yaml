@@ -772,11 +772,11 @@ nodes:
     type: experiment
     title: "Formal run: controlled sequences"
     milestone: M6
-    status: planned
+    status: active
     depends_on: [T033, T016]
-    issue: null
-    owner: null
-    start: null
+    issue: 241
+    owner: m01-E016
+    start: 2026-12-01
     finish: null
     file: ../experiments/E016-formal-controlled.md
   - id: E017
