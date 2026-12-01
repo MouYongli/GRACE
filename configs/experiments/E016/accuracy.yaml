@@ -1,0 +1,90 @@
+# E016 · Formal run on the controlled sequences, part 2: accuracy of the systems at the memory
+# budget 1,024 (H1b and the comparisons without a hypothesis; preregistration
+# docs/research/preregistration.md, sections 2, 3, 7 and 8; experiment file
+# docs/work/experiments/E016-formal-controlled.md).
+# Driver: `uv run python -m grace.cli.formal_controlled run --system <s> --reader <r>` and
+# `score --run <system run>`, which run the system stage and the set-match score of the
+# development comparison (`grace.cli.reader_scale`, T037 and E022) unchanged with this file.
+# Shape and values of the frozen procedure config configs/experiments/T037-date-rendering.yaml
+# (target change-seq); what differs is the experiment, the run directory, the data (the 300
+# density-10 sequences of the bound held-out split) and the systems of the E016 row of protocol
+# section 8. The engines run as frozen: GRACE uses configs/views/default.yaml with
+# state_speaker null. One run per system, budget and model setting, temperature 0, seed 0.
+# The other budgets (256, 512, full) get their own file of this shape before they run.
+experiment: E016
+seed: 0
+budget: 1024                  # hypotheses on accuracy are tested at 1,024 (protocol section 4)
+run_root: E016/artifacts/m01-E016   # under runs_root (configs/common/paths.yaml)
+
+# Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
+# The reader is the run's model: planning and answering of GRACE, the answering model and the
+# internal LLM of every baseline. The writer is Qwen3-32B in both settings.
+readers:
+  qwen3-8b:
+    model: configs/models/qwen3-8b.yaml
+    base_url: http://localhost:8252/v1
+  qwen3-32b:
+    model: configs/models/qwen3-32b.yaml
+    base_url: http://localhost:8253/v1
+servers:
+  writer: http://localhost:8253/v1          # Qwen3-32B
+  embed: http://localhost:8251/v1           # Qwen3-Embedding-0.6B
+
+targets:
+  change-seq:
+    benchmark: change-seq
+    split: held-out
+    metric: set-match
+    # H1b: "the sequences at revision density 10, all 20 sequences per held-out family", read on
+    # their primary schedule A20d1 (the read_tasks.jsonl of a density-10 sequence). The driver
+    # resolves this rule to the 300 sequence IDs of the bound split and refuses any other count.
+    histories: {density: 10, expected: 300}
+    config: configs/benchmarks/change-seq.yaml   # the bound benchmark config; see gold.yaml
+    population:
+      include_types: [changed, uniform, presupposition, abstention]
+      descriptive_types: [known_then, seen_from_now]
+    scoring:
+      metric: set-match
+      code: grace.eval.analysis.metrics.changeseq:set_match
+      direction: higher
+      annotation: generator
+      invalid_policy: count_as_wrong
+      strata: [question_type, template, change_type]
+
+# Systems of the E016 row (protocol section 8). Stage `system`: per-turn reading, the writer
+# (Qwen3-32B) runs inside each run of an engine that has one, as in the development comparison.
+systems:
+  grace:
+    engine: configs/engines/grace.yaml
+    targets:
+      change-seq: {stage: system}
+  rrf:                        # hybrid retrieval
+    engine: configs/engines/rrf.yaml
+    targets:
+      change-seq: {stage: system}
+  full-history-cached:        # full history with prefix caching
+    engine: configs/engines/full-history-cached.yaml
+    budget: full
+    targets:
+      change-seq: {stage: system}
+  grace-append-only:          # query-time resolution
+    engine: configs/engines/grace-append-only.yaml
+    targets:
+      change-seq: {stage: system}
+  grace-template:             # template variant
+    engine: configs/engines/grace-template.yaml
+    targets:
+      change-seq: {stage: system}
+
+# Required by the driver's config check and used only by its `compare` command, which E016 does
+# not use: the registered analysis is `grace.cli.registered_analysis --scope registered`
+# (bootstrap over scenario families, 10,000 resamples, seed 20261129).
+comparison:
+  reader_pairs: [[qwen3-32b, qwen3-8b]]
+  system_reference: grace
+  bootstrap:
+    resamples: 10000
+    seed: 20261129
+    cluster_unit: {change-seq: family}
+  cost:
+    weights: {"Qwen/Qwen3-32B": 4.0, "Qwen/Qwen3-8B": 1.0}

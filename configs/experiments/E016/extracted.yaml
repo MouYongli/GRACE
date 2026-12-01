@@ -1,0 +1,101 @@
+# E016 · Formal run on the controlled sequences, part 1b: the staleness strategies on extracted
+# graphs (H2a on extracted graphs, H2b; preregistration docs/research/preregistration.md,
+# sections 2, 7 and 8; experiment file docs/work/experiments/E016-formal-controlled.md).
+# Driver: `uv run python -m grace.cli.formal_controlled ingest ...`, then `extracted-probe
+# --ingest <ingest run> --schedule per_turn` (and `native`), which run the ingest and the replay
+# probe of E008 (`grace.cli.ablation_a_extracted`) unchanged with this file.
+# Shape and values of the frozen procedure config
+# configs/experiments/E008-ablation-a-extracted.yaml; what differs is the experiment, the run
+# directory, the data (the bound held-out split) and the `sensitivity` block (see there).
+# Written from frozen files only, before the first formal run; nothing is tuned.
+experiment: E016
+seed: 0                  # decoding seed of every model call (temperature 0)
+run_worker: m01-E016     # run directories: runs/E016/artifacts/m01-E016/E016/<run-id>
+
+benchmark:
+  slug: change-seq
+  split: held-out
+  config: configs/benchmarks/change-seq.yaml   # the bound benchmark config; see gold.yaml
+
+# One shared ingest of the 525 sequences with the main configuration: writer Qwen3-32B, session
+# units. The run's model (Qwen3-8B) serves the engine's other components; an ingest makes no
+# planner or answer call. The staleness measures do not depend on the answering model, and the
+# writer is the same in both model settings, so they are measured once (protocol section 3).
+ingest:
+  engine: configs/engines/grace.yaml
+  models:
+    answer: configs/models/qwen3-8b.yaml
+    writer: configs/models/qwen3-32b.yaml
+  workers: 5
+
+gold:
+  check_stored_graph: true
+  check_labels: true
+
+alignment:               # E008's alignment of writer bindings to gold bindings
+  level: loose
+  predicate_match: judge
+  task_subject_exclude: [user, assistant]
+  judge:
+    model_config: configs/models/qwen3-8b.yaml
+    prompt: predicate-judge
+    max_tokens: 4
+    temperature: 0.0
+    seed: 0
+  workers: 8
+
+views:
+  base_config: configs/views/default.yaml
+  state_speaker: user    # D012 Log decision 1: this resident-view measurement only
+  choice_predicate: selectedService
+  rendering: template
+
+arms_config: configs/views/staleness.yaml
+reference_arm: requery
+rebuild_arm: rebuild_every_turn
+schedules: [per_turn, native]
+primary_schedule: per_turn
+sound_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters, requery,
+             push_confirm]
+repaired_variants: [never_invalidate, used_claims, used_claims_patterns]
+
+end_to_end:
+  primary_arms: [rebuild_every_turn, predicate_level, claim_pattern, claim_pattern_filters,
+                 requery, push_confirm, never_invalidate@repaired, used_claims@repaired,
+                 used_claims_patterns@repaired]
+  narrowing_contrasts:
+    - [claim_pattern, used_claims@repaired]
+    - [claim_pattern, used_claims_patterns@repaired]
+
+# The message-level sensitivity analysis of E008 (instances near messages that the development
+# audit labelled as mismatches, and a text scan for one development wording defect) is not part of
+# the registered analysis of E016: the protocol fixes one sensitivity analysis for the audit, by
+# family (section 6), and the registered analysis code applies it. The probe code requires this
+# block, so it is given an empty label list and a scan over no predicate: no instance is dropped
+# and the probe does not depend on the audit of the held-out sequences.
+sensitivity:
+  agent_labels: configs/experiments/E016/no-message-labels.csv
+  mismatch_labels: [missing, extra]
+  program_scan:
+    predicates: []
+    skeleton: past
+    pattern: '\b(?:was|were)\s+(?:in|at)\b'
+
+rebuild_tokens:
+  e005_llm_run: E005/artifacts/manager/E005/E005-20261126T024149Z-4287   # as E008
+
+d008:                    # written into metrics.json by the probe's own summary; decides nothing
+  contrasts:
+    - [claim_pattern, predicate_level]
+    - [claim_pattern_filters, predicate_level]
+    - [claim_pattern_filters, claim_pattern]
+  decision_contrast: [claim_pattern, predicate_level]
+
+comparison:
+  bootstrap:
+    resamples: 10000
+    seed: 20261129
+    cluster_unit: family
+    sensitivity_units: [sequence]
+
+processes: 25
