@@ -8,6 +8,7 @@ specification; nothing here adds a rule to it.
 - `mixed_model`: the mixed-model test of section 7;
 - `rules`: the decision rules of section 2 and the agreement statement of section 7;
 - `rows`: the paired rows of each hypothesis, read from run directories, with strict pairing;
+- `provenance`: what a run and its upstream graph record, against what is registered;
 - `sensitivity`: leave-one-cluster-out, the macro mean of cluster means, the sign test;
 - `report`: one result per hypothesis with its population checks, and the table.
 

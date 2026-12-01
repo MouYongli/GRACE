@@ -31,11 +31,15 @@ Input contracts (the record shapes of the development runs; a formal run must wr
 - judge score run, `scores.jsonl`: `read_id`, `output`, `verdict`, `judge-accuracy`.
 - natural-staleness probe (E009), `events.jsonl`: `benchmark`, `history_id`, `outcome`, `type`,
   `family`; `histories.jsonl`: `benchmark`, `history_id`, and optionally `session_ids` (the
-  session IDs of the history; needed only for the clusters of histories that share a session).
+  session IDs of the history; needed only for the clusters of histories that share a session,
+  and only when no file of session IDs is given).
+- replay probe instances also carry `schedule` (`per_turn` in the registered measurement).
+- a read of the controlled sequences is named `<sequence>:<schedule>:r<nn>:q<n>@<version>`.
 """
 
 from __future__ import annotations
 
+import functools
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -75,6 +79,19 @@ class DuplicateViewError(ValueError):
 
 class InputShapeError(ValueError):
     """A record file is not of the kind the input asks for."""
+
+
+def _explicit(reader: Callable[..., Any]) -> Callable[..., Any]:
+    """A record that lacks a field of the input contract is an `InputShapeError` that names the
+    field, not a `KeyError`."""
+    @functools.wraps(reader)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return reader(*args, **kwargs)
+        except KeyError as error:
+            raise InputShapeError(f"{reader.__name__}: a record lacks the field {error} of the "
+                                  "input contract (see the module docstring)") from error
+    return wrapped
 
 
 @dataclass(frozen=True)
@@ -154,6 +171,7 @@ def _population(rows: Sequence[Mapping[str, Any]]) -> tuple[frozenset[str], froz
             frozenset(str(r["family"]) for r in rows))
 
 
+@_explicit
 def check_kind(instances: Sequence[Mapping[str, Any]], *, extracted: bool) -> None:
     """Gold-graph and extracted-graph probe runs differ in their records; a swapped input is an
     error with a message that says so."""
@@ -168,6 +186,13 @@ def check_kind(instances: Sequence[Mapping[str, Any]], *, extracted: bool) -> No
                               "(field `bound`): are the gold and the extracted run swapped?")
 
 
+@_explicit
+def schedules(instances: Iterable[Mapping[str, Any]]) -> list[str]:
+    """The read schedules the instances of a replay probe run name."""
+    return sorted({str(row["schedule"]) for row in instances})
+
+
+@_explicit
 def soundness(instances: Iterable[Mapping[str, Any]], *, extracted: bool) -> dict[str, int]:
     """Misses against re-query of each strategy that cannot miss by construction (field `missed`
     of the strategy's record; an unbound instance has no record and no re-query)."""
@@ -184,6 +209,7 @@ def soundness(instances: Iterable[Mapping[str, Any]], *, extracted: bool) -> dic
     return misses
 
 
+@_explicit
 def h2a_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str, *,
              extracted: bool) -> Rows:
     """Over-marking of `first` minus `second` over the instances fresh for both strategies.
@@ -235,6 +261,7 @@ def h2a_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str, *,
                  "records_of_an_already_counted_view_collapsed": collapsed})
 
 
+@_explicit
 def h2b_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str) -> Rows:
     """End-to-end miss of `first` minus `second` over the instances stale by the event log."""
     check_kind(instances, extracted=True)
@@ -272,16 +299,19 @@ class Reads:
     values: dict[str, tuple[float, str, str]]
     histories: frozenset[str]
     left_out: frozenset[str] = frozenset()
+    schedules: frozenset[str] = frozenset()
 
 
+@_explicit
 def read_values(scores: Iterable[Mapping[str, Any]], hypothesis: str) -> Reads:
     """H1a: the reads that carry the registered token-F1 (`f1`: LoCoMo categories 1 to 4);
     cluster and history are the conversation, the part of the read ID before `:`. When the
     records carry `category`, it is checked: a category 1 to 4 without `f1`, or `f1` on another
     category, is an error. H1b: the reads of the four registered question types; cluster =
-    scenario family. An invalid output has the value 0."""
+    scenario family, which must be the family the sequence ID names; `schedules` collects the
+    read schedule of every read of the run. An invalid output has the value 0."""
     out: dict[str, tuple[float, str, str]] = {}
-    histories = set()
+    histories, read_schedules = set(), set()
     for row in scores:
         read = str(row["read_id"])
         if hypothesis == "H1a":
@@ -298,6 +328,11 @@ def read_values(scores: Iterable[Mapping[str, Any]], hypothesis: str) -> Reads:
         elif hypothesis == "H1b":
             cluster, history = str(row["family"]), str(row["history_id"])
             histories.add(history)
+            read_schedules.add(schedule_of(read, history))
+            named = SEQUENCE_ID.match(history)
+            if named and named["family"] != cluster:
+                raise InputShapeError(f"read {read}: family {cluster!r}, but the sequence ID "
+                                      f"names {named['family']!r}")
             if row["question_type"] not in H1B_QUESTION_TYPES:
                 continue
             value = row[H1B_METRIC]
@@ -307,9 +342,19 @@ def read_values(scores: Iterable[Mapping[str, Any]], hypothesis: str) -> Reads:
             raise UnpairedError(f"read {read} occurs more than once in one run")
         invalid = row.get("output") == "invalid" or value is None
         out[read] = (0.0 if invalid else float(value), cluster, history)
-    return Reads(out, frozenset(histories))
+    return Reads(out, frozenset(histories), schedules=frozenset(read_schedules))
 
 
+def schedule_of(read_id: str, history: str) -> str:
+    """The read schedule of a read of the controlled sequences: the token after the sequence ID
+    in `<sequence>:<schedule>:r<nn>:q<n>@<version>`; an empty string when the read ID is not of
+    that form."""
+    prefix = f"{history}:"
+    rest = read_id[len(prefix):] if read_id.startswith(prefix) else ""
+    return rest.split(":")[0] if rest.count(":") >= 1 else ""
+
+
+@_explicit
 def judge_values(scores: Iterable[Mapping[str, Any]]) -> Reads:
     """Blind-judge accuracy per LoCoMo read of a judge score run. Protocol section 7: "An
     invalid output counts as wrong for every registered metric." and "A judgement whose own
@@ -365,6 +410,7 @@ def _mean(values: Sequence[float]) -> float | None:
 # H2c: answer-stale events of the natural-staleness probe
 
 
+@_explicit
 def h2c_histories(histories: Iterable[Mapping[str, Any]], benchmark: str
                   ) -> dict[str, Mapping[str, Any]]:
     out: dict[str, Mapping[str, Any]] = {}
@@ -377,18 +423,26 @@ def h2c_histories(histories: Iterable[Mapping[str, Any]], benchmark: str
     return out
 
 
+@_explicit
 def h2c_events(events: Iterable[Mapping[str, Any]], histories: Iterable[str], benchmark: str,
-               *, without_family: str | None = None
+               *, without_family: str | None = None, known: Iterable[str] | None = None
                ) -> tuple[Rows, dict[str, tuple[int, int]]]:
     """Rows (one per answer-stale event of `benchmark` in the given histories) and, per history,
     the counts (events of types C2, C3 or C4; all answer-stale events). Every history given is
     a cluster, also one without an answer-stale event. Events of other histories of the
     benchmark are left to the caller (other strata). `without_family` leaves out the events of
-    one template family (the share without the count family)."""
+    one template family (the share without the count family). `known`: every history the run
+    lists; an event of the benchmark whose history is not among them is an error."""
     counts: dict[str, list[int]] = {str(h): [0, 0] for h in histories}
+    listed = None if known is None else {str(h) for h in known}
     keys, d, cluster = [], [], []
     for i, e in enumerate(events):
-        if e["benchmark"] != benchmark or e["outcome"] != "answer":
+        if e["benchmark"] != benchmark:
+            continue
+        if listed is not None and str(e["history_id"]) not in listed:
+            raise InputShapeError(f"event of history {e['history_id']}, which histories.jsonl "
+                                  "does not list")
+        if e["outcome"] != "answer":
             continue
         if without_family is not None and e["family"] == without_family:
             continue
@@ -410,13 +464,11 @@ def h2c_events(events: Iterable[Mapping[str, Any]], histories: Iterable[str], be
     return rows, {h: (c[0], c[1]) for h, c in counts.items()}
 
 
-def session_clusters(histories: Mapping[str, Mapping[str, Any]]) -> dict[str, str] | None:
+def session_clusters(sessions: Mapping[str, Sequence[str]]) -> dict[str, str]:
     """history -> cluster name, where histories that share at least one session ID are joined
-    transitively (protocol section 7, "Overlapping histories"). None when a history record has
-    no `session_ids`. A cluster is named after its smallest history ID."""
-    if any("session_ids" not in h for h in histories.values()):
-        return None
-    parent = {h: h for h in histories}
+    transitively (protocol section 7, "Overlapping histories"). `sessions`: history -> its
+    session IDs. A cluster is named after its smallest history ID."""
+    parent = {h: h for h in sessions}
 
     def find(x: str) -> str:
         while parent[x] != x:
@@ -425,11 +477,11 @@ def session_clusters(histories: Mapping[str, Mapping[str, Any]]) -> dict[str, st
         return x
 
     owner: dict[str, str] = {}
-    for name in sorted(histories):
-        for session in histories[name]["session_ids"]:
+    for name in sorted(sessions):
+        for session in sessions[name]:
             if session in owner:
                 a, b = sorted((find(owner[session]), find(name)))
                 parent[b] = a
             else:
                 owner[session] = name
-    return {h: find(h) for h in histories}
+    return {h: find(h) for h in sessions}

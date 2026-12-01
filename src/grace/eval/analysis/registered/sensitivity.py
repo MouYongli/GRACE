@@ -15,10 +15,9 @@ the cluster of each unit. They decide nothing.
   (the same routine, seed and number of resamples) on the other clusters.
 - `macro_mean`: the unweighted mean of the cluster ratios; a cluster without rows has no ratio
   and is left out and counted.
-- `sign_test`: clusters above and below the threshold, and the exact two-sided binomial p
-  (probability one half) of the larger count among all clusters. The protocol gives no rule for
-  a cluster that lies exactly on the threshold: p is then not computed and the counts are
-  reported.
+- `sign_test`: clusters above, below and exactly on the threshold, and the exact two-sided
+  binomial p (probability one half). A cluster exactly on the threshold counts as not in the
+  predicted direction; clusters without rows are left out and counted.
 """
 
 from __future__ import annotations
@@ -69,13 +68,18 @@ def macro_mean(clusters: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             "clusters_without_rows": len(clusters) - len(means)}
 
 
-def sign_test(clusters: Mapping[str, Mapping[str, Any]], threshold: float = 0.0
-              ) -> dict[str, Any]:
+def sign_test(clusters: Mapping[str, Mapping[str, Any]], threshold: float = 0.0,
+              direction: int | None = None) -> dict[str, Any]:
     """`clusters`: a result of `per_cluster`. The sign of a cluster is that of its sum minus
-    threshold times its rows (for a paired difference: of the sum of its differences)."""
+    threshold times its rows (for a paired difference: of the sum of its differences).
+    `direction` (+1 or -1): the predicted side. A cluster exactly on the threshold counts as
+    not in the predicted direction; p is the exact two-sided binomial value (probability one
+    half) of the larger of the two counts among all clusters with rows. Clusters without rows
+    are left out of n and counted. Without a predicted direction a cluster on the threshold
+    belongs to neither side and p is then not computed."""
     above = below = on = 0
     for c in clusters.values():
-        if not c["rows"]:            # a cluster without rows has no sign
+        if not c["rows"]:
             continue
         side = c["sum"] - threshold * c["rows"]
         above += side > 0
@@ -83,13 +87,19 @@ def sign_test(clusters: Mapping[str, Mapping[str, Any]], threshold: float = 0.0
         on += side == 0
     n = above + below + on
     out: dict[str, Any] = {"clusters": n, "above": above, "below": below, "on_threshold": on,
-                           "clusters_without_rows": len(clusters) - n}
-    if on or not n:
+                           "clusters_without_rows": len(clusters) - n,
+                           "predicted_direction": direction}
+    if not n or (on and direction is None):
         out["p_two_sided"] = None
-        out["note"] = ("not computed: the protocol gives no rule for a cluster exactly on the "
-                       "threshold" if on else "no cluster")
+        out["note"] = ("no cluster with rows" if not n else
+                       "not computed: a cluster lies exactly on the threshold and no direction "
+                       "is predicted")
         return out
-    k = max(above, below)
-    tail = sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
-    out["p_two_sided"] = min(1.0, 2 * tail)
+    if direction is None:
+        k = max(above, below)
+    else:
+        predicted = above if direction > 0 else below
+        out["in_predicted_direction"] = predicted
+        k = max(predicted, n - predicted)
+    out["p_two_sided"] = min(1.0, 2 * sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n)
     return out

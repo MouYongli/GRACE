@@ -7,6 +7,8 @@ table of the protocol runs on development run directories and is not part of the
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import math
 import random
@@ -15,11 +17,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import yaml
+
 from grace.cli import registered_analysis as cli
 from grace.eval.analysis.metrics import ablation_a, ablation_a_extracted
 from grace.eval.analysis.registered import (
     bootstrap,
     mixed_model,
+    provenance,
     report,
     rows,
     rules,
@@ -31,6 +36,12 @@ from grace.eval.runner.harness.rundir import CodeState
 CONVERSATIONS = ["conv-30", "conv-41", "conv-42", "conv-43", "conv-44", "conv-47", "conv-48",
                  "conv-50"]
 READS = [81, 152, 197, 177, 123, 149, 191, 162]          # 1,232 in all; 1,151 without conv-30
+# The registered populations and the frozen contents, as the CLI reads them from the frozen
+# configs. The change-seq benchmark config is frozen unbound: the tests bind a manifest.
+REGISTERED, _FROZEN, _ = cli.frozen_files()
+FROZEN = {**_FROZEN, "manifests": {**_FROZEN["manifests"], "change-seq": "c" * 64}}
+GRACE, SLOTS = report.ENGINES["H1a"]
+RRF = report.ENGINES["H1b"][1]
 
 
 class MixedModelTest(unittest.TestCase):
@@ -269,14 +280,25 @@ class SensitivityTest(unittest.TestCase):
         self.assertAlmostEqual(sensitivity.sign_test(clusters(8, 0))["p_two_sided"], 2 / 256)
         self.assertAlmostEqual(sensitivity.sign_test(clusters(0, 7))["p_two_sided"], 2 / 128)
         self.assertEqual(sensitivity.sign_test(clusters(4, 4))["p_two_sided"], 1.0)
-        tie = sensitivity.sign_test(clusters(7, 0, 1))
-        self.assertEqual((tie["above"], tie["on_threshold"], tie["p_two_sided"]), (7, 1, None))
+        # a cluster exactly on the threshold counts as not in the predicted direction
+        tie = sensitivity.sign_test(clusters(7, 0, 1), direction=1)
+        self.assertEqual((tie["above"], tie["on_threshold"], tie["in_predicted_direction"]),
+                         (7, 1, 7))
+        self.assertAlmostEqual(tie["p_two_sided"], 2 * 9 / 256)           # 7 of 8
+        against = sensitivity.sign_test(clusters(7, 0, 1), direction=-1)
+        self.assertEqual(against["in_predicted_direction"], 0)
+        self.assertAlmostEqual(against["p_two_sided"], 2 / 256)           # 0 of 8
+        self.assertEqual(sensitivity.sign_test(clusters(12, 3), direction=1)["p_two_sided"],
+                         sensitivity.sign_test(clusters(12, 3))["p_two_sided"])
+        undirected = sensitivity.sign_test(clusters(7, 0, 1))
+        self.assertEqual((undirected["on_threshold"], undirected["p_two_sided"]), (1, None))
         # against one half: 3 of 4 events is above, 1 of 4 below
         share = {"h1": {"rows": 4, "sum": 3.0, "mean": 0.75},
                  "h2": {"rows": 4, "sum": 1.0, "mean": 0.25},
                  "h3": {"rows": 0, "sum": 0.0, "mean": None}}
-        got = sensitivity.sign_test(share, 0.5)
-        self.assertEqual((got["above"], got["below"], got["clusters_without_rows"]), (1, 1, 1))
+        got = sensitivity.sign_test(share, 0.5, 1)
+        self.assertEqual((got["above"], got["below"], got["clusters"],
+                          got["clusters_without_rows"]), (1, 1, 2, 1))
 
     def test_per_cluster_macro_mean_and_leave_one_out(self) -> None:
         num, den, clusters = bootstrap.row_units(list("vwxyz"), [1, 1, 1, 0, 0],
@@ -301,7 +323,7 @@ def gold_row(history: str, version: int, binding: str, family: str,
         return [e[k] for k in ablation_a.ARM_FIELDS]
     full = {**dict.fromkeys(rows.SOUND_STRATEGIES, ("none", False)), **arms}
     return {"history_id": history, "version": version, "binding_id": binding,
-            "view_id": binding.lower(), "family": family,
+            "view_id": binding.lower(), "family": family, "schedule": "per_turn",
             "arms": {a: entry(a, *v) for a, v in full.items()}}
 
 
@@ -319,7 +341,7 @@ def extracted_row(history: str, version: int, binding: str, family: str, gold: s
     full = {**dict.fromkeys(rows.SOUND_STRATEGIES, default), **arms}
     return {"history_id": history, "version": version, "binding_id": binding,
             "view_id": view or binding.lower(), "family": family, "gold": gold, "bound": bound,
-            "arms": {a: entry(v) for a, v in full.items()}}
+            "schedule": "per_turn", "arms": {a: entry(v) for a, v in full.items()}}
 
 
 class RowsTest(unittest.TestCase):
@@ -445,6 +467,21 @@ class RowsTest(unittest.TestCase):
         with self.assertRaises(rows.UnpairedError):
             rows.read_values([*grace, grace[0]], "H1b")
 
+    def test_h1b_read_schedule_and_family(self) -> None:
+        def score(read: str, family: str = "pet-care") -> dict:
+            return {"read_id": read, "question_type": "changed", "value": 1.0,
+                    "output": "answer", "family": family,
+                    "history_id": "pet-care-rho10-L200-000"}
+        got = rows.read_values([score("pet-care-rho10-L200-000:A20d1:r01:q1@32"),
+                                score("pet-care-rho10-L200-000:U10:r01:q1@40")], "H1b")
+        self.assertEqual(got.schedules, {"A20d1", "U10"})
+        self.assertEqual(rows.schedule_of("r1", "s1"), "")
+        with self.assertRaisesRegex(rows.InputShapeError, "names 'pet-care'"):
+            rows.read_values([score("pet-care-rho10-L200-000:A20d1:r01:q1@32", "home-repair")],
+                             "H1b")
+        with self.assertRaisesRegex(rows.InputShapeError, "lacks the field 'family'"):
+            rows.read_values([{"read_id": "x", "question_type": "changed"}], "H1b")
+
     def test_h1a_values(self) -> None:
         scores = [{"read_id": "conv-1:q0@9", "f1": 0.5, "output": "answer", "category": 1},
                   {"read_id": "conv-1:q1@9", "f1": None, "output": "invalid", "category": 4},
@@ -488,17 +525,21 @@ class RowsTest(unittest.TestCase):
         _, without = rows.h2c_events(events, ["h1", "h2", "h3"], "longmemeval-s",
                                      without_family="count")
         self.assertEqual(without, {"h1": (1, 2), "h2": (1, 1), "h3": (0, 0)})
+        with self.assertRaisesRegex(rows.InputShapeError, "h9"):     # not in histories.jsonl
+            rows.h2c_events(events, ["h1"], "longmemeval-s", known=["h1", "h2", "h3"])
+        with self.assertRaisesRegex(rows.InputShapeError, "lacks the field 'outcome'"):
+            rows.h2c_events([{"benchmark": "longmemeval-s", "history_id": "h1"}], ["h1"],
+                            "longmemeval-s")
 
     def test_session_clusters(self) -> None:
-        histories = {"h1": {"session_ids": ["s1", "s2"]}, "h2": {"session_ids": ["s2", "s3"]},
-                     "h3": {"session_ids": ["s3"]}, "h4": {"session_ids": ["s9"]}}
-        self.assertEqual(rows.session_clusters(histories),
+        sessions = {"h4": ["s9"], "h3": ["s3"], "h2": ["s2", "s3"], "h1": ["s1", "s2"]}
+        # joined transitively; a cluster is named after its smallest history ID
+        self.assertEqual(rows.session_clusters(sessions),
                          {"h1": "h1", "h2": "h1", "h3": "h1", "h4": "h4"})
-        self.assertIsNone(rows.session_clusters({"h1": {"session_ids": []}, "h2": {}}))
 
 
 class ReportTest(unittest.TestCase):
-    """Run directories with synthetic records."""
+    """Run directories with synthetic records, written in the shapes of the development runs."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -506,37 +547,72 @@ class ReportTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.n = 0
 
-    def run_dir(self, name: str, records: dict[str, list[dict]], *, benchmark: str,
-                split: str = "dev", status: str = "completed", upstream: tuple = (),
-                **more: object) -> Path:
+    # -- fixtures -----------------------------------------------------------------------------
+
+    def run_dir(self, name: str, records: dict[str, list[dict]] | None = None, *,
+                benchmark: str, split: str = "dev", status: str = "completed",
+                upstream: tuple = (), stage: str = "score", config: dict | None = None,
+                manifest: str | None = None, **more: object) -> Path:
         self.n += 1
         path = self.root / f"{name}-{self.n}"
         path.mkdir()
+        named = [{"run_id": json.loads((u / "run.json").read_text("utf-8"))["run_id"],
+                  "path": u.as_posix(),
+                  "run_json_sha256": hashlib.sha256((u / "run.json").read_bytes()).hexdigest()}
+                 for u in upstream]
         (path / "run.json").write_text(json.dumps(
-            {"run_id": path.name, "experiment": "fixture", "stage": "score", "status": status,
+            {"run_id": path.name, "experiment": "fixture", "stage": stage, "status": status,
              "code_sha": "0" * 40, "code_dirty": False,
-             "data": [{"benchmark": benchmark, "split": split}],
-             "upstream": [{"run_id": u.name, "path": u.as_posix()} for u in upstream],
-             **more}), "utf-8")
-        for file, rows_ in records.items():
+             "data": [{"benchmark": benchmark, "split": split,
+                       "manifest_sha256": manifest or FROZEN["manifests"][benchmark]}],
+             "upstream": named, **more}), "utf-8")
+        if config is not None:
+            (path / "resolved-config.yaml").write_text(yaml.safe_dump(config), "utf-8")
+        for file, rows_ in (records or {}).items():
             (path / file).write_text("".join(json.dumps(r) + "\n" for r in rows_), "utf-8")
         return path
 
     def system(self, engine: str, setting: str, benchmark: str, *, split: str = "held-out",
-               **more: object) -> Path:
-        path = self.run_dir("system", {}, benchmark=benchmark, split=split, **more)
-        (path / "resolved-config.yaml").write_text(
-            f"engine_config: {engine}\nbudget_tokens: 1024\n"
-            f"model:\n  model_config: {report.SETTINGS[setting]}\n", "utf-8")
-        return path
+               stage: str = "system", edit: object = None, **more: object) -> Path:
+        """A system (or read, or ingest) run as the development runs record it."""
+        block = copy.deepcopy(FROZEN["engines"][engine])
+        config = {"engine_config": engine, "engine": block, "budget_tokens": 1024,
+                  "model": {"model_config": report.SETTINGS[setting]}}
+        if "writer_model" in block:
+            config["model"]["writer"] = {"model_config": provenance.WRITER_MODEL}
+        if edit:
+            edit(config)
+        return self.run_dir(stage, benchmark=benchmark, split=split, stage=stage, config=config,
+                            **more)
+
+    def judge_node(self, system: Path, benchmark: str = "locomo", *, split: str = "held-out",
+                   edit: object = None) -> Path:
+        """A judge run as `grace.cli.run.judge` records it (shape of the development runs)."""
+        config = {"judge": "blind", "judge_config": provenance.JUDGE_CONFIG,
+                  "judge_config_sha256": FROZEN["judge"]["sha256"],
+                  "model_config": FROZEN["judge"]["content"]["model"]["model_config"],
+                  "model": dict(FROZEN["judge"]["content"]["model"]),
+                  "prompt": "judge",
+                  "prompt_sha256": FROZEN["judge"]["content"]["prompt_sha256"]}
+        if edit:
+            edit(config)
+        return self.run_dir("judge", benchmark=benchmark, split=split, stage="judge",
+                            config=config, upstream=(system,))
+
+    def score(self, records: list[dict], benchmark: str, engine: str,
+              registered: str | None, **more: object) -> Path:
+        """A score run; `registered`: the model setting, and then a held-out run with an
+        upstream system run."""
+        if registered:
+            more = {"split": "held-out",
+                    "upstream": (self.system(engine, registered, benchmark),), **more}
+        return self.run_dir("score", {"scores.jsonl": records}, benchmark=benchmark, **more)
 
     def locomo_pair(self, conversations: list[str], zero: str | None = None, *,
                     reads: list[int] | None = None, registered: str | None = None
                     ) -> tuple[Path, Path]:
         """Per conversation an even number of reads: GRACE 1.0 and 0.5, slot table 0.5 and 0.5
-        (difference 0.25); in the conversation `zero` the differences are 0.25 and -0.25.
-        `registered`: the model setting; the runs are then on the held-out split and name an
-        upstream system run."""
+        (difference 0.25); in the conversation `zero` the differences are 0.25 and -0.25."""
         grace, slots = [], []
         for c, n in zip(conversations, reads or [2] * len(conversations), strict=True):
             g, s = ((0.5, 0.25), (0.25, 0.5)) if c == zero else ((1.0, 0.5), (0.5, 0.5))
@@ -546,24 +622,24 @@ class ReportTest(unittest.TestCase):
                               **extra})
                 slots.append({"read_id": f"{c}:q{q}@9", "f1": s[q % 2], "output": "answer",
                               **extra})
-        out = []
-        for records, engine in zip((grace, slots), report.ENGINES["H1a"], strict=True):
-            split, upstream = "dev", ()
-            if registered:
-                split, upstream = "held-out", (self.system(engine, registered, "locomo"),)
-            out.append(self.run_dir("score", {"scores.jsonl": records}, benchmark="locomo",
-                                    split=split, upstream=upstream))
-        return out[0], out[1]
+        return (self.score(grace, "locomo", GRACE, registered),
+                self.score(slots, "locomo", SLOTS, registered))
+
+    def h1a(self, pairs: dict, scope: str = "development", **more: object) -> tuple[dict, dict]:
+        strict = scope == "registered"
+        return report.analyse_h1("H1a", pairs, scope, registered=REGISTERED if strict else None,
+                                 frozen=FROZEN if strict else None, **more)
 
     # -- H1a ----------------------------------------------------------------------------------
 
     def test_h1a_supported_when_every_conversation_is_positive(self) -> None:
         pair = self.locomo_pair([f"conv-{i}" for i in range(8)])
-        got, runs = report.analyse_h1("H1a", {"a": pair}, "development")
+        got, runs = self.h1a({"a": pair})
         a = got["settings"]["a"]
         self.assertEqual(got["settings"]["b"], {"status": rules.NOT_PROVIDED})
         self.assertNotIn("verdict", got)                     # no verdict over the settings
         self.assertEqual(got["label_note"], rules.H1A_LABEL_NOTE)
+        self.assertEqual(got["sign_test_note"], report.SIGN_NOTE)
         self.assertEqual((a["rows"], a["clusters"], a["mixed_model_clusters"]), (16, 8, 8))
         self.assertEqual((a["bootstrap"]["value"], a["bootstrap"]["ci95"]), (0.25, [0.25, 0.25]))
         self.assertTrue(a["co_requirement"]["all_positive"])
@@ -575,39 +651,54 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(a["without_conv_30"]["status"].startswith("not applicable"))
         sens = a["sensitivity"]
         self.assertEqual(sens["sign_test_over_clusters"]["p_two_sided"], 2 / 256)
-        self.assertEqual(sens["macro_mean_of_cluster_means"]["value"], 0.25)
-        self.assertEqual(sens["leave_one_cluster_out"]["conv-0"]["clusters"], 7)
+        self.assertEqual(sens["macro_mean_of_cluster_means"], {"value": 0.25, "clusters": 8,
+                                                               "clusters_without_rows": 0})
+        # leave-one-cluster-out: value and interval only
+        self.assertEqual(sorted(sens["leave_one_cluster_out"]["conv-0"]),
+                         ["ci95", "clusters", "value"])
         self.assertEqual(sorted(runs), ["h1a-a-comparator", "h1a-a-grace"])
-        self.assertEqual(runs["h1a-a-grace"]["system"]["not_verified"],
-                         ["budget_tokens", "engine_config", "model_config"])
+        self.assertEqual(runs["h1a-a-grace"]["provenance"]["not_verified"][0],
+                         "the run names no upstream run")
 
     def test_h1a_zero_difference_and_the_version_without_conv_30(self) -> None:
         names = [f"conv-{i}" for i in (26, 30, 41, 42, 43, 44, 47, 48)]
-        got, _ = report.analyse_h1("H1a", {"b": self.locomo_pair(names, zero="conv-30")},
-                                   "development")
+        got, _ = self.h1a({"b": self.locomo_pair(names, zero="conv-30")})
         b = got["settings"]["b"]
         self.assertGreater(b["bootstrap"]["ci95"][0], 0)     # the interval alone would support
         self.assertEqual(b["conversation_differences"]["conv-30"]["difference"], 0.0)
         self.assertEqual(b["co_requirement"]["not_positive"], ["conv-30"])
         self.assertEqual(b["verdict"], rules.NOT_SUPPORTED)
-        self.assertIsNone(b["sensitivity"]["sign_test_over_clusters"]["p_two_sided"])
+        sign = b["sensitivity"]["sign_test_over_clusters"]      # 7 of 8 in the direction
+        self.assertEqual((sign["in_predicted_direction"], sign["on_threshold"]), (7, 1))
+        self.assertAlmostEqual(sign["p_two_sided"], 2 * 9 / 256)
         rest = b["without_conv_30"]
         self.assertEqual((rest["rows"], rest["clusters"]), (14, 7))
         self.assertEqual(rest["co_requirement"]["conversations"], 7)
         self.assertEqual(rest["outcome_of_the_rule"], rules.SUPPORTED)
         self.assertNotIn("agreement", rest)
         self.assertNotIn("verdict", rest)
+        # the table row of a subset version has no verdict either
+        rows_ = report.table_rows({"H2a": {"components": {}}, "H2b": {"components": {}},
+                                   "H2c": {"components": {}}, "H1a": got,
+                                   "H1b": {"settings": {"a": {"status": rules.NOT_PROVIDED},
+                                                        "b": {"status": rules.NOT_PROVIDED}}}})
+        subset = rows_[-1]
+        self.assertIn("without conv-30", subset["analysis"])
+        self.assertNotIn("verdict", subset)
+        self.assertEqual(subset["outcome_of_the_rule"], rules.SUPPORTED)
+        table = report.render_table({"label": "x", "runs": {}, "table": rows_, "hypotheses": {
+            "H2a": {"verdict": "v"}, "H2b": {"verdict": "v"}, "H2c": {"verdict": "v"},
+            "H1a": got, "H1b": {"settings": {}}}})
+        self.assertIn("| outcome of the rule (no verdict): supported |", table)
 
     def test_h1a_contradicted_under_the_general_rule(self) -> None:
-        slots, grace = self.locomo_pair([f"conv-{i}" for i in range(8)])     # swapped
-        with mock.patch.dict(report.ENGINES, {"H1a": report.ENGINES["H1a"]}):
-            got, _ = report.analyse_h1("H1a", {"a": (grace, slots)}, "development")
+        grace, slots = self.locomo_pair([f"conv-{i}" for i in range(8)])
+        got, _ = self.h1a({"a": (slots, grace)})                  # the comparator is better
         self.assertEqual(got["settings"]["a"]["verdict"], rules.CONTRADICTED)
 
     def test_h1a_without_the_audited_questions(self) -> None:
         pair = self.locomo_pair(["conv-1", "conv-2"])
-        got, _ = report.analyse_h1("H1a", {"a": pair}, "development",
-                                   audited=["conv-1:q0", "conv-9:q0"])
+        got, _ = self.h1a({"a": pair}, audited=["conv-1:q0", "conv-9:q0"])
         part = got["settings"]["a"]["without_audited_questions"]
         self.assertEqual((part["audited_questions_listed"],
                           part["audited_questions_in_the_runs"]), (2, 1))
@@ -615,42 +706,99 @@ class ReportTest(unittest.TestCase):
         # conv-1 keeps q1 (difference 0): not positive
         self.assertEqual(part["co_requirement"]["not_positive"], ["conv-1"])
         self.assertEqual(part["outcome_of_the_rule"], rules.NOT_SUPPORTED)
+        self.assertNotIn("verdict", part)
+        # an audited question of a conversation of the runs that matches no read; no hit at all
+        with self.assertRaisesRegex(report.PopulationError, "conv-1:q7"):
+            self.h1a({"a": pair}, audited=["conv-1:q0", "conv-1:q7"])
+        with self.assertRaisesRegex(report.PopulationError, "matches no read"):
+            self.h1a({"a": pair}, audited=["conv-9:q0"])
+
+    def judge_score(self, value: float, engine: str, registered: str | None,
+                    invalid: int = 0, conversations: tuple[str, ...] = ("conv-1", "conv-2"),
+                    edit: object = None) -> Path:
+        """A judge score run as `grace.cli.judge_score` writes it: upstream = the system run
+        and the judge run, which itself names the system run."""
+        records = [{"read_id": f"{c}:q{q}@9", "output": "answer", "verdict": "correct",
+                    "judge-accuracy": value} for c in conversations for q in range(2)]
+        for record in records[:invalid]:
+            record.update({"verdict": "invalid", "judge-accuracy": None})
+        if not registered:
+            return self.run_dir("judge-score", {"scores.jsonl": records}, benchmark="locomo")
+        system = self.system(engine, registered, "locomo")
+        return self.run_dir("judge-score", {"scores.jsonl": records}, benchmark="locomo",
+                            split="held-out",
+                            upstream=(system, self.judge_node(system, edit=edit)))
 
     def test_h1a_alongside(self) -> None:
         grace, slots = self.locomo_pair(["conv-1", "conv-2"])
-        standalone = self.run_dir("standalone", {"scores.jsonl": [
-            {"read_id": f"{c}:q{q}@9", "f1": 0.0, "output": "answer"}
-            for c in ("conv-1", "conv-2") for q in range(2)]}, benchmark="locomo")
-
-        def judged(first: float, verdict: str = "correct") -> Path:
-            records = [{"read_id": f"{c}:q{q}@9", "output": "answer", "verdict": "correct",
-                        "judge-accuracy": first} for c in ("conv-1", "conv-2") for q in range(2)]
-            records[0]["verdict"] = verdict
-            return self.run_dir("judge", {"scores.jsonl": records}, benchmark="locomo")
-
-        got, runs = report.analyse_h1("H1a", {"a": (grace, slots)}, "development",
-                                      standalone={"a": standalone},
-                                      judge={"a": (judged(1.0), judged(0.0))})
+        standalone = self.score([{"read_id": f"{c}:q{q}@9", "f1": 0.0, "output": "answer"}
+                                 for c in ("conv-1", "conv-2") for q in range(2)], "locomo",
+                                report.H1A_STANDALONE, None)
+        got, runs = self.h1a({"a": (grace, slots)}, standalone={"a": standalone},
+                             judge={"a": (self.judge_score(1.0, GRACE, None),
+                                          self.judge_score(0.0, SLOTS, None))})
         alongside = got["settings"]["a"]["alongside"]
         self.assertEqual(alongside["standalone_slot_table"]["bootstrap"]["value"], 0.75)
         self.assertNotIn("verdict", alongside["standalone_slot_table"])
-        self.assertEqual(alongside["blind_judge_accuracy"]["bootstrap"]["value"], 1.0)
-        self.assertEqual(alongside["blind_judge_accuracy"]["judgements_left_out"], 0)
+        judged = alongside["blind_judge_accuracy"]
+        self.assertEqual(judged["accuracy"][GRACE], {"value": 1.0, "reads": 4,
+                                                     "judgements_left_out": 0})
+        self.assertEqual(judged["paired_difference"]["bootstrap"]["value"], 1.0)
         self.assertIn("h1a-a-standalone", runs)
         self.assertIn("h1a-a-judge-2", runs)
-        # a judgement that could not be parsed for one system only: not computed
-        got, _ = report.analyse_h1("H1a", {"a": (grace, slots)}, "development",
-                                   judge={"a": (judged(1.0, "invalid"), judged(0.0))})
-        status = got["settings"]["a"]["alongside"]["blind_judge_accuracy"]["status"]
-        self.assertTrue(status.startswith("not computed: 1 reads"))
+        # a judgement that could not be parsed for one system only: each accuracy on its own
+        # denominator, no paired difference
+        got, _ = self.h1a({"a": (grace, slots)},
+                          judge={"a": (self.judge_score(1.0, GRACE, None, invalid=1),
+                                       self.judge_score(0.0, SLOTS, None))})
+        judged = got["settings"]["a"]["alongside"]["blind_judge_accuracy"]
+        self.assertEqual(judged["accuracy"][GRACE], {"value": 1.0, "reads": 3,
+                                                     "judgements_left_out": 1})
+        self.assertEqual(judged["accuracy"][SLOTS]["reads"], 4)
+        self.assertEqual(judged["paired_difference"],
+                         {"status": "paired difference not computed",
+                          "reads_left_out_for_one_system_only": 1})
+        # the same reads left out for both: they leave the denominator, the difference is given
+        got, _ = self.h1a({"a": (grace, slots)},
+                          judge={"a": (self.judge_score(1.0, GRACE, None, invalid=1),
+                                       self.judge_score(0.0, SLOTS, None, invalid=1))})
+        judged = got["settings"]["a"]["alongside"]["blind_judge_accuracy"]
+        self.assertEqual(judged["paired_difference"]["rows"], 3)
+
+    def test_registered_judge_score_runs_of_the_real_shape(self) -> None:
+        pair = self.locomo_pair(CONVERSATIONS, reads=READS, registered="a")
+        judges = (self.judge_score(1.0, GRACE, "a", conversations=tuple(CONVERSATIONS)),
+                  self.judge_score(0.0, SLOTS, "a", conversations=tuple(CONVERSATIONS)))
+        got, runs = self.h1a({"a": pair}, "registered", judge={"a": judges})
+        a = got["settings"]["a"]
+        judged = a["alongside"]["blind_judge_accuracy"]
+        self.assertEqual(judged["paired_difference"]["bootstrap"]["value"], 1.0)
+        nodes = runs["h1a-a-judge-1"]["provenance"]["nodes"]
+        self.assertEqual(sorted(n["stage"] for n in nodes), ["judge", "system"])
+        self.assertEqual(runs["h1a-a-judge-1"]["provenance"]["not_verified"], [])
+        # a judge that is not the registered one: the item is not available, H1a still stands
+
+        def other_judge(config: dict) -> None:
+            config["judge_config_sha256"] = "f" * 64
+
+        bad = (self.judge_score(1.0, GRACE, "a", conversations=tuple(CONVERSATIONS),
+                                edit=other_judge), judges[1])
+        got, _ = self.h1a({"a": pair}, "registered", judge={"a": bad})
+        a = got["settings"]["a"]
+        self.assertEqual(a["verdict"], rules.SUPPORTED)
+        status = a["alongside"]["blind_judge_accuracy"]["status"]
+        self.assertTrue(status.startswith("not available: PopulationError"), status)
+        self.assertIn("judge_config_sha256", status)
+        # a score run without a judge run upstream is not a judge score run
+        got, _ = self.h1a({"a": pair}, "registered", judge={"a": pair})
+        self.assertIn("no judge run",
+                      got["settings"]["a"]["alongside"]["blind_judge_accuracy"]["status"])
 
     def test_unpaired_runs_are_not_tested_and_the_rest_is_reported(self) -> None:
         grace, slots = self.locomo_pair(["conv-1", "conv-2"])
         lines = (slots / "scores.jsonl").read_text("utf-8").splitlines(keepends=True)
         (slots / "scores.jsonl").write_text("".join(lines[:-1]), "utf-8")
-        got, _ = report.analyse_h1("H1a", {"a": (grace, slots),
-                                           "b": self.locomo_pair(["conv-1", "conv-2"])},
-                                   "development")
+        got, _ = self.h1a({"a": (grace, slots), "b": self.locomo_pair(["conv-1", "conv-2"])})
         a = got["settings"]["a"]
         self.assertEqual((a["status"], a["verdict"]), (rules.NOT_TESTED, rules.NOT_TESTED))
         self.assertEqual(a["reason"], "unpaired (1 reads only in configs/engines/grace.yaml, "
@@ -660,8 +808,8 @@ class ReportTest(unittest.TestCase):
 
     def test_incomplete_run_is_not_tested(self) -> None:
         grace, _ = self.locomo_pair(["conv-1", "conv-2"])
-        failed = self.run_dir("failed", {}, benchmark="locomo", status="failed")
-        got, _ = report.analyse_h1("H1a", {"a": (grace, failed)}, "development")
+        failed = self.run_dir("failed", benchmark="locomo", status="failed")
+        got, _ = self.h1a({"a": (grace, failed)})
         a = got["settings"]["a"]
         self.assertEqual((a["status"], a["verdict"]), (rules.NOT_TESTED, rules.NOT_TESTED))
         self.assertNotIn("bootstrap", a)
@@ -669,28 +817,28 @@ class ReportTest(unittest.TestCase):
 
     def test_registered_h1a_population_by_identity(self) -> None:
         pair = self.locomo_pair(CONVERSATIONS, reads=READS, registered="a")
-        got, runs = report.analyse_h1("H1a", {"a": pair}, "registered", clusters=CONVERSATIONS)
+        got, runs = self.h1a({"a": pair}, "registered")
         a = got["settings"]["a"]
         self.assertEqual((a["status"], a["rows"], a["clusters"]), (report.ANALYSED, 1232, 8))
-        self.assertEqual(a["without_conv_30"]["rows"], 1151)
-        self.assertEqual(runs["h1a-a-grace"]["system"]["not_verified"], [])
+        self.assertEqual((a["without_conv_30"]["rows"],
+                          a["without_conv_30"]["co_requirement"]["conversations"]), (1151, 7))
+        self.assertEqual(runs["h1a-a-grace"]["provenance"]["not_verified"], [])
         # a conversation that is not registered: an error; a registered one missing: not tested
         other = [*CONVERSATIONS[:7], "conv-99"]
         with self.assertRaisesRegex(report.PopulationError, "conv-99"):
-            report.analyse_h1("H1a", {"a": self.locomo_pair(other, reads=READS, registered="a")},
-                              "registered", clusters=CONVERSATIONS)
+            self.h1a({"a": self.locomo_pair(other, reads=READS, registered="a")}, "registered")
         seven = self.locomo_pair(CONVERSATIONS[:7], reads=READS[:7], registered="a")
-        got, _ = report.analyse_h1("H1a", {"a": seven}, "registered", clusters=CONVERSATIONS)
+        got, _ = self.h1a({"a": seven}, "registered")
         self.assertEqual(got["settings"]["a"]["reason"],
                          "incomplete: 1 of 8 registered conversations missing (conv-50)")
         # the eight conversations with fewer or more reads than 1,232
         fewer = self.locomo_pair(CONVERSATIONS, reads=[*READS[:7], 160], registered="a")
-        got, _ = report.analyse_h1("H1a", {"a": fewer}, "registered", clusters=CONVERSATIONS)
+        got, _ = self.h1a({"a": fewer}, "registered")
         self.assertEqual(got["settings"]["a"]["reason"],
                          "incomplete: 1230 of 1232 registered reads")
         more = self.locomo_pair(CONVERSATIONS, reads=[*READS[:7], 164], registered="a")
         with self.assertRaisesRegex(report.PopulationError, "1234 reads"):
-            report.analyse_h1("H1a", {"a": more}, "registered", clusters=CONVERSATIONS)
+            self.h1a({"a": more}, "registered")
 
     def test_registered_h1a_reads_are_end_of_history_reads(self) -> None:
         grace, slots = self.locomo_pair(CONVERSATIONS, reads=READS, registered="b")
@@ -699,21 +847,20 @@ class ReportTest(unittest.TestCase):
             (path / "scores.jsonl").write_text(text.replace("conv-41:q0@9", "conv-41:q0@5"),
                                                "utf-8")
         with self.assertRaisesRegex(report.PopulationError, "more than one version"):
-            report.analyse_h1("H1a", {"b": (grace, slots)}, "registered",
-                              clusters=CONVERSATIONS)
+            self.h1a({"b": (grace, slots)}, "registered")
 
-    def test_registered_scope_checks_split_benchmark_and_dirty_code(self) -> None:
-        records = {"scores.jsonl": []}
+    # -- runs and their upstream graph --------------------------------------------------------
+
+    def test_scope_checks_split_benchmark_and_dirty_code(self) -> None:
         with self.assertRaisesRegex(report.PopulationError, "held-out"):
-            report.load_run(self.run_dir("dev", records, benchmark="locomo"), (), "registered",
-                            "locomo")
+            report.load_run(self.run_dir("dev", benchmark="locomo"), (), "registered", "locomo")
         with self.assertRaisesRegex(report.PopulationError, "dev"):
-            report.load_run(self.run_dir("held", records, benchmark="locomo", split="held-out"),
-                            (), "development", "locomo")
+            report.load_run(self.run_dir("held", benchmark="locomo", split="held-out"), (),
+                            "development", "locomo")
         with self.assertRaisesRegex(report.PopulationError, "change-seq"):
-            report.load_run(self.run_dir("other", records, benchmark="locomo"), (),
-                            "development", "change-seq")
-        missing = self.run_dir("nosplit", records, benchmark="locomo", split="held-out")
+            report.load_run(self.run_dir("other", benchmark="locomo"), (), "development",
+                            "change-seq")
+        missing = self.run_dir("nosplit", benchmark="locomo", split="held-out")
         data = json.loads((missing / "run.json").read_text("utf-8"))
         del data["data"][0]["split"]
         (missing / "run.json").write_text(json.dumps(data), "utf-8")
@@ -724,54 +871,145 @@ class ReportTest(unittest.TestCase):
         (missing / "run.json").write_text(json.dumps(data), "utf-8")
         with self.assertRaisesRegex(report.PopulationError, "names no data"):
             report.load_run(missing, (), "registered", "locomo")
-        dirty = self.run_dir("dirty", records, benchmark="locomo", split="held-out",
-                             code_dirty=True)
+        dirty = self.run_dir("dirty", benchmark="locomo", split="held-out", code_dirty=True)
         with self.assertRaisesRegex(report.PopulationError, "code_dirty"):
             report.load_run(dirty, (), "registered", "locomo")
 
-    def test_registered_scope_needs_a_verified_upstream(self) -> None:
-        engine = report.ENGINES["H1a"][0]
+    def load(self, *upstream: Path, engine: str = GRACE, setting: str = "a") -> dict:
+        path = self.run_dir("score", {"scores.jsonl": []}, benchmark="locomo", split="held-out",
+                            upstream=upstream)
+        return report.load_score_run(path, "registered", "locomo", engine, setting, FROZEN)
 
-        def score(*upstream: Path) -> Path:
-            return self.run_dir("score", {"scores.jsonl": []}, benchmark="locomo",
-                                split="held-out", upstream=upstream)
-
-        def load(path: Path) -> dict:
-            return report.load_score_run(path, "registered", "locomo", engine, "a")
-
+    def test_registered_upstream_graph_is_walked_and_verified(self) -> None:
+        ingest = self.system(GRACE, "a", "locomo", stage="ingest")
+        read = self.system(GRACE, "a", "locomo", stage="read", upstream=(ingest,))
+        info = self.load(read)
+        self.assertEqual([n["stage"] for n in info["provenance"]["nodes"]], ["read", "ingest"])
+        self.assertEqual(info["provenance"]["not_verified"], [])
+        self.assertEqual(info["provenance"]["data_manifests"], [FROZEN["manifests"]["locomo"]])
         with self.assertRaisesRegex(report.PopulationError, "no upstream"):
-            load(score())
-        bare = self.run_dir("bare", {}, benchmark="locomo", split="held-out")
-        with self.assertRaisesRegex(report.PopulationError, "resolved-config"):
-            load(score(bare))
-        partial = self.run_dir("partial", {}, benchmark="locomo", split="held-out")
-        (partial / "resolved-config.yaml").write_text(f"engine_config: {engine}\n", "utf-8")
-        with self.assertRaisesRegex(report.PopulationError, "budget_tokens"):
-            load(score(partial))
-        good = self.system(engine, "a", "locomo")
-        self.assertEqual(load(score(good))["system"]["not_verified"], [])
-        self.assertEqual(load(score(partial, good))["system"]["engine_config"], engine)
-        # every upstream is read: the second one records another engine
-        wrong = self.system("configs/engines/rrf.yaml", "a", "locomo")
-        with self.assertRaisesRegex(report.PopulationError, "engine_config"):
-            load(score(good, wrong))
-        with self.assertRaisesRegex(report.PopulationError, "model_config"):
-            load(score(self.system(engine, "b", "locomo")))
-        with self.assertRaisesRegex(report.PopulationError, "code_dirty"):
-            load(score(self.system(engine, "a", "locomo", code_dirty=True)))
+            self.load()
 
-    def test_development_scope_checks_what_the_upstream_records(self) -> None:
+    def test_registered_upstream_node_checks(self) -> None:
+        def broken(pattern: str, *, stage: str = "system", engine: str = GRACE,
+                   edit: object = None, deep: bool = False, **more: object) -> None:
+            """A graph whose system (or deeper) node is wrong in one way is refused."""
+            node = self.system(engine, "a", "locomo", stage=stage, edit=edit, **more)
+            if deep:
+                node = self.system(GRACE, "a", "locomo", upstream=(node,))
+            with self.subTest(pattern=pattern), \
+                    self.assertRaisesRegex(report.PopulationError, pattern):
+                self.load(node)
+
+        def set_(path: str, value: object):
+            def edit(config: dict) -> None:
+                target = config
+                *parents, last = path.split(".")
+                for key in parents:
+                    target = target[key]
+                if value is None:
+                    del target[last]
+                else:
+                    target[last] = value
+            return edit
+
+        broken("status", status="failed")
+        broken("code_dirty", code_dirty=True)
+        broken("held-out", split="dev")
+        broken("budget_tokens is 2048", edit=set_("budget_tokens", 2048))
+        broken("budget_tokens is not recorded", edit=set_("budget_tokens", None))
+        broken("model.model_config", edit=set_("model.model_config", report.SETTINGS["b"]))
+        broken("engine_config", engine=RRF)
+        broken("engine block differs .* in \\['params'\\]",
+               edit=set_("engine.params.views", None))
+        broken("engine block differs .* in \\['extra'\\]", edit=set_("engine.extra", 1))
+        broken("model.writer.model_config",
+               edit=set_("model.writer.model_config", report.SETTINGS["b"]))
+        broken("model.writer.model_config is not recorded", edit=set_("model.writer", None))
+        broken("not a registered engine config", stage="ingest", deep=True,
+               edit=set_("engine_config", "configs/engines/mine.yaml"))
+        broken("stage 'mystery'", stage="mystery", deep=True)
+        # deeper nodes are checked too: a failed ingest run, an ingest run on another benchmark
+        broken("status", stage="ingest", deep=True, status="failed")
+        with self.assertRaisesRegex(report.PopulationError, "longmemeval-s"):
+            other = self.system(GRACE, "a", "longmemeval-s", stage="ingest")
+            self.load(self.system(GRACE, "a", "locomo", upstream=(other,)))
+        # every system or read node carries the three values, not only one of them
+        good = self.system(GRACE, "a", "locomo")
+        wrong = self.system(GRACE, "b", "locomo", stage="read")
+        with self.assertRaisesRegex(report.PopulationError, "model.model_config"):
+            self.load(good, wrong)
+        # an upstream without resolved config, and a graph with no system or read run
+        with self.assertRaisesRegex(report.PopulationError, "resolved-config"):
+            self.load(self.run_dir("bare", benchmark="locomo", split="held-out", stage="system"))
+        with self.assertRaisesRegex(report.PopulationError, "no system or read run"):
+            self.load(self.system(GRACE, "a", "locomo", stage="ingest"))
+
+    def test_registered_upstream_records_must_match_the_runs(self) -> None:
+        system = self.system(GRACE, "a", "locomo")
+        score = self.run_dir("score", {"scores.jsonl": []}, benchmark="locomo",
+                             split="held-out", upstream=(system,))
+
+        def load() -> dict:
+            return report.load_score_run(score, "registered", "locomo", GRACE, "a", FROZEN)
+
+        load()
+        data = json.loads((score / "run.json").read_text("utf-8"))
+        for key, value, pattern in (("run_json_sha256", "0" * 64, "SHA-256 of run.json"),
+                                    ("run_json_sha256", None, "SHA-256 of run.json"),
+                                    ("run_id", "another-run", "run_id"),
+                                    ("path", (self.root / "gone").as_posix(),
+                                     "no run directory")):
+            changed = copy.deepcopy(data)
+            if value is None:
+                del changed["upstream"][0][key]
+            else:
+                changed["upstream"][0][key] = value
+            (score / "run.json").write_text(json.dumps(changed), "utf-8")
+            with self.subTest(key=key, value=value), \
+                    self.assertRaisesRegex(report.PopulationError, pattern):
+                load()
+
+    def test_one_data_manifest_equal_to_the_bound_one(self) -> None:
+        def pair(first: str | None, second: str | None, inner: str | None = None) -> None:
+            runs = []
+            for engine, manifest in ((GRACE, first), (SLOTS, second)):
+                system = self.system(engine, "a", "locomo", manifest=inner or manifest)
+                runs.append(self.run_dir("score", {"scores.jsonl": []}, benchmark="locomo",
+                                         split="held-out", upstream=(system,),
+                                         manifest=manifest))
+            report.analyse_h1("H1a", {"a": tuple(runs)}, "registered", registered=REGISTERED,
+                              frozen=FROZEN)
+
+        with self.assertRaisesRegex(report.PopulationError, "one is expected"):
+            pair(None, "d" * 64)                       # the two paired runs differ
+        with self.assertRaisesRegex(report.PopulationError, "one is expected"):
+            pair(None, None, inner="d" * 64)           # an upstream run differs
+        with self.assertRaisesRegex(report.PopulationError, "binds"):
+            pair("d" * 64, "d" * 64)                   # not the manifest the config binds
+        unbound = {**FROZEN, "manifests": {**FROZEN["manifests"], "locomo": None}}
+        with self.assertRaisesRegex(report.PopulationError, "binds no data manifest"):
+            report.analyse_h1("H1a", {"a": self.locomo_pair(CONVERSATIONS, reads=READS,
+                                                            registered="a")}, "registered",
+                              registered=REGISTERED, frozen=unbound)
+
+    def test_development_scope_lists_what_it_cannot_verify(self) -> None:
         grace, slots = self.locomo_pair(["conv-1", "conv-2"])
-        upstream = self.system("configs/engines/rrf.yaml", "a", "locomo", split="dev")
+        upstream = self.system(RRF, "a", "locomo", split="dev")
         data = json.loads((grace / "run.json").read_text("utf-8"))
-        data["upstream"] = [{"run_id": "system", "path": upstream.as_posix()}]
+        data["upstream"] = [{"run_id": "another-run", "path": upstream.as_posix()}]
         (grace / "run.json").write_text(json.dumps(data), "utf-8")
+        # a recorded engine that is not the one of the input is an error in both scopes
         with self.assertRaisesRegex(report.PopulationError, "engine_config"):
-            report.analyse_h1("H1a", {"a": (grace, slots)}, "development")
+            self.h1a({"a": (grace, slots)})
+        _, runs = self.h1a({"a": (slots, slots)}, "development",
+                           **{})  # nothing recorded: listed, not an error
+        self.assertTrue(runs["h1a-a-grace"]["provenance"]["not_verified"])
 
     # -- H1b ----------------------------------------------------------------------------------
 
-    def changeseq_pair(self, sequences: list[str], *, drop: str | None = None
+    def changeseq_pair(self, sequences: list[str], *, drop: str | None = None,
+                       registered: str | None = None, schedule: str = "A20d1"
                        ) -> tuple[Path, Path]:
         """Per sequence two reads (`changed`, `uniform`) and one `known_then` read: GRACE 1 and
         0, hybrid retrieval 0 and 0."""
@@ -781,14 +1019,13 @@ class ReportTest(unittest.TestCase):
                 family = rows.SEQUENCE_ID.match(s)["family"]
                 for q, (qtype, value) in enumerate((("changed", values[0]),
                                                     ("uniform", values[1]), ("known_then", 1.0))):
-                    out.append({"read_id": f"{s}:r{q}@9", "question_type": qtype, "value": value,
-                                "output": "answer", "family": family, "history_id": s})
+                    out.append({"read_id": f"{s}:{schedule}:r01:q{q}@9", "question_type": qtype,
+                                "value": value, "output": "answer", "family": family,
+                                "history_id": s})
             return out
-        return (self.run_dir("grace", {"scores.jsonl": records((1.0, 0.0))},
-                             benchmark="change-seq"),
-                self.run_dir("rrf", {"scores.jsonl": [r for r in records((0.0, 0.0))
-                                                      if r["read_id"] != drop]},
-                             benchmark="change-seq"))
+        return (self.score(records((1.0, 0.0)), "change-seq", GRACE, registered),
+                self.score([r for r in records((0.0, 0.0)) if r["read_id"] != drop],
+                           "change-seq", RRF, registered))
 
     def test_h1b_setting_b_has_a_verdict_and_setting_a_has_none(self) -> None:
         sequences = [f"fam-{f}-rho10-L200-{i:03d}" for f in "abc" for i in range(2)]
@@ -804,12 +1041,15 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(entry["without_flagged_families"]["excluded_families"], ["fam-c"])
             self.assertEqual((entry["without_flagged_families"]["rows"],
                               entry["without_flagged_families"]["clusters"]), (8, 2))
+            self.assertNotIn("verdict", entry["without_flagged_families"])
         self.assertEqual(b["verdict"], rules.SUPPORTED)
         self.assertEqual(b["agreement"]["status"], "agrees")
         self.assertEqual(b["without_flagged_families"]["outcome_of_the_rule"], rules.SUPPORTED)
+        self.assertEqual(b["sensitivity"]["sign_test_over_clusters"]["predicted_direction"], 1)
         self.assertNotIn("verdict", a)
         self.assertNotIn("agreement", a)
         self.assertNotIn("outcome_of_the_rule", a["without_flagged_families"])
+        self.assertIsNone(a["sensitivity"]["sign_test_over_clusters"]["predicted_direction"])
         self.assertIn("no direction is predicted", a["note"])
         table = report.table_rows({"H2a": {"components": {}}, "H2b": {"components": {}},
                                    "H2c": {"components": {}}, "H1b": got,
@@ -823,31 +1063,40 @@ class ReportTest(unittest.TestCase):
 
     def test_h1b_unpaired(self) -> None:
         sequences = ["fam-a-rho10-L200-000"]
-        pair = self.changeseq_pair(sequences, drop="fam-a-rho10-L200-000:r1@9")
+        pair = self.changeseq_pair(sequences, drop="fam-a-rho10-L200-000:A20d1:r01:q1@9")
         got, _ = report.analyse_h1("H1b", {"b": pair}, "development")
         self.assertEqual(got["settings"]["b"]["status"], rules.NOT_TESTED)
         self.assertTrue(got["settings"]["b"]["reason"].startswith("unpaired (1 reads only in"))
 
-    def test_registered_h1b_sequences(self) -> None:
-        def population(sequences: list[str]) -> rows.Rows:
-            families = frozenset(m["family"] for s in sequences
-                                 if (m := rows.SEQUENCE_ID.match(s)))
-            return rows.Rows((), (), (), frozenset(sequences), families)
+    def test_registered_h1b_schedule_and_composition(self) -> None:
+        registered = {**REGISTERED, "families": ["fam-a", "fam-b"],
+                      "composition": {"10": 2, "1": 1}}
 
-        twenty = [f"fam-a-rho10-L200-{i:03d}" for i in range(20)]
-        self.assertIsNone(report._check_h1b_sequences(population(twenty)))
-        self.assertEqual(report._check_h1b_sequences(population(twenty[:19])),
-                         "incomplete: 19 of 20 registered sequences of fam-a")
-        with self.assertRaisesRegex(report.PopulationError, "21 sequences of fam-a"):
-            report._check_h1b_sequences(population([*twenty, "fam-a-rho10-L200-020"]))
-        with self.assertRaisesRegex(report.PopulationError, "density 3"):
-            report._check_h1b_sequences(population([*twenty[:19], "fam-a-rho3-L200-000"]))
-        with self.assertRaisesRegex(report.PopulationError, "generator's form"):
-            report._check_h1b_sequences(population(["something-else"]))
+        def analyse(sequences: list[str], **more: object) -> dict:
+            pair = self.changeseq_pair(sequences, registered="b", **more)
+            got, _ = report.analyse_h1("H1b", {"b": pair}, "registered", registered=registered,
+                                       frozen=FROZEN)
+            return got["settings"]["b"]
+
+        full = [f"fam-{f}-rho10-L200-{i:03d}" for f in "ab" for i in range(2)]
+        self.assertEqual(analyse(full)["verdict"], rules.SUPPORTED)
+        with self.assertRaisesRegex(report.PopulationError, "schedules \\['U10'\\].*A20d1 only"):
+            analyse(full, schedule="U10")
+        self.assertEqual(analyse(full[:3])["reason"],
+                         "incomplete: 1 of 2 registered sequences of fam-b at density 10")
+        with self.assertRaisesRegex(report.PopulationError, "3 sequences of fam-a at density"):
+            analyse([*full, "fam-a-rho10-L200-002"])
+        # a run with sequences of another density is refused, also one the design registers
+        with self.assertRaisesRegex(report.PopulationError,
+                                    "revision density 1; registered for this analysis: only 10"):
+            analyse([*full, "fam-a-rho1-L200-000"])
+        self.assertEqual(analyse(full[:2])["reason"],
+                         "incomplete: 1 of 2 registered scenario families missing (fam-b)")
 
     # -- H2a and H2b --------------------------------------------------------------------------
 
-    def h2_runs(self, *, split: str = "dev", missed: tuple[str, ...] = ()) -> tuple[Path, Path]:
+    def h2_runs(self, *, registered: bool = False, missed: tuple[str, ...] = (),
+                edit: object = None, schedule: str = "per_turn") -> tuple[Path, Path]:
         cp, pl = report.H2A_STRATEGIES
         cpf = report.H2A_ALONGSIDE[0]
         uc, ucp = report.H2B_COMPARATORS.values()
@@ -856,18 +1105,36 @@ class ReportTest(unittest.TestCase):
             for version in range(1, 5):
                 over = version % 2 == 0          # predicate level over-marks every second read
                 sequence = f"{family}-rho{10 if version < 3 else 30}-L200-000"
-                gold.append(gold_row(sequence, version, "V1", family,
-                                     {cp: ("none", False), pl: ("none", over),
-                                      cpf: ("none", False)}, missed=missed))
+                gold.append({**gold_row(sequence, version, "V1", family,
+                                        {cp: ("none", False), pl: ("none", over),
+                                         cpf: ("none", False)}, missed=missed),
+                             "schedule": schedule})
                 extracted.append(extracted_row(
                     sequence, version, "V1", family, "answer" if over else "none",
                     {cp: ("none", False, True), pl: ("none", over, True),
                      cpf: ("none", False, True),
                      uc: ("none", False, False), ucp: ("none", False, version == 4)}))
+        config = {"arms_config": provenance.ARMS_CONFIG, "arms": FROZEN["staleness_arms"],
+                  "schedule": "per_turn", "views": {"state_speaker": "user"},
+                  "view_config": {"state_speaker": "user"}}
+        if edit:
+            edit(config)
+        split = "held-out" if registered else "dev"
+        upstream = ((self.system(GRACE, "b", "change-seq", stage="ingest"),)
+                    if registered else ())
         return (self.run_dir("gold", {"instances.jsonl": gold}, benchmark="change-seq",
-                             split=split),
+                             split=split, stage="probe", config=config),
                 self.run_dir("extracted", {"instances.jsonl": extracted},
-                             benchmark="change-seq", split=split))
+                             benchmark="change-seq", split=split, stage="probe", config=config,
+                             upstream=upstream))
+
+    H2_REGISTERED = {"families": ["fam-a", "fam-b"], "composition": {"10": 1, "30": 1}}
+
+    def h2(self, gold: Path | None, extracted: Path | None, **more: object
+           ) -> tuple[dict, dict, dict]:
+        with mock.patch.object(report, "H2_SEQUENCES", 4):
+            return report.analyse_h2(gold, extracted, "registered",
+                                     {**REGISTERED, **self.H2_REGISTERED}, FROZEN, **more)
 
     def test_h2a_and_h2b(self) -> None:
         gold, extracted = self.h2_runs()
@@ -885,12 +1152,16 @@ class ReportTest(unittest.TestCase):
             self.assertEqual((density["10"]["rows"], density["10"]["bootstrap"]["value"]),
                              (4, -0.5))
             self.assertTrue(density["10"]["descriptive_only"])
+            self.assertNotIn("mixed_model", density["10"])       # strata carry no test
+            self.assertNotIn("outcome_of_the_rule", density["10"])
+            self.assertNotIn("staleness_by_event_log", c["strata"])      # H2b only
             along = c["alongside"]["claim_pattern_filters - predicate_level"]
             self.assertEqual(along["bootstrap"]["value"], -0.5)
             self.assertNotIn("verdict", along)
             without = c["without_flagged_families"]
             self.assertEqual((without["rows"], without["clusters"]), (4, 1))
             self.assertEqual(without["outcome_of_the_rule"], rules.SUPPORTED)
+            self.assertNotIn("verdict", without)
             self.assertTrue(runs[f"h2-{name}"]["soundness"]["ok"])
         self.assertEqual(h2a["verdict"], rules.SUPPORTED)
         self.assertEqual(h2a["component_verdicts"], {"gold": rules.SUPPORTED,
@@ -912,31 +1183,101 @@ class ReportTest(unittest.TestCase):
         with self.assertRaisesRegex(rows.InputShapeError, "swapped"):
             report.analyse_h2(extracted, gold, "development")
 
-    def test_registered_h2_families_by_identity(self) -> None:
-        gold, extracted = self.h2_runs(split="held-out")
+    def test_registered_h2_population_and_composition(self) -> None:
+        gold, extracted = self.h2_runs(registered=True)
+        h2a, h2b, runs = self.h2(gold, extracted)
+        self.assertEqual((h2a["verdict"], h2b["verdict"]), (rules.SUPPORTED, rules.SUPPORTED))
+        self.assertEqual(runs["h2-gold"]["provenance"]["not_verified"], [])
+        self.assertEqual([n["stage"] for n in runs["h2-extracted"]["provenance"]["nodes"]],
+                         ["ingest"])
+
+        def analyse(**population: object) -> dict:
+            with mock.patch.object(report, "H2_SEQUENCES", 4):
+                got, _, _ = report.analyse_h2(
+                    gold, None, "registered", {**REGISTERED, **self.H2_REGISTERED, **population},
+                    FROZEN)
+            return got["components"]["gold"]
+
         with self.assertRaisesRegex(report.PopulationError, "fam-b"):
-            report.analyse_h2(gold, None, "registered", families=["fam-a", "fam-c"])
-        h2a, _, _ = report.analyse_h2(gold, None, "registered",
-                                      families=["fam-a", "fam-b", "fam-c"])
-        self.assertEqual(h2a["components"]["gold"]["reason"],
+            analyse(families=["fam-a", "fam-c"])
+        self.assertEqual(analyse(families=["fam-a", "fam-b", "fam-c"])["reason"],
                          "incomplete: 1 of 3 registered scenario families missing (fam-c)")
-        h2a, _, _ = report.analyse_h2(gold, None, "registered", families=["fam-a", "fam-b"])
-        self.assertEqual(h2a["components"]["gold"]["reason"],
+        self.assertEqual(analyse(composition={"10": 1, "30": 2})["reason"],
+                         "incomplete: 1 of 2 registered sequences of fam-a at density 30")
+        self.assertEqual(analyse(composition={"10": 1, "30": 1, "3": 1})["reason"],
+                         "incomplete: 0 of 1 registered sequences of fam-a at density 3")
+        with self.assertRaisesRegex(report.PopulationError, "revision density 30"):
+            analyse(composition={"10": 1})
+        got, _, _ = report.analyse_h2(gold, None, "registered",
+                                      {**REGISTERED, **self.H2_REGISTERED}, FROZEN)
+        self.assertEqual(got["components"]["gold"]["reason"],
                          "incomplete: 4 of 525 registered sequences")
 
-    def test_soundness_gate_and_a_component_that_counts_against(self) -> None:
-        gold, extracted = self.h2_runs(split="held-out", missed=("requery",))
-        with mock.patch.object(report, "H2_SEQUENCES", 4):
-            h2a, h2b, runs = report.analyse_h2(gold, extracted, "registered",
-                                               families=["fam-a", "fam-b"])
-        blocked = h2a["components"]["gold"]
-        self.assertEqual((blocked["status"], blocked["verdict"]), (rules.BLOCKED, rules.BLOCKED))
-        self.assertNotIn("bootstrap", blocked)
+    def test_registered_probe_run_is_verified(self) -> None:
+        def refused(pattern: str, **more: object) -> None:
+            gold, extracted = self.h2_runs(registered=True, **more)
+            with self.subTest(pattern=pattern), \
+                    self.assertRaisesRegex(report.PopulationError, pattern):
+                self.h2(gold, extracted)
+
+        refused("arms_config", edit=lambda c: c.update(arms_config="configs/views/mine.yaml"))
+        refused("arms_config is not recorded", edit=lambda c: c.pop("arms_config"))
+        refused("recorded arms differ",
+                edit=lambda c: c.update(arms={**c["arms"], "requery": {"strategy": "x"}}))
+        refused("views.state_speaker", edit=lambda c: c.update(views={"state_speaker": None}))
+        refused("views.state_speaker is not recorded", edit=lambda c: c.update(views={}))
+        refused("schedule", edit=lambda c: c.update(schedule="native"))
+        refused("read schedules \\['native'\\]", schedule="native")
+        # the extracted run needs its ingest run, with the registered writer
+        gold, extracted = self.h2_runs(registered=True)
+        data = json.loads((extracted / "run.json").read_text("utf-8"))
+        data["upstream"] = []
+        (extracted / "run.json").write_text(json.dumps(data), "utf-8")
+        with self.assertRaisesRegex(report.PopulationError, "no upstream"):
+            self.h2(None, extracted)
+        wrong = self.system(GRACE, "b", "change-seq", stage="ingest", edit=lambda c: c[
+            "model"].update(writer={"model_config": report.SETTINGS["b"]}))
+        extracted = self.run_dir(
+            "extracted", {"instances.jsonl": [json.loads(line) for line in (
+                self.h2_runs()[1] / "instances.jsonl").read_text("utf-8").splitlines()]},
+            benchmark="change-seq", split="held-out", stage="probe",
+            config=yaml.safe_load((gold / "resolved-config.yaml").read_text("utf-8")),
+            upstream=(wrong,))
+        with self.assertRaisesRegex(report.PopulationError, "model.writer.model_config"):
+            self.h2(None, extracted)
+
+    def test_soundness_gate_and_its_explanation(self) -> None:
+        gold, extracted = self.h2_runs(registered=True, missed=("requery",))
+        h2a, h2b, runs = self.h2(gold, extracted)
+        withheld = h2a["components"]["gold"]
+        self.assertEqual(withheld["status"], "withheld until the soundness miss is explained")
+        self.assertEqual(withheld["verdict"], withheld["status"])
+        self.assertNotIn("bootstrap", withheld)
         self.assertEqual(runs["h2-gold"]["soundness"]["misses_against_requery"]["requery"], 8)
         self.assertEqual(h2a["components"]["extracted"]["verdict"], rules.SUPPORTED)
         self.assertEqual(h2a["verdict"], rules.BLOCKED)
         self.assertEqual(h2b["verdict"], rules.SUPPORTED)
-        # development scope: the misses are reported and nothing is blocked
+        # with the written explanation the numbers are released and labelled
+        explanation = {"path": "/somewhere/explanation.md", "sha256": "e" * 64}
+        h2a, _, runs = self.h2(gold, extracted, soundness_explanation=explanation)
+        released = h2a["components"]["gold"]
+        self.assertEqual(released["status"],
+                         "analysed; soundness check failed, explained in explanation.md")
+        self.assertEqual(released["verdict"], rules.SUPPORTED)
+        self.assertEqual(h2a["verdict"], rules.SUPPORTED)
+        self.assertEqual(h2a["components"]["extracted"]["status"], report.ANALYSED)
+        self.assertEqual(runs["h2-gold"]["soundness"]["explanation"], explanation)
+        result = {"label": "x", "runs": runs, "hypotheses": {
+            "H2a": h2a, "H2b": {"verdict": "v"}, "H2c": {"verdict": "v"},
+            "H1a": {"settings": {}}, "H1b": {"settings": {}}},
+            "table": [report._row("H2a, gold graphs", released)]}
+        table = report.render_table(result).splitlines()
+        self.assertTrue(table[2].startswith("Soundness check, h2-extracted"))       # first
+        self.assertIn("explained in /somewhere/explanation.md", table[3])
+        self.assertTrue(any(line.startswith(
+            "| H2a, gold graphs (analysed; soundness check failed, explained in") and
+            "| supported |" in line for line in table))
+        # development scope: the misses are reported and nothing is withheld
         gold, _ = self.h2_runs(missed=("requery",))
         h2a, _, runs = report.analyse_h2(gold, None, "development")
         self.assertEqual(h2a["components"]["gold"]["verdict"], rules.SUPPORTED)
@@ -944,7 +1285,7 @@ class ReportTest(unittest.TestCase):
 
     def test_complete_component_is_reported_next_to_an_incomplete_one(self) -> None:
         gold, _ = self.h2_runs()
-        failed = self.run_dir("extracted", {}, benchmark="change-seq", status="failed")
+        failed = self.run_dir("extracted", benchmark="change-seq", status="failed")
         with mock.patch.dict(report.DIRECTION, {"H2a": 1}):      # gold then counts against
             h2a, h2b, _ = report.analyse_h2(gold, failed, "development")
         self.assertEqual(h2a["components"]["gold"]["verdict"], rules.CONTRADICTED)
@@ -957,27 +1298,40 @@ class ReportTest(unittest.TestCase):
 
     # -- H2c ----------------------------------------------------------------------------------
 
-    def h2c_runs(self, *, split: str = "dev", sessions: bool = False,
-                 conversations: tuple[str, ...] = ("conv-30", "conv-41")) -> dict[str, Path]:
+    H2C_REGISTERED = {"longmemeval_held_out": ["h1", "h2", "h3", "h4"],
+                      "locomo_conversations": ["conv-30", "conv-41"]}
+
+    def h2c_runs(self, *, registered: bool = False, sessions: bool = False,
+                 conversations: tuple[str, ...] = ("conv-30", "conv-41"),
+                 edit: object = None, stray: bool = False) -> dict[str, Path]:
         def event(benchmark: str, history: str, kind: str, family: str = "list") -> dict:
             return {"benchmark": benchmark, "history_id": history, "type": kind,
                     "outcome": "answer", "family": family}
         lme = [event("longmemeval-s", h, k, f) for h in ("h1", "h2", "h3", "h4")
                for k, f in (("C2", "list"), ("C4", "count"), ("C3", "pending"), ("C1", "current"))]
+        if stray:
+            lme.append(event("longmemeval-s", "h7", "C2"))
         locomo = [event("locomo", h, k) for h in conversations
                   for k in (("C1", "C5", "C2") if h != "conv-30" else ("C2", "C2", "C1"))]
         shared = {"h1": ["s1"], "h2": ["s1", "s2"], "h3": ["s3"], "h4": ["s4"]}
-        return {
-            "longmemeval-s": self.run_dir("lme", {
-                "events.jsonl": lme,
-                "histories.jsonl": [{"benchmark": "longmemeval-s", "history_id": h,
-                                     **({"session_ids": shared[h]} if sessions else {})}
-                                    for h in ("h1", "h2", "h3", "h4")]},
-                benchmark="longmemeval-s", split=split),
-            "locomo": self.run_dir("locomo", {
-                "events.jsonl": locomo,
-                "histories.jsonl": [{"benchmark": "locomo", "history_id": h}
-                                    for h in conversations]}, benchmark="locomo", split=split)}
+        config = {"arms_config": provenance.ARMS_CONFIG,
+                  "views": {"state_speaker": None, "base_config": provenance.VIEWS_CONFIG,
+                            "instantiation_threshold": 1}}
+        if edit:
+            edit(config)
+        out = {}
+        for benchmark, events, names in (("longmemeval-s", lme, ("h1", "h2", "h3", "h4")),
+                                         ("locomo", locomo, conversations)):
+            histories = [{"benchmark": benchmark, "history_id": h,
+                          **({"session_ids": shared[h]}
+                             if sessions and benchmark != "locomo" else {})} for h in names]
+            upstream = ((self.system(GRACE, "b", benchmark, stage="ingest"),)
+                        if registered else ())
+            out[benchmark] = self.run_dir(
+                "probe", {"events.jsonl": events, "histories.jsonl": histories},
+                benchmark=benchmark, split="held-out" if registered else "dev", stage="probe",
+                config=config, upstream=upstream)
+        return out
 
     def test_h2c(self) -> None:
         got, _ = report.analyse_h2c(self.h2c_runs(), "development",
@@ -1001,41 +1355,101 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(rest["bootstrap"]["value"], 1 / 3)
         self.assertEqual((rest["rows"], rest["clusters"]), (3, 1))
         self.assertEqual(rest["outcome_of_the_rule"], rules.NOT_ABOVE)
+        self.assertNotIn("verdict", rest)
         self.assertIn("without_count_family", rest)
         self.assertEqual(got["verdict"], rules.COUNTS_AGAINST)
         self.assertEqual(got["description"], "locomo: point estimate at or below the threshold")
+        with self.assertRaisesRegex(rows.InputShapeError, "h7"):
+            report.analyse_h2c({"longmemeval-s": self.h2c_runs(stray=True)["longmemeval-s"]},
+                               "development")
 
     def test_h2c_listed_histories_and_session_clusters(self) -> None:
-        runs = self.h2c_runs(sessions=True)
-        got, _ = report.analyse_h2c({"longmemeval-s": runs["longmemeval-s"]}, "development",
+        run = {"longmemeval-s": self.h2c_runs(sessions=True)["longmemeval-s"]}
+        got, _ = report.analyse_h2c(run, "development",
                                     longmemeval_histories=["h1", "h2", "h3", "h9"])
         self.assertEqual(got["components"]["longmemeval-s"]["reason"],
                          "incomplete: 1 of 4 listed histories missing (h9)")
         self.assertEqual(got["verdict"], rules.NOT_TESTED)
-        got, _ = report.analyse_h2c({"longmemeval-s": runs["longmemeval-s"]}, "development")
+        with self.assertRaisesRegex(report.PopulationError, "repeats an ID"):
+            report.analyse_h2c(run, "development", longmemeval_histories=["h1", "h2", "h1"])
+        got, _ = report.analyse_h2c(run, "development")
         joined = got["components"]["longmemeval-s"]["session_clusters"]
         self.assertEqual((joined["clusters"], joined["largest_cluster_histories"]), (3, 2))
         self.assertFalse(joined["most_histories_in_one_cluster"])
         self.assertEqual(got["components"]["longmemeval-s"]["other_strata"], {"histories": 0})
+        # session IDs from a file: the same as the run's, different, incomplete
+        same = {"h1": ["s1"], "h2": ["s2", "s1"], "h3": ["s3"], "h4": ["s4"]}
+        got, _ = report.analyse_h2c(run, "development", longmemeval_sessions=same)
+        self.assertEqual(got["components"]["longmemeval-s"]["session_clusters"]["clusters"], 3)
+        with self.assertRaisesRegex(report.PopulationError, "differ"):
+            report.analyse_h2c(run, "development",
+                               longmemeval_sessions={**same, "h3": ["s1"]})
+        with self.assertRaisesRegex(report.PopulationError, "lacks 1 tested"):
+            report.analyse_h2c(run, "development",
+                               longmemeval_sessions={k: same[k] for k in ("h1", "h2", "h3")})
+        plain = {"longmemeval-s": self.h2c_runs()["longmemeval-s"]}
+        got, _ = report.analyse_h2c(plain, "development",
+                                    longmemeval_sessions={**same, "h4": ["s3"]})
+        joined = got["components"]["longmemeval-s"]["session_clusters"]
+        self.assertEqual((joined["clusters"], joined["largest_cluster_histories"]), (2, 2))
 
     def test_registered_h2c_populations(self) -> None:
-        runs = self.h2c_runs(split="held-out")
+        runs = self.h2c_runs(registered=True)
+        lme = {"longmemeval-s": runs["longmemeval-s"]}
+        registered = {**REGISTERED, **self.H2C_REGISTERED}
+
+        def analyse(run: dict, **more: object) -> dict:
+            with mock.patch.object(report, "LONGMEMEVAL_HISTORIES", 3):
+                got, _ = report.analyse_h2c(run, "registered", more.pop("registered", registered),
+                                            FROZEN, **more)
+            return got["components"]
+
         with self.assertRaisesRegex(report.PopulationError, "277"):
-            report.analyse_h2c({"longmemeval-s": runs["longmemeval-s"]}, "registered")
+            report.analyse_h2c(lme, "registered", registered, FROZEN)
         with self.assertRaisesRegex(report.PopulationError, "has 3 IDs"):
-            report.analyse_h2c({"longmemeval-s": runs["longmemeval-s"]}, "registered",
+            report.analyse_h2c(lme, "registered", registered, FROZEN,
                                longmemeval_histories=["h1", "h2", "h3"])
-        with mock.patch.object(report, "LONGMEMEVAL_HISTORIES", 3):
-            got, _ = report.analyse_h2c({"longmemeval-s": runs["longmemeval-s"]}, "registered",
-                                        longmemeval_histories=["h1", "h2", "h3"])
-        self.assertEqual(got["components"]["longmemeval-s"]["clusters"], 3)
-        got, _ = report.analyse_h2c({"locomo": runs["locomo"]}, "registered",
-                                    conversations=["conv-30", "conv-41", "conv-42"])
-        self.assertEqual(got["components"]["locomo"]["reason"],
-                         "incomplete: 1 of 3 registered conversations missing (conv-42)")
+        got = analyse(lme, longmemeval_histories=["h1", "h2", "h3"])["longmemeval-s"]
+        self.assertEqual((got["clusters"], got["other_strata"]["histories"]), (3, 1))
+        with self.assertRaisesRegex(report.PopulationError, "repeats an ID"):
+            analyse(lme, longmemeval_histories=["h1", "h2", "h2"])
+        # the list must be a subset of the held-out histories, and so must the run
+        with self.assertRaisesRegex(report.PopulationError, "listed histories are not held-out"):
+            analyse(lme, longmemeval_histories=["h1", "h2", "dev-1"])
+        with self.assertRaisesRegex(report.PopulationError, "histories of the run"):
+            analyse(lme, longmemeval_histories=["h1", "h2", "h3"],
+                    registered={**registered, "longmemeval_held_out": ["h1", "h2", "h3"]})
+        locomo = {"locomo": runs["locomo"]}
+        self.assertEqual(analyse(locomo)["locomo"]["verdict"], rules.NOT_ABOVE)
+        self.assertEqual(
+            analyse(locomo, registered={**registered, "locomo_conversations": [
+                "conv-30", "conv-41", "conv-42"]})["locomo"]["reason"],
+            "incomplete: 1 of 3 registered conversations missing (conv-42)")
         with self.assertRaisesRegex(report.PopulationError, "conv-41"):
-            report.analyse_h2c({"locomo": runs["locomo"]}, "registered",
-                               conversations=["conv-30"])
+            analyse(locomo, registered={**registered, "locomo_conversations": ["conv-30"]})
+
+    def test_registered_h2c_probe_run_is_verified(self) -> None:
+        registered = {**REGISTERED, **self.H2C_REGISTERED}
+
+        def refused(pattern: str, **more: object) -> None:
+            run = {"locomo": self.h2c_runs(registered=True, **more)["locomo"]}
+            with self.subTest(pattern=pattern), \
+                    self.assertRaisesRegex(report.PopulationError, pattern):
+                report.analyse_h2c(run, "registered", registered, FROZEN)
+
+        refused("views.state_speaker",
+                edit=lambda c: c["views"].update(state_speaker="user"))
+        refused("views.state_speaker is not recorded",
+                edit=lambda c: c["views"].pop("state_speaker"))
+        refused("arms_config is not recorded", edit=lambda c: c.pop("arms_config"))
+        refused("instantiation_threshold",
+                edit=lambda c: c["views"].update(instantiation_threshold=2))
+        run = self.h2c_runs(registered=True)["locomo"]
+        data = json.loads((run / "run.json").read_text("utf-8"))
+        data["upstream"] = []
+        (run / "run.json").write_text(json.dumps(data), "utf-8")
+        with self.assertRaisesRegex(report.PopulationError, "no upstream"):
+            report.analyse_h2c({"locomo": run}, "registered", registered, FROZEN)
 
     # -- CLI ----------------------------------------------------------------------------------
 
@@ -1056,9 +1470,12 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(result["constants"]["mixed_model"]["grid_points"], 121)
         self.assertEqual(result["software"], {"numpy": "2.5.5", "scipy": "1.18.1"})
         self.assertEqual(result["runs"]["h2-gold"]["run_id"], gold.name)
-        self.assertEqual((result["lists"]["excluded_families"]["entries"],
-                          len(result["lists"]["excluded_families"]["sha256"])), (1, 64))
+        self.assertEqual((result["input_files"]["excluded_families"]["entries"],
+                          len(result["input_files"]["excluded_families"]["sha256"])), (1, 64))
         self.assertIsNone(result["registered_populations"])
+        self.assertEqual(result["registered_tag_commit"],
+                         "075d8a10ade63e0b3e05ae9457ce5b60ab76f2ab")
+        self.assertTrue(result["frozen_files"][cli.LOCOMO_CONFIG]["as_frozen"])
         self.assertEqual([r["analysis"] for r in result["table"]],
                          ["H2a, gold graphs", "H2a, extracted graphs", "H2b, against used_claims",
                           "H2b, against used_claims_patterns"])
@@ -1066,49 +1483,61 @@ class ReportTest(unittest.TestCase):
         self.assertIn("| H2a, gold graphs | 8 | 2 (0); 2 | -0.5000 [-0.5000, -0.5000] |", table)
         self.assertIn("| converged |", table)
         self.assertIn("not available: all differences identical", table)
-        self.assertIn("Soundness check, h2-gold", table)
+        self.assertLess(table.index("Soundness check, h2-gold"), table.index("| Analysis |"))
         with self.assertRaises(SystemExit):
             cli.main(["--scope", "development", "--out", str(out)])
 
-    def test_cli_registered_scope_refuses_dirty_code_and_a_missing_tag(self) -> None:
+    def registered_cli(self, **patches: object):
+        """The git state a registered run needs, mocked."""
+        stack = mock.patch.multiple(
+            cli, tag_commit=mock.Mock(return_value=patches.get("tag", cli.TAG_COMMIT)),
+            tag_is_ancestor=mock.Mock(return_value=patches.get("ancestor", True)))
+        code = mock.patch.object(cli.rundir, "code_state", return_value=CodeState(
+            "0" * 40, bool(patches.get("dirty", False))))
+        return stack, code
+
+    def test_cli_registered_scope_refuses_dirty_code_and_a_wrong_tag(self) -> None:
         argv = ["--scope", "registered", "--out", str(self.root / "never")]
-        with mock.patch.object(cli.rundir, "code_state",
-                               return_value=CodeState("0" * 40, True)), \
-                self.assertRaisesRegex(SystemExit, "uncommitted"):
-            cli.main(argv)
-        clean = mock.patch.object(cli.rundir, "code_state",
-                                  return_value=CodeState("0" * 40, False))
-        with clean, mock.patch.object(cli, "tag_commit", return_value=None), \
-                self.assertRaisesRegex(SystemExit, "tag"):
-            cli.main(argv)
-        with clean, mock.patch.object(cli, "tag_commit", return_value="1" * 40), \
-                mock.patch.object(cli, "tag_is_ancestor", return_value=False), \
-                self.assertRaisesRegex(SystemExit, "ancestor"):
+        for patches, pattern in (({"dirty": True}, "uncommitted"), ({"tag": None}, "tag"),
+                                 ({"tag": "1" * 40}, "registered commit"),
+                                 ({"ancestor": False}, "ancestor")):
+            stack, code = self.registered_cli(**patches)
+            with self.subTest(patches=patches), stack, code, \
+                    self.assertRaisesRegex(SystemExit, pattern):
+                cli.main(argv)
+        stack, code = self.registered_cli()
+        changed = (REGISTERED, FROZEN, {cli.LOCOMO_CONFIG: {"as_frozen": False}})
+        with stack, code, mock.patch.object(cli, "frozen_files", return_value=changed), \
+                self.assertRaisesRegex(SystemExit, "differ from"):
             cli.main(argv)
         self.assertFalse((self.root / "never").exists())
 
-    def test_cli_registered_populations_come_from_the_frozen_configs(self) -> None:
-        got = cli.registered_populations()
-        self.assertEqual(got["locomo_conversations"], CONVERSATIONS)
-        self.assertEqual(len(got["families"]), 15)
-        self.assertIn("restaurant-booking", got["families"])
-        self.assertEqual(sorted(got["sources"]), [cli.LOCOMO_CONFIG, cli.CHANGESEQ_CONFIG])
+    def test_cli_frozen_files(self) -> None:
+        registered, frozen, files = cli.frozen_files()
+        self.assertEqual(registered["locomo_conversations"], CONVERSATIONS)
+        self.assertEqual(len(registered["families"]), 15)
+        self.assertIn("restaurant-booking", registered["families"])
+        self.assertEqual(registered["composition"], {"10": 20, "1": 5, "3": 5, "30": 5})
+        self.assertEqual(len(registered["longmemeval_held_out"]), 402)
+        self.assertEqual(frozen["engines"][GRACE]["writer_model"], provenance.WRITER_MODEL)
+        self.assertEqual(len(frozen["staleness_arms"]), 9)
+        self.assertEqual(len(frozen["manifests"]["locomo"]), 64)
+        self.assertTrue(all(f["as_frozen"] for path, f in files.items()
+                            if path != cli.CHANGESEQ_BINDING))
+        self.assertIsNone(files[cli.CHANGESEQ_BINDING]["as_frozen"])
 
     def test_cli_registered_run_on_synthetic_held_out_fixtures(self) -> None:
         pair = self.locomo_pair(CONVERSATIONS, reads=READS, registered="a")
         out = self.root / "registered"
-        clean = mock.patch.object(cli.rundir, "code_state",
-                                  return_value=CodeState("0" * 40, False))
-        with clean, mock.patch.object(cli, "tag_commit", return_value="1" * 40), \
-                mock.patch.object(cli, "tag_is_ancestor", return_value=True), \
-                mock.patch("sys.stdout"):
+        stack, code = self.registered_cli()
+        with stack, code, mock.patch("sys.stdout"):
             cli.main(["--scope", "registered", "--out", str(out), "--h1a-a", str(pair[0]),
                       str(pair[1])])
         result = json.loads((out / "result.json").read_text("utf-8"))
         a = result["hypotheses"]["H1a"]["settings"]["a"]
         self.assertEqual((a["verdict"], a["rows"]), (rules.SUPPORTED, 1232))
         self.assertEqual(result["registered_populations"]["locomo_conversations"], CONVERSATIONS)
-        self.assertEqual(result["runs"]["h1a-a-grace"]["system"]["not_verified"], [])
+        self.assertEqual(result["runs"]["h1a-a-grace"]["provenance"]["not_verified"], [])
         self.assertEqual(result["hypotheses"]["H2a"]["verdict"], rules.NOT_EVALUATED)
 
 

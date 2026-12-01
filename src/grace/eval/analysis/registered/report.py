@@ -49,37 +49,53 @@ protocol fixes per hypothesis (sections 2, 6, 7, 10), quoted where the code appl
   missing, or two completed runs whose reads do not pair. A run with a cluster that is not
   registered is an error.
 
-`scope="registered"` checks every population by identity against the registered lists (the
-caller passes them: the LoCoMo held-out conversations, the held-out scenario families, the list
-of the 277 LongMemEval-S histories), requires the split `held-out`, the expected benchmark,
-clean code in every input run, and upstream system runs that record the registered engine,
-budget and model. `scope="development"` is for the development runs behind the table of
-section 7: only the split `dev` is accepted, no registered population is applied, and the
-result is labelled as development.
+- H1b population (section 2): "The sequences and the read schedule are those of the development
+  comparison: the primary read schedule (`A20d1`: 20 read points, half of them one message
+  after a change) of the sequences at revision density 10, all 20 sequences per held-out
+  family". In registered scope every read of the score runs must be of the schedule `A20d1`
+  and every sequence of density 10.
 
-Only files of run directories are read here (structure.md): `run.json` and the record files of
-each run, and `run.json` and `resolved-config.yaml` of the runs a score run names as upstream.
+`scope="registered"` checks every population by identity against the registered lists (the
+caller passes them in `registered`: the LoCoMo held-out conversations, the held-out scenario
+families with their composition by revision density, the LongMemEval-S held-out histories),
+requires the split `held-out`, the expected benchmark, clean code in every run, and verifies
+the whole upstream graph of every run (`provenance`) against the frozen files the caller passes
+in `frozen`. `scope="development"` is for the development runs behind the table of section 7:
+only the split `dev` is accepted, no registered population is applied, what cannot be verified
+is listed, and the result is labelled as development.
+
+Only files of run directories are read here (structure.md): the record files of each run, and
+`run.json` and `resolved-config.yaml` of each run and of the runs upstream of it.
 """
 
 from __future__ import annotations
 
 import hashlib
-import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from grace.eval.analysis.metrics.ablation_a import read_jsonl
-from grace.eval.analysis.registered import bootstrap, mixed_model, rules, sensitivity
+from grace.eval.analysis.registered import (
+    bootstrap,
+    mixed_model,
+    provenance,
+    rules,
+    sensitivity,
+)
 from grace.eval.analysis.registered import rows as paired
+from grace.eval.analysis.registered.provenance import (
+    BUDGET_TOKENS,
+    SETTINGS,
+    SPLIT,
+    PopulationError,
+    load_run,
+)
 from grace.eval.analysis.registered.rows import Rows
 
-SCOPES = ("registered", "development")
-SPLIT = {"registered": "held-out", "development": "dev"}
+SCOPES = provenance.SCOPES
 DIRECTION = {"H2a": -1, "H2b": -1, "H2c": 1, "H1a": 1, "H1b": 1}
 H2A_STRATEGIES = ("claim_pattern", "predicate_level")
 H2A_ALONGSIDE = ("claim_pattern_filters", "predicate_level")
@@ -93,22 +109,23 @@ ENGINES = {"H1a": ("configs/engines/grace.yaml", "configs/engines/grace-slots.ya
            "H1b": ("configs/engines/grace.yaml", "configs/engines/rrf.yaml")}
 H1A_STANDALONE = "configs/engines/slot-table.yaml"
 BENCHMARK = {"H1a": "locomo", "H1b": CHANGE_SEQ}
-SETTINGS = {"a": "configs/models/qwen3-32b.yaml", "b": "configs/models/qwen3-8b.yaml"}
-BUDGET_TOKENS = 1024
 EXCLUDED_CONVERSATION = "conv-30"
 # Registered sizes (protocol sections 2, 6 and 10).
 H2_SEQUENCES = 525
 H1A_READS = 1232
 H1A_READS_WITHOUT_CONV_30 = 1151
-H1B_DENSITY, H1B_SEQUENCES_PER_FAMILY = "10", 20
+H1B_DENSITY, H1B_SCHEDULE = "10", "A20d1"
 LONGMEMEVAL_HISTORIES = 277
 SMALL_STRATUM = 100          # "A stratum with fewer than 100 reads is descriptive only"
 ANALYSED = "analysed"
+WITHHELD = rules.BLOCKED
 SENSITIVITY_NOTE = "sensitivity analysis: the registered version decides"
-
-
-class PopulationError(ValueError):
-    """An input is not the registered population, or not of the scope asked for."""
+SIGN_NOTE = ("The sign test over conversations and the co-requirement of H1a can differ on a "
+             "conversation whose difference is close to 0: the co-requirement takes the sign of "
+             "the correctly rounded sum of the stored values of the two systems, the sign test "
+             "the sign of the sum of the row differences, each of which is rounded first.")
+ALONGSIDE_ERRORS = (PopulationError, paired.UnpairedError, paired.InputShapeError,
+                    paired.DuplicateViewError, FileNotFoundError)
 
 
 def constants() -> dict[str, Any]:
@@ -128,18 +145,23 @@ def constants() -> dict[str, Any]:
         "direction": DIRECTION, "h2a_strategies": list(H2A_STRATEGIES),
         "h2a_alongside": list(H2A_ALONGSIDE), "sound_strategies": list(paired.SOUND_STRATEGIES),
         "h2b_strategy": H2B_STRATEGY, "h2b_comparators": H2B_COMPARATORS,
+        "probe": {"arms_config": provenance.ARMS_CONFIG, "schedule": provenance.PROBE_SCHEDULE,
+                  "state_speaker": provenance.STATE_SPEAKER,
+                  "writer_model": provenance.WRITER_MODEL},
         "h2c": {"types": list(paired.H2C_TYPES), "threshold": paired.H2C_THRESHOLD,
                 "without_family": H2C_WITHOUT_FAMILY,
                 "longmemeval_histories": LONGMEMEVAL_HISTORIES},
         "h1a": {"metric": paired.H1A_METRIC, "engines": list(ENGINES["H1a"]),
                 "standalone": H1A_STANDALONE, "reads": H1A_READS,
+                "judge_config": provenance.JUDGE_CONFIG,
                 "excluded_conversation_sensitivity": EXCLUDED_CONVERSATION,
                 "reads_without_excluded_conversation": H1A_READS_WITHOUT_CONV_30},
         "h1b": {"metric": "set-match", "engines": list(ENGINES["H1b"]),
                 "question_types": list(paired.H1B_QUESTION_TYPES), "density": H1B_DENSITY,
-                "sequences_per_family": H1B_SEQUENCES_PER_FAMILY},
+                "schedule": H1B_SCHEDULE},
         "h2_sequences": H2_SEQUENCES, "budget_tokens": BUDGET_TOKENS,
         "model_settings": SETTINGS, "split": SPLIT,
+        "session_cluster_name": "the smallest history ID of the cluster",
     }
 
 
@@ -147,110 +169,15 @@ def constants() -> dict[str, Any]:
 # Run directories
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _run_json(run_dir: Path) -> dict[str, Any]:
-    run_json = Path(run_dir) / "run.json"
-    if not run_json.is_file():
-        raise FileNotFoundError(f"{run_dir}: not a run directory (no run.json)")
-    return json.loads(run_json.read_text(encoding="utf-8"))
-
-
-def load_run(run_dir: Path, files: Sequence[str], scope: str, benchmark: str) -> dict[str, Any]:
-    """`run.json` of a run directory and the checksums of the record files that will be read.
-    Fails before any record is read unless every data entry of the run names the split of the
-    scope (`held-out` or `dev`) and the benchmark of the input; in registered scope also when
-    the run's code was dirty."""
-    if scope not in SCOPES:
-        raise ValueError(f"scope must be one of {SCOPES}")
-    run_dir = Path(run_dir).resolve()
-    data = _run_json(run_dir)
-    entries = data.get("data") or []
-    if not entries:
-        raise PopulationError(f"{run_dir}: run.json names no data")
-    for entry in entries:
-        if "split" not in entry or "benchmark" not in entry:
-            raise PopulationError(f"{run_dir}: a data entry of run.json has no split or no "
-                                  "benchmark")
-        if entry["split"] != SPLIT[scope]:
-            raise PopulationError(f"{run_dir}: scope {scope} accepts only the split "
-                                  f"{SPLIT[scope]!r}; this run names {entry['split']!r}")
-        if entry["benchmark"] != benchmark:
-            raise PopulationError(f"{run_dir}: this input takes a run on {benchmark!r}; this "
-                                  f"run names {entry['benchmark']!r}")
-    if scope == "registered" and data.get("code_dirty") is not False:
-        raise PopulationError(f"{run_dir}: code_dirty is {data.get('code_dirty')!r}; a "
-                              "registered analysis takes only runs of committed code")
-    info = {"path": run_dir.as_posix(), "run_json_sha256": _sha256(run_dir / "run.json"),
-            **{k: data.get(k) for k in ("run_id", "experiment", "stage", "status", "code_sha",
-                                        "code_dirty", "config_path", "config_sha256")},
-            "data": [{k: d.get(k) for k in ("benchmark", "version", "split", "manifest_sha256")}
-                     for d in entries],
-            "upstream": [{"run_id": u.get("run_id"), "path": u.get("path")}
-                         for u in data.get("upstream") or []],
-            "files": {}}
-    if info["status"] == "completed":
-        for name in files:
-            if not (run_dir / name).is_file():
-                raise FileNotFoundError(f"{run_dir}: completed run without {name}")
-            info["files"][name] = _sha256(run_dir / name)
-    return info
-
-
-def load_score_run(run_dir: Path, scope: str, benchmark: str, engine: str, setting: str
-                   ) -> dict[str, Any]:
-    """A score run and what its upstream runs record about the system: engine config, memory
-    budget and answering model (`engine_config`, `budget_tokens`, `model.model_config` of
-    `resolved-config.yaml`). Every upstream is read. A recorded value that is not the registered
-    one is an error. In registered scope every upstream must exist, be completed, be of
-    committed code and have a `resolved-config.yaml`, and each of the three values must be
-    recorded by at least one of them; in development scope what is missing is listed under
-    `not_verified`."""
+def load_score_run(run_dir: Path, scope: str, benchmark: str, engine: str, setting: str,
+                   frozen: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """A score run with its upstream graph verified (`provenance.verify_upstream`): on every
+    system or read run the engine config `engine`, the registered memory budget and the
+    answering model of the model setting."""
     info = load_run(run_dir, ("scores.jsonl",), scope, benchmark)
-    strict = scope == "registered"
-    expected = {"engine_config": engine, "budget_tokens": BUDGET_TOKENS,
-                "model_config": SETTINGS[setting]}
-    found: dict[str, Any] = {}
-    if strict and not info["upstream"]:
-        raise PopulationError(f"{info['path']}: the score run names no upstream run")
-    for upstream in info["upstream"]:
-        path = Path(upstream["path"]) if upstream.get("path") else None
-        resolved = path / "resolved-config.yaml" if path else None
-        if resolved is None or not resolved.is_file():
-            if strict:
-                raise PopulationError(f"{info['path']}: upstream {upstream.get('run_id')} has "
-                                      "no resolved-config.yaml")
-            continue
-        if strict:
-            up = _run_json(path)
-            if up.get("status") != "completed" or up.get("code_dirty") is not False:
-                raise PopulationError(f"{info['path']}: upstream {up.get('run_id')} is "
-                                      f"{up.get('status')!r} with code_dirty "
-                                      f"{up.get('code_dirty')!r}")
-        config = yaml.safe_load(resolved.read_text(encoding="utf-8")) or {}
-        model = config.get("model")
-        recorded = {"engine_config": config.get("engine_config"),
-                    "budget_tokens": config.get("budget_tokens"),
-                    "model_config": model.get("model_config") if isinstance(model, dict) else None}
-        for key, value in recorded.items():
-            if value is None:
-                continue
-            if value != expected[key]:
-                raise PopulationError(f"{info['path']}: upstream {upstream.get('run_id')} "
-                                      f"records {key} = {value!r}; registered for this input: "
-                                      f"{expected[key]!r}")
-            found[key] = value
-    missing = sorted(set(expected) - set(found))
-    if strict and missing:
-        raise PopulationError(f"{info['path']}: no upstream run records {missing}")
-    info["system"] = {**{k: found.get(k) for k in expected}, "expected": expected,
-                      "not_verified": missing}
+    provenance.verify_upstream(info, scope, benchmark, frozen=frozen, system={
+        "engine_config": engine, "budget_tokens": BUDGET_TOKENS,
+        "model_config": SETTINGS[setting]})
     return info
 
 
@@ -292,12 +219,18 @@ def _units(rows: Rows) -> tuple[dict[str, float], dict[str, float], dict[str, st
     return bootstrap.row_units(rows.keys, rows.d, rows.cluster, rows.clusters)
 
 
+def _is_analysed(entry: Mapping[str, Any]) -> bool:
+    return str(entry.get("status", "")).startswith(ANALYSED)
+
+
 def _measure(units: tuple[Mapping[str, float], Mapping[str, float], Mapping[str, str]],
-             test_rows: Rows | None = None, *, threshold: float = 0.0, full: bool = True
-             ) -> dict[str, Any]:
+             test_rows: Rows | None = None, *, threshold: float = 0.0, full: bool = True,
+             direction: int | None = None) -> dict[str, Any]:
     """The registered interval of a ratio of sums over all clusters of the population (a
     cluster without rows is resampled and adds 0 to both sums), the mixed-model test on
-    `test_rows`, and with `full` the per-cluster values and the sensitivity analyses."""
+    `test_rows`, and with `full` the per-cluster values and the sensitivity analyses
+    (leave-one-cluster-out: value and interval only; macro mean: a point value; the sign test
+    with the predicted `direction`)."""
     num, den, clusters = units
     per_cluster = sensitivity.per_cluster(num, den, clusters)
     out: dict[str, Any] = {
@@ -315,7 +248,7 @@ def _measure(units: tuple[Mapping[str, float], Mapping[str, float], Mapping[str,
         out["sensitivity"] = {
             "leave_one_cluster_out": sensitivity.leave_one_cluster_out(num, den, clusters),
             "macro_mean_of_cluster_means": sensitivity.macro_mean(per_cluster),
-            "sign_test_over_clusters": sensitivity.sign_test(per_cluster, threshold)}
+            "sign_test_over_clusters": sensitivity.sign_test(per_cluster, threshold, direction)}
     return out
 
 
@@ -331,6 +264,15 @@ def _guard(analysis: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         return _not_tested(error.summary)
 
 
+def _item(build: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Something reported alongside: an error in its inputs leaves the item "not available" and
+    does not stop the registered analysis."""
+    try:
+        return build()
+    except ALONGSIDE_ERRORS as error:
+        return {"status": f"not available: {type(error).__name__}: {error}"}
+
+
 def _decide(entry: dict[str, Any], hypothesis: str, threshold: float = 0.0) -> dict[str, Any]:
     entry["verdict"] = rules.interval_verdict(entry["bootstrap"]["ci95"], DIRECTION[hypothesis],
                                               threshold)
@@ -341,9 +283,9 @@ def _decide(entry: dict[str, Any], hypothesis: str, threshold: float = 0.0) -> d
 
 def _repeat(rows: Rows, hypothesis: str | None) -> dict[str, Any]:
     """A registered test repeated on a subset, as a sensitivity analysis: interval, test, and
-    the outcome the interval rule would give (no verdict, no statement of agreement)."""
+    the outcome the interval rule would give (never a verdict, no statement of agreement)."""
     entry = _measure(_units(rows), rows, full=False)
-    if hypothesis is not None and entry["status"] == ANALYSED:
+    if hypothesis is not None and _is_analysed(entry):
         entry["outcome_of_the_rule"] = rules.interval_verdict(entry["bootstrap"]["ci95"],
                                                               DIRECTION[hypothesis])
     entry["note"] = SENSITIVITY_NOTE
@@ -351,7 +293,7 @@ def _repeat(rows: Rows, hypothesis: str | None) -> dict[str, Any]:
 
 
 def _strata(rows: Rows, label: str) -> dict[str, Any]:
-    """Each value of a row label as a stratum: counts and an interval, no test and no claim."""
+    """Each value of a row label as a stratum: counts and an interval; no test, no outcome."""
     values = rows.labels[label]
     out = {}
     for value in sorted({str(v) for v in values}):
@@ -377,17 +319,53 @@ def _hypothesis(components: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     return {**rules.combine(verdicts), "components": dict(components)}
 
 
+def _composition(histories: Iterable[str], families: Sequence[str] | None,
+                 composition: Mapping[str, int] | None) -> str | None:
+    """Registered composition of the controlled sequences: per family exactly the registered
+    number of sequences at each registered revision density (from the generation config).
+    A sequence of a density that is not registered, or more sequences than registered, is an
+    error; fewer is "not tested"."""
+    if families is None or composition is None:
+        return None
+    seen: Counter = Counter()
+    for history in histories:
+        match = paired.SEQUENCE_ID.match(history)
+        if not match:
+            raise PopulationError(f"sequence ID {history!r} is not of the generator's form "
+                                  "<family>-rho<density>-L<length>-<index>")
+        if match["family"] not in families:
+            raise PopulationError(f"sequence {history}: {match['family']!r} is not a registered "
+                                  "scenario family")
+        if match["density"] not in composition:
+            raise PopulationError(
+                f"sequence {history}: revision density {match['density']}; registered for this "
+                f"analysis: only {', '.join(sorted(composition, key=float))}")
+        seen[(match["family"], match["density"])] += 1
+    for family in sorted(families):
+        for density in sorted(composition, key=float):
+            short = _count(seen[(family, density)], composition[density],
+                           f"sequences of {family} at density {density}")
+            if short:
+                return short
+    return None
+
+
 # ---------------------------------------------------------------------------------------------
 # H2a and H2b
 
 
 def analyse_h2(gold: Path | None, extracted: Path | None, scope: str,
-               families: Sequence[str] | None = None,
-               excluded_families: Sequence[str] | None = None
+               registered: Mapping[str, Any] | None = None,
+               frozen: Mapping[str, Any] | None = None,
+               excluded_families: Sequence[str] | None = None,
+               soundness_explanation: Mapping[str, Any] | None = None
                ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """H2a (gold and extracted graphs) and H2b (extracted graphs). Returns the two hypothesis
-    entries and the run records. `families`: the registered scenario families (registered
-    scope); `excluded_families`: the families flagged by the audit, for the repeated tests."""
+    entries and the run records. `registered`: the registered populations (registered scope);
+    `excluded_families`: the families flagged by the audit, for the repeated tests;
+    `soundness_explanation`: the file (`path`, `sha256`) that explains a soundness miss and
+    releases the numbers of a run that shows one."""
+    strict = scope == "registered"
     runs: dict[str, Any] = {}
     h2a: dict[str, dict[str, Any]] = {"gold": {"status": rules.NOT_PROVIDED},
                                       "extracted": {"status": rules.NOT_PROVIDED}}
@@ -398,55 +376,74 @@ def analyse_h2(gold: Path | None, extracted: Path | None, scope: str,
             continue
         is_extracted = name == "extracted"
         run = runs[f"h2-{name}"] = load_run(run_dir, ("instances.jsonl",), scope, CHANGE_SEQ)
+        provenance.verify_upstream(run, scope, CHANGE_SEQ, frozen=frozen,
+                                   needs_upstream=is_extracted)
+        provenance.verify_probe(run, scope, "replay", frozen)
+        provenance.verify_manifest([run], scope, CHANGE_SEQ, frozen)
         targets = [("H2a", h2a, name, H2A_STRATEGIES)] + (
             [("H2b", h2b, c, (H2B_STRATEGY, arm)) for c, arm in H2B_COMPARATORS.items()]
             if is_extracted else [])
         reason = _incomplete([run])
-        blocked = None
+        withheld = status = None
         if not reason:
             instances = read_jsonl(Path(run["path"]) / "instances.jsonl")
             paired.check_kind(instances, extracted=is_extracted)
+            found = paired.schedules(instances)
+            if found != [provenance.PROBE_SCHEDULE]:
+                message = (f"the instances are of the read schedules {found}; registered: "
+                           f"{provenance.PROBE_SCHEDULE}")
+                if strict:
+                    raise PopulationError(f"{run['path']}: {message}")
+                run["provenance"]["not_verified"].append(message)
             misses = paired.soundness(instances, extracted=is_extracted)
             run["soundness"] = {"misses_against_requery": misses,
                                 "ok": not any(misses.values())}
-            if scope == "registered" and any(misses.values()):
-                blocked = {"status": rules.BLOCKED, "verdict": rules.BLOCKED,
-                           "reason": "strategies that cannot miss by construction show misses "
-                                     f"against re-query: {misses}; a miss is a bug, to be "
-                                     "explained before any number is read"}
+            if strict and any(misses.values()):
+                if soundness_explanation is None:
+                    withheld = {"status": WITHHELD, "verdict": WITHHELD,
+                                "reason": "strategies that cannot miss by construction show "
+                                          f"misses against re-query: {misses}; a miss is a "
+                                          "bug, to be explained before any number is read"}
+                else:
+                    status = (f"{ANALYSED}; soundness check failed, explained in "
+                              f"{Path(soundness_explanation['path']).name}")
+                    run["soundness"]["explanation"] = dict(soundness_explanation)
         for hypothesis, entries, key, (first, second) in targets:
-            if reason or blocked:
-                entries[key] = dict(blocked or _not_tested(reason))
+            if reason or withheld:
+                entries[key] = dict(withheld or _not_tested(reason))
             else:
                 entries[key] = _guard(partial(
                     _h2_component, hypothesis, instances, first, second, is_extracted, scope,
-                    families, excluded_families))
+                    registered, excluded_families))
+                if status and _is_analysed(entries[key]):
+                    entries[key]["status"] = status
             entries[key]["run"] = run["run_id"]
     return _hypothesis(h2a), _hypothesis(h2b), runs
 
 
 def _h2_component(hypothesis: str, instances: Sequence[Mapping[str, Any]], first: str,
-                  second: str, extracted: bool, scope: str, families: Sequence[str] | None,
-                  excluded: Sequence[str] | None) -> dict[str, Any]:
+                  second: str, extracted: bool, scope: str,
+                  registered: Mapping[str, Any] | None, excluded: Sequence[str] | None
+                  ) -> dict[str, Any]:
     if hypothesis == "H2a":
         rows = paired.h2a_rows(instances, first, second, extracted=extracted)
     else:
         rows = paired.h2b_rows(instances, first, second)
-    registered = scope == "registered"
+    strict = scope == "registered"
+    families = registered["families"] if strict else None
     short = (_missing(rows.clusters, families, "scenario families")
-             or _count(len(rows.histories), H2_SEQUENCES if registered else None, "sequences"))
+             or _composition(rows.histories, families,
+                             registered["composition"] if strict else None)
+             or _count(len(rows.histories), H2_SEQUENCES if strict else None, "sequences"))
     if short:
         return _not_tested(short)
-    if registered and None in rows.labels["density"]:
-        raise PopulationError("a sequence ID is not of the generator's form "
-                              "<family>-rho<density>-L<length>-<index>")
-    entry = _decide({**_measure(_units(rows), rows), "contrast": f"{first} - {second}",
-                     "population": rows.detail}, hypothesis)
+    entry = _decide({**_measure(_units(rows), rows, direction=DIRECTION[hypothesis]),
+                     "contrast": f"{first} - {second}", "population": rows.detail}, hypothesis)
     entry["strata"] = {"revision_density": _strata(rows, "density")}
     if hypothesis == "H2b":
         entry["strata"]["staleness_by_event_log"] = _strata(rows, "staleness")
     else:
-        entry["alongside"] = {" - ".join(H2A_ALONGSIDE): _guard(
+        entry["alongside"] = {" - ".join(H2A_ALONGSIDE): _item(
             lambda: _alongside(paired.h2a_rows(instances, *H2A_ALONGSIDE, extracted=extracted)))}
     repeated = _without_families(rows, excluded, hypothesis)
     if repeated is not None:
@@ -479,20 +476,23 @@ def _share(events: Sequence[Mapping[str, Any]], histories: Iterable[str], benchm
     names = list(histories)
     rows, counts = paired.h2c_events(events, names, benchmark)
     _, without = paired.h2c_events(events, names, benchmark, without_family=H2C_WITHOUT_FAMILY)
-    return {**_measure(_share_units(counts), threshold=paired.H2C_THRESHOLD, full=full),
+    return {**_measure(_share_units(counts), threshold=paired.H2C_THRESHOLD, full=full,
+                       direction=DIRECTION["H2c"]),
             "population": rows.detail,
             "without_count_family": _measure(_share_units(without), full=False)}
 
 
 def analyse_h2c(run_dirs: Mapping[str, Path | None], scope: str,
-                conversations: Sequence[str] | None = None,
-                longmemeval_histories: Sequence[str] | None = None
+                registered: Mapping[str, Any] | None = None,
+                frozen: Mapping[str, Any] | None = None,
+                longmemeval_histories: Sequence[str] | None = None,
+                longmemeval_sessions: Mapping[str, Sequence[str]] | None = None
                 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """H2c per benchmark. `conversations`: the registered LoCoMo conversations (registered
-    scope). `longmemeval_histories`: the histories of the tested share; required in registered
-    scope, where it must list 277; without it (development) every history of the run is
-    tested."""
-    registered = scope == "registered"
+    """H2c per benchmark. `longmemeval_histories`: the histories of the tested share; required
+    in registered scope, where it must list 277 held-out histories; without it (development)
+    every history of the run is tested. `longmemeval_sessions`: history -> session IDs, for the
+    clusters of histories that share a session."""
+    strict = scope == "registered"
     runs: dict[str, Any] = {}
     components: dict[str, dict[str, Any]] = {}
     for benchmark in H2C_BENCHMARKS:
@@ -502,6 +502,9 @@ def analyse_h2c(run_dirs: Mapping[str, Path | None], scope: str,
             continue
         run = runs[f"h2c-{benchmark}"] = load_run(run_dir, ("events.jsonl", "histories.jsonl"),
                                                   scope, benchmark)
+        provenance.verify_upstream(run, scope, benchmark, frozen=frozen)
+        provenance.verify_probe(run, scope, "natural", frozen)
+        provenance.verify_manifest([run], scope, benchmark, frozen)
         reason = _incomplete([run])
         if reason:
             components[benchmark] = {**_not_tested(reason), "run": run["run_id"]}
@@ -511,20 +514,42 @@ def analyse_h2c(run_dirs: Mapping[str, Path | None], scope: str,
                                        benchmark)
         if not records:
             raise PopulationError(f"{run['path']}: no history of {benchmark}")
+        paired.h2c_events(events, [], benchmark, known=records)     # every event has a history
         if benchmark == "longmemeval-s":
-            entry = _h2c_longmemeval(events, records, registered, longmemeval_histories)
+            entry = _h2c_longmemeval(events, records, strict, registered,
+                                     longmemeval_histories, longmemeval_sessions)
         else:
-            entry = _h2c_locomo(events, records, conversations)
+            entry = _h2c_locomo(events, records,
+                                registered["locomo_conversations"] if strict else None)
         components[benchmark] = {**entry, "run": run["run_id"]}
     return _hypothesis(components), runs
 
 
+def _sessions(records: Mapping[str, Mapping[str, Any]], tested: Sequence[str],
+              given: Mapping[str, Sequence[str]] | None) -> dict[str, list[str]] | None:
+    """Session IDs per tested history: from the file given, from `session_ids` of
+    `histories.jsonl`, or from both when they agree. None when neither has them."""
+    recorded = ({h: list(records[h]["session_ids"]) for h in tested}
+                if all("session_ids" in records[h] for h in tested) else None)
+    if given is None:
+        return recorded
+    absent = sorted(set(tested) - set(given))
+    if absent:
+        raise PopulationError(f"the file of session IDs lacks {len(absent)} tested histories, "
+                              f"for example {absent[:3]}")
+    listed = {h: list(given[h]) for h in tested}
+    if recorded is not None and any(sorted(recorded[h]) != sorted(listed[h]) for h in tested):
+        raise PopulationError("the session IDs of histories.jsonl and of the file given differ")
+    return listed
+
+
 def _h2c_longmemeval(events: Sequence[Mapping[str, Any]],
-                     records: Mapping[str, Mapping[str, Any]], registered: bool,
-                     listed: Sequence[str] | None) -> dict[str, Any]:
+                     records: Mapping[str, Mapping[str, Any]], strict: bool,
+                     registered: Mapping[str, Any] | None, listed: Sequence[str] | None,
+                     sessions: Mapping[str, Sequence[str]] | None) -> dict[str, Any]:
     benchmark = "longmemeval-s"
     if listed is None:
-        if registered:
+        if strict:
             raise PopulationError("the registered H2c analysis needs the list of the 277 "
                                   "LongMemEval-S histories of the three main-text strata")
         tested = sorted(records)
@@ -532,9 +557,18 @@ def _h2c_longmemeval(events: Sequence[Mapping[str, Any]],
         tested = sorted(set(listed))
         if len(tested) != len(listed):
             raise PopulationError("the list of LongMemEval-S histories repeats an ID")
-        if registered and len(tested) != LONGMEMEVAL_HISTORIES:
-            raise PopulationError(f"the list of LongMemEval-S histories has {len(tested)} IDs; "
-                                  f"{LONGMEMEVAL_HISTORIES} are registered")
+        if strict:
+            if len(tested) != LONGMEMEVAL_HISTORIES:
+                raise PopulationError(f"the list of LongMemEval-S histories has {len(tested)} "
+                                      f"IDs; {LONGMEMEVAL_HISTORIES} are registered")
+            foreign = sorted(set(tested) - set(registered["longmemeval_held_out"]))
+            if foreign:
+                raise PopulationError(f"{len(foreign)} listed histories are not held-out "
+                                      f"histories of LongMemEval-S, for example {foreign[:3]}")
+            other = sorted(set(records) - set(registered["longmemeval_held_out"]))
+            if other:
+                raise PopulationError(f"{len(other)} histories of the run are not held-out "
+                                      f"histories of LongMemEval-S, for example {other[:3]}")
         absent = sorted(set(tested) - set(records))
         if absent:
             return _not_tested(f"incomplete: {len(absent)} of {len(tested)} listed histories "
@@ -543,7 +577,8 @@ def _h2c_longmemeval(events: Sequence[Mapping[str, Any]],
     rows, counts = paired.h2c_events(events, tested, benchmark)
     if not rows.keys:
         raise PopulationError("no answer-stale event in the tested LongMemEval-S histories")
-    entry = _decide({**_measure(_share_units(counts), rows, threshold=paired.H2C_THRESHOLD),
+    entry = _decide({**_measure(_share_units(counts), rows, threshold=paired.H2C_THRESHOLD,
+                                direction=DIRECTION["H2c"]),
                      "threshold": paired.H2C_THRESHOLD, "population": rows.detail,
                      "history_ids_sha256": hashlib.sha256(
                          "\n".join(tested).encode("utf-8")).hexdigest()},
@@ -557,18 +592,20 @@ def _h2c_longmemeval(events: Sequence[Mapping[str, Any]],
                               "note": "histories outside the tested list: reported separately, "
                                       "never pooled into the tested share"}
                              if others else {"histories": 0})
-    joined = paired.session_clusters({h: records[h] for h in tested})
-    if joined is None:
+    session_ids = _sessions(records, tested, sessions)
+    if session_ids is None:
         entry["session_clusters"] = {
-            "status": "not available: histories.jsonl carries no `session_ids` per history; "
-                      "the clusters of histories that share a session cannot be formed from "
-                      "the run files"}
+            "status": "not available: neither a file of session IDs nor `session_ids` in "
+                      "histories.jsonl; the clusters of histories that share a session cannot "
+                      "be formed"}
     else:
+        joined = paired.session_clusters(session_ids)
         sizes = Counter(joined.values())
         entry["session_clusters"] = {
             **_measure(_share_units(counts, joined), full=False),
             "largest_cluster_histories": max(sizes.values()),
             "most_histories_in_one_cluster": max(sizes.values()) > len(tested) / 2,
+            "cluster_name": "the smallest history ID of the cluster",
             "note": SENSITIVITY_NOTE}
     return entry
 
@@ -580,14 +617,17 @@ def _h2c_locomo(events: Sequence[Mapping[str, Any]], records: Mapping[str, Mappi
         return _not_tested(short)
     names = sorted(records)
     entry = {**_share(events, names, "locomo", full=True), "threshold": paired.H2C_THRESHOLD}
-    if entry["status"] != ANALYSED:
+    if not _is_analysed(entry):
         raise PopulationError("no answer-stale event in the LoCoMo conversations")
+    if conversations is not None and entry["clusters_without_rows"]:
+        raise PopulationError("LoCoMo conversations without an answer-stale event: "
+                              f"{entry['clusters_without_rows']}")
     entry["verdict"] = rules.point_outcome(entry["bootstrap"]["value"], paired.H2C_THRESHOLD)
     entry["note"] = ("8 clusters: read from the point estimate; the interval is reported and "
                      "is not a test; no mixed-model test")
     if EXCLUDED_CONVERSATION in records:
         rest = _share(events, [h for h in names if h != EXCLUDED_CONVERSATION], "locomo")
-        if rest["status"] == ANALYSED:
+        if _is_analysed(rest):
             rest["outcome_of_the_rule"] = rules.point_outcome(rest["bootstrap"]["value"],
                                                               paired.H2C_THRESHOLD)
         entry["without_conv_30"] = {**rest, "note": SENSITIVITY_NOTE}
@@ -602,17 +642,17 @@ def _h2c_locomo(events: Sequence[Mapping[str, Any]], records: Mapping[str, Mappi
 
 
 def analyse_h1(hypothesis: str, pairs: Mapping[str, Sequence[Path] | None], scope: str, *,
-               clusters: Sequence[str] | None = None,
+               registered: Mapping[str, Any] | None = None,
+               frozen: Mapping[str, Any] | None = None,
                excluded_families: Sequence[str] | None = None,
                standalone: Mapping[str, Path | None] | None = None,
                judge: Mapping[str, Sequence[Path] | None] | None = None,
                audited: Sequence[str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """H1a or H1b per model setting; `pairs`: setting -> (score run of GRACE, score run of the
-    comparator). No verdict over the settings. `clusters`: the registered conversations (H1a)
-    or scenario families (H1b), in registered scope. H1b: `excluded_families` (audit). H1a:
-    `standalone` (setting -> score run of the standalone slot table), `judge` (setting -> judge
-    score runs of GRACE and of the comparator), `audited` (IDs of the audited questions: the
-    part of a read ID before `@`)."""
+    comparator). No verdict over the settings. `registered`: the registered populations
+    (registered scope). H1b: `excluded_families` (audit). H1a: `standalone` (setting -> score
+    run of the standalone slot table), `judge` (setting -> judge score runs of GRACE and of the
+    comparator), `audited` (IDs of the audited questions: the part of a read ID before `@`)."""
     runs: dict[str, Any] = {}
     settings: dict[str, dict[str, Any]] = {}
     names = ENGINES[hypothesis]
@@ -622,33 +662,26 @@ def analyse_h1(hypothesis: str, pairs: Mapping[str, Sequence[Path] | None], scop
         if pair is None:
             settings[setting] = {"status": rules.NOT_PROVIDED}
             continue
-        loaded = [load_score_run(run_dir, scope, benchmark, engine, setting)
+        loaded = [load_score_run(run_dir, scope, benchmark, engine, setting, frozen)
                   for run_dir, engine in zip(pair, names, strict=True)]
+        provenance.verify_manifest(loaded, scope, benchmark, frozen)
         for run, role in zip(loaded, ("grace", "comparator"), strict=True):
             runs[f"{hypothesis.lower()}-{setting}-{role}"] = run
         reason = _incomplete(loaded)
         if reason:
             settings[setting] = {**_not_tested(reason), "runs": [r["run_id"] for r in loaded]}
             continue
-        extra: dict[str, dict[str, Any]] = {}
-        if hypothesis == "H1a":
-            for role, given, files in (("standalone", standalone, 1), ("judge", judge, 2)):
-                more = (given or {}).get(setting)
-                if more is None:
-                    continue
-                engines = (H1A_STANDALONE,) if files == 1 else names
-                paths = (more,) if files == 1 else tuple(more)
-                for i, (run_dir, engine) in enumerate(zip(paths, engines, strict=True)):
-                    key = f"h1a-{setting}-{role}" + ("" if files == 1 else f"-{i + 1}")
-                    extra[key] = runs[key] = load_score_run(run_dir, scope, benchmark, engine,
-                                                            setting)
-        settings[setting] = _guard(lambda s=setting, runs_=loaded, more=extra: _h1_setting(
-            hypothesis, s, runs_, more, scope, clusters, excluded_families, audited))
+        more = {"standalone": (standalone or {}).get(setting),
+                "judge": (judge or {}).get(setting)} if hypothesis == "H1a" else {}
+        settings[setting] = _guard(partial(
+            _h1_setting, hypothesis, setting, loaded, more, runs, scope, registered, frozen,
+            excluded_families, audited))
         settings[setting]["runs"] = [r["run_id"] for r in loaded]
     out = {"settings": settings,
            "note": "one result per model setting; the settings are not combined"}
     if hypothesis == "H1a":
         out["label_note"] = rules.H1A_LABEL_NOTE
+        out["sign_test_note"] = SIGN_NOTE
     return out, runs
 
 
@@ -657,39 +690,39 @@ def _scores(run: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _h1_setting(hypothesis: str, setting: str, loaded: Sequence[Mapping[str, Any]],
-                extra: Mapping[str, Mapping[str, Any]], scope: str,
-                clusters: Sequence[str] | None, excluded: Sequence[str] | None,
-                audited: Sequence[str] | None) -> dict[str, Any]:
+                more: Mapping[str, Any], runs: dict[str, Any], scope: str,
+                registered: Mapping[str, Any] | None, frozen: Mapping[str, Any] | None,
+                excluded: Sequence[str] | None, audited: Sequence[str] | None) -> dict[str, Any]:
     names = ENGINES[hypothesis]
-    registered = scope == "registered"
+    strict = scope == "registered"
     grace = paired.read_values(_scores(loaded[0]), hypothesis)
-    rows = paired.read_rows(grace, paired.read_values(_scores(loaded[1]), hypothesis), names)
+    other = paired.read_values(_scores(loaded[1]), hypothesis)
+    rows = paired.read_rows(grace, other, names)
     if hypothesis == "H1a":
-        short = (_missing(rows.histories, clusters, "conversations")
-                 or _count(len(rows.keys), H1A_READS if registered else None, "reads"))
-        if registered and not short:
+        short = (_missing(rows.histories, registered["locomo_conversations"] if strict else None,
+                          "conversations")
+                 or _count(len(rows.keys), H1A_READS if strict else None, "reads"))
+        if strict and not short:
             _check_end_of_history(rows)
     else:
-        short = _missing(rows.clusters, clusters, "scenario families")
-        if registered and not short:
-            short = _check_h1b_sequences(rows)
+        families = registered["families"] if strict else None
+        short = _missing(rows.clusters, families, "scenario families")
+        if strict:
+            found = sorted(grace.schedules | other.schedules)
+            if found != [H1B_SCHEDULE]:
+                raise PopulationError(f"reads of the read schedules {found}; H1b is registered "
+                                      f"on the schedule {H1B_SCHEDULE} only")
+            short = short or _composition(
+                rows.histories, families,
+                {H1B_DENSITY: registered["composition"][H1B_DENSITY]})
     if short:
         return _not_tested(short)
-    entry = {**_measure(_units(rows), rows), "contrast": " - ".join(names),
-             "mean": rows.detail["mean"]}
+    direction = DIRECTION[hypothesis] if hypothesis == "H1a" or setting == "b" else None
+    entry = {**_measure(_units(rows), rows, direction=direction),
+             "contrast": " - ".join(names), "mean": rows.detail["mean"]}
     if hypothesis == "H1a":
-        _h1a(entry, rows, registered, audited)
-        for key, run in extra.items():
-            role = key.split("-")[2]
-            if role == "standalone":
-                entry.setdefault("alongside", {})["standalone_slot_table"] = _guard(
-                    lambda r=run: _alongside(paired.read_rows(
-                        grace, paired.read_values(_scores(r), "H1a"),
-                        (names[0], H1A_STANDALONE))))
-        judges = [run for key, run in sorted(extra.items()) if "-judge-" in key]
-        if judges:
-            entry.setdefault("alongside", {})["blind_judge_accuracy"] = _guard(
-                lambda: _judge(judges, names))
+        _h1a(entry, rows, strict, audited)
+        _h1a_alongside(entry, grace, setting, loaded[0], more, runs, scope, frozen)
     elif setting == "b":
         _decide(entry, hypothesis)
     else:
@@ -723,28 +756,6 @@ def _check_end_of_history(rows: Rows) -> None:
         raise PopulationError("a question is read more than once")
 
 
-def _check_h1b_sequences(rows: Rows) -> str | None:
-    """Registered H1b: per family exactly 20 sequences, all at revision density 10."""
-    per_family: Counter = Counter()
-    for history in rows.histories:
-        match = paired.SEQUENCE_ID.match(history)
-        if not match:
-            raise PopulationError(f"sequence ID {history!r} is not of the generator's form")
-        if match["density"] != H1B_DENSITY:
-            raise PopulationError(f"sequence {history}: revision density {match['density']}; "
-                                  f"H1b is registered on density {H1B_DENSITY}")
-        per_family[match["family"]] += 1
-    if set(per_family) != set(rows.clusters):
-        raise PopulationError("the families of the sequence IDs are not the families of the "
-                              "reads")
-    for family in sorted(per_family):
-        short = _count(per_family[family], H1B_SEQUENCES_PER_FAMILY,
-                       f"sequences of {family}")
-        if short:
-            return short
-    return None
-
-
 def _pairs(rows: Rows) -> dict[str, list[tuple[float, float]]]:
     by: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for c, a, b in zip(rows.cluster, rows.labels["first"], rows.labels["second"], strict=True):
@@ -756,17 +767,19 @@ def _h1a_version(rows: Rows) -> dict[str, Any]:
     """Interval, co-requirement and test of H1a on a subset, with the outcome of the rule."""
     entry = _measure(_units(rows), rows, full=False)
     entry["co_requirement"] = rules.co_requirement(rules.conversation_differences(_pairs(rows)))
-    if entry["status"] == ANALYSED:
+    if _is_analysed(entry):
         entry["outcome_of_the_rule"] = rules.h1a_verdict(entry["bootstrap"]["ci95"],
                                                          entry["co_requirement"])
     entry["note"] = SENSITIVITY_NOTE + "; no statement of agreement is made for this version"
     return entry
 
 
-def _h1a(entry: dict[str, Any], rows: Rows, registered: bool, audited: Sequence[str] | None
+def _h1a(entry: dict[str, Any], rows: Rows, strict: bool, audited: Sequence[str] | None
          ) -> None:
     """The stricter rule of H1a, the version without conv-30 and the version without the
     audited questions."""
+    if strict and entry["clusters_without_rows"]:
+        raise PopulationError(f"conversations without a read: {entry['clusters_without_rows']}")
     differences = rules.conversation_differences(_pairs(rows))
     entry["conversation_differences"] = differences
     entry["co_requirement"] = rules.co_requirement(differences)
@@ -775,72 +788,129 @@ def _h1a(entry: dict[str, Any], rows: Rows, registered: bool, audited: Sequence[
                                          DIRECTION["H1a"])
     if EXCLUDED_CONVERSATION in rows.clusters:
         rest = rows.without_clusters([EXCLUDED_CONVERSATION])
-        if registered and len(rest.keys) != H1A_READS_WITHOUT_CONV_30:
+        if strict and len(rest.keys) != H1A_READS_WITHOUT_CONV_30:
             raise PopulationError(f"{len(rest.keys)} reads without {EXCLUDED_CONVERSATION}; "
                                   f"{H1A_READS_WITHOUT_CONV_30} are registered")
         entry["without_conv_30"] = _h1a_version(rest)
+        if strict and entry["without_conv_30"]["co_requirement"]["conversations"] != 7:
+            raise PopulationError("the version without conv-30 does not have 7 conversations "
+                                  "with reads")
     else:
         entry["without_conv_30"] = {
             "status": f"not applicable: {EXCLUDED_CONVERSATION} is not among the "
                       "conversations of the runs"}
     if audited is not None:
-        listed = set(audited)
-        hit = [k.rpartition("@")[0] in listed for k in rows.keys]
-        entry["without_audited_questions"] = {
-            "audited_questions_listed": len(listed), "audited_questions_in_the_runs": sum(hit),
+        entry["without_audited_questions"] = _without_audited(rows, audited)
+
+
+def _without_audited(rows: Rows, audited: Sequence[str]) -> dict[str, Any]:
+    """H1a without the audited questions. An audited question of a conversation of the runs
+    that matches no read is an error, and so is a list that matches no read at all."""
+    listed = set(audited)
+    questions = {k.rpartition("@")[0] for k in rows.keys}
+    unmatched = sorted(q for q in listed - questions if q.split(":")[0] in rows.clusters)
+    if unmatched:
+        raise PopulationError(f"{len(unmatched)} audited questions of conversations of the "
+                              f"runs match no read, for example {unmatched[:3]}")
+    hit = [k.rpartition("@")[0] in listed for k in rows.keys]
+    if not any(hit):
+        raise PopulationError("the list of audited questions matches no read")
+    return {"audited_questions_listed": len(listed), "audited_questions_in_the_runs": sum(hit),
             **_h1a_version(rows.subset(lambda i: not hit[i]))}
 
 
-def _judge(judges: Sequence[Mapping[str, Any]], names: Sequence[str]) -> dict[str, Any]:
-    """Blind-judge accuracy, GRACE minus the comparator. A read whose judgement could not be
-    parsed leaves the denominator and is counted. When such a read is left out for one system
-    only, the protocol's two rules collide (it leaves the denominator; a paired analysis must
-    not drop an unpaired row): the difference is then not computed."""
-    first, second = (paired.judge_values(_scores(run)) for run in judges)
+def _h1a_alongside(entry: dict[str, Any], grace: paired.Reads, setting: str,
+                   grace_run: Mapping[str, Any], more: Mapping[str, Any], runs: dict[str, Any],
+                   scope: str, frozen: Mapping[str, Any] | None) -> None:
+    """The standalone slot table and blind-judge accuracy, reported alongside H1a. An error in
+    one of these inputs leaves that item "not available"."""
+    names = ENGINES["H1a"]
+
+    def standalone() -> dict[str, Any]:
+        run = load_score_run(more["standalone"], scope, "locomo", H1A_STANDALONE, setting,
+                             frozen)
+        runs[f"h1a-{setting}-standalone"] = run
+        provenance.verify_manifest([grace_run, run], scope, "locomo", frozen)
+        return _alongside(paired.read_rows(grace, paired.read_values(_scores(run), "H1a"),
+                                           (names[0], H1A_STANDALONE)))
+
+    def judged() -> dict[str, Any]:
+        loaded = []
+        for i, (run_dir, engine) in enumerate(zip(more["judge"], names, strict=True)):
+            run = load_score_run(run_dir, scope, "locomo", engine, setting, frozen)
+            if "judge" not in {n["stage"] for n in run["provenance"]["nodes"]}:
+                message = "no judge run in the upstream graph of the judge score run"
+                if scope == "registered":
+                    raise PopulationError(f"{run['path']}: {message}")
+                run["provenance"]["not_verified"].append(message)
+            runs[f"h1a-{setting}-judge-{i + 1}"] = run
+            loaded.append(run)
+        provenance.verify_manifest(loaded, scope, "locomo", frozen)
+        return _judge([paired.judge_values(_scores(run)) for run in loaded], names)
+
+    if more.get("standalone") is not None:
+        entry.setdefault("alongside", {})["standalone_slot_table"] = _item(standalone)
+    if more.get("judge") is not None:
+        entry.setdefault("alongside", {})["blind_judge_accuracy"] = _item(judged)
+
+
+def _judge(reads: Sequence[paired.Reads], names: Sequence[str]) -> dict[str, Any]:
+    """Blind-judge accuracy. Each system's accuracy on its own denominator, with the number of
+    judgements that could not be parsed and left the denominator. The paired difference and its
+    interval only when the reads left out are the same for both systems."""
+    first, second = reads
+    out: dict[str, Any] = {"status": ANALYSED, "accuracy": {}}
+    for name, system in zip(names, reads, strict=True):
+        values = [v[0] for v in system.values.values()]
+        out["accuracy"][name] = {"value": sum(values) / len(values) if values else None,
+                                 "reads": len(values),
+                                 "judgements_left_out": len(system.left_out)}
     if first.left_out != second.left_out:
-        one_sided = first.left_out ^ second.left_out
-        return {"status": f"not computed: {len(one_sided)} reads have an unparsable judgement "
-                          "for one system only; the protocol does not say how a paired "
-                          "difference treats them",
-                "judgements_left_out": {names[0]: len(first.left_out),
-                                        names[1]: len(second.left_out)}}
-    return {**_alongside(paired.read_rows(first, second, names)),
-            "judgements_left_out": len(first.left_out)}
+        out["paired_difference"] = {
+            "status": "paired difference not computed",
+            "reads_left_out_for_one_system_only": len(first.left_out ^ second.left_out)}
+    else:
+        out["paired_difference"] = _alongside(paired.read_rows(first, second, names))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------
 # Everything, and the table
 
 
-def analyse(inputs: Mapping[str, Any], scope: str,
-            registered: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def analyse(inputs: Mapping[str, Any], scope: str, registered: Mapping[str, Any] | None = None,
+            frozen: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """All hypotheses.
 
     `inputs`: `h2a_gold`, `h2_extracted`, `h2c_longmemeval`, `h2c_locomo` (a run directory or
     None each); `h1a`, `h1b` (setting -> two score run directories); `h1a_standalone` (setting
-    -> one score run), `h1a_judge` (setting -> two judge score runs); and the lists
-    `longmemeval_histories`, `excluded_families`, `locomo_audited` (or None).
-    `registered` (required in registered scope): `locomo_conversations` and `families`, the
-    registered populations."""
+    -> one score run), `h1a_judge` (setting -> two judge score runs); the lists
+    `longmemeval_histories`, `excluded_families`, `locomo_audited`; the mapping
+    `longmemeval_sessions`; and `soundness_explanation` (`path`, `sha256`); each may be None.
+    `registered` (required in registered scope): `locomo_conversations`, `families`,
+    `composition` (revision density -> sequences per family) and `longmemeval_held_out`.
+    `frozen` (required in registered scope): `engines` (engine config path -> its content),
+    `staleness_arms`, `judge` (`sha256`, `content`) and `manifests` (benchmark -> the data
+    manifest its config binds)."""
     software = mixed_model.check_software()
-    if scope == "registered" and registered is None:
-        raise PopulationError("the registered scope needs the registered populations")
-    population = registered if scope == "registered" else None
-    conversations = population["locomo_conversations"] if population else None
-    families = population["families"] if population else None
+    if scope == "registered" and (registered is None or frozen is None):
+        raise PopulationError("the registered scope needs the registered populations and the "
+                              "frozen file contents")
     excluded = inputs.get("excluded_families")
     h2a, h2b, runs = analyse_h2(inputs.get("h2a_gold"), inputs.get("h2_extracted"), scope,
-                                families, excluded)
+                                registered, frozen, excluded,
+                                inputs.get("soundness_explanation"))
     h2c, more = analyse_h2c({"longmemeval-s": inputs.get("h2c_longmemeval"),
-                             "locomo": inputs.get("h2c_locomo")}, scope, conversations,
-                            inputs.get("longmemeval_histories"))
+                             "locomo": inputs.get("h2c_locomo")}, scope, registered, frozen,
+                            inputs.get("longmemeval_histories"),
+                            inputs.get("longmemeval_sessions"))
     runs.update(more)
-    h1a, more = analyse_h1("H1a", inputs.get("h1a") or {}, scope, clusters=conversations,
-                           standalone=inputs.get("h1a_standalone"),
+    h1a, more = analyse_h1("H1a", inputs.get("h1a") or {}, scope, registered=registered,
+                           frozen=frozen, standalone=inputs.get("h1a_standalone"),
                            judge=inputs.get("h1a_judge"), audited=inputs.get("locomo_audited"))
     runs.update(more)
-    h1b, more = analyse_h1("H1b", inputs.get("h1b") or {}, scope, clusters=families,
-                           excluded_families=excluded)
+    h1b, more = analyse_h1("H1b", inputs.get("h1b") or {}, scope, registered=registered,
+                           frozen=frozen, excluded_families=excluded)
     runs.update(more)
     hypotheses = {"H2a": h2a, "H2b": h2b, "H2c": h2c, "H1a": h1a, "H1b": h1b}
     return {"protocol": "docs/research/preregistration.md, sections 2, 6, 7 and 10",
@@ -853,10 +923,14 @@ def analyse(inputs: Mapping[str, Any], scope: str,
 
 
 def _row(label: str, entry: Mapping[str, Any], *, offset: float = 0.0) -> dict[str, Any]:
+    """One table row. A subset version carries `outcome_of_the_rule` and never `verdict`."""
     row: dict[str, Any] = {"analysis": label, "status": entry["status"],
-                           "verdict": entry.get("verdict") or entry.get("outcome_of_the_rule"),
                            "reason": entry.get("reason")}
-    if entry["status"] != ANALYSED:
+    if "outcome_of_the_rule" in entry:
+        row["outcome_of_the_rule"] = entry["outcome_of_the_rule"]
+    else:
+        row["verdict"] = entry.get("verdict")
+    if not _is_analysed(entry):
         return row
     test = entry.get("mixed_model")
     row.update({"rows": entry["rows"], "clusters": entry["clusters"],
@@ -889,35 +963,45 @@ def table_rows(hypotheses: Mapping[str, Any]) -> list[dict[str, Any]]:
     for key, entry in hypotheses["H2c"]["components"].items():
         out.append(_row(f"H2c, {H2C_BENCHMARKS[key]}, share", entry,
                         offset=paired.H2C_THRESHOLD))
-        if entry.get("without_conv_30", {}).get("status") == ANALYSED:
+        if _is_analysed(entry.get("without_conv_30", {})):
             out.append(_row(f"H2c, {H2C_BENCHMARKS[key]}, share, without conv-30 (sensitivity)",
                             entry["without_conv_30"]))
     for setting in ("a", "b"):
         entry = hypotheses["H1a"]["settings"][setting]
         out.append(_row(f"H1a, setting ({setting})", entry))
-        if entry.get("without_conv_30", {}).get("status") == ANALYSED:
+        if _is_analysed(entry.get("without_conv_30", {})):
             out.append(_row(f"H1a, setting ({setting}), without conv-30 (sensitivity)",
                             entry["without_conv_30"]))
     return [row for row in out if row["status"] != rules.NOT_PROVIDED]
 
 
 def render_table(result: Mapping[str, Any]) -> str:
-    """The table as Markdown. Numbers are printed with more digits than the protocol's
-    development table; the JSON result holds them in full, with the sensitivity analyses, the
-    strata and what is reported alongside."""
-    lines = [f"Registered hypothesis analysis ({result['label']}).", "",
-             "| Analysis | Rows | Clusters: bootstrap (without rows); model | "
-             "Bootstrap: ratio of sums [95%] | Estimate of mu | Standard error | tau2 | z | p | "
-             "Optimiser | Interval rule | Test |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    """The table as Markdown, the soundness check first. Numbers are printed with more digits
+    than the protocol's development table; the JSON result holds them in full, with the
+    sensitivity analyses, the strata and what is reported alongside."""
+    lines = [f"Registered hypothesis analysis ({result['label']}).", ""]
+    for key, run in sorted(result["runs"].items()):
+        if "soundness" in run:
+            explained = run["soundness"].get("explanation")
+            lines.append(
+                f"Soundness check, {key}: misses against re-query "
+                f"{run['soundness']['misses_against_requery']}"
+                + (f"; explained in {explained['path']} (SHA-256 {explained['sha256']})."
+                   if explained else "."))
+    lines += ["",
+              "| Analysis | Rows | Clusters: bootstrap (without rows); model | "
+              "Bootstrap: ratio of sums [95%] | Estimate of mu | Standard error | tau2 | z | p | "
+              "Optimiser | Interval rule | Test |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for row in result["table"]:
-        if row["status"] != ANALYSED:
+        if not str(row["status"]).startswith(ANALYSED):
             lines.append(f"| {row['analysis']} | | | | | | | | | | {row['status']}: "
                          f"{row['reason']} | |")
             continue
         low, high = row["ci95"]
         model_k = row.get("mixed_model_clusters")
-        cells = [row["analysis"], f"{row['rows']:,}",
+        label = row["analysis"] + (f" ({row['status']})" if row["status"] != ANALYSED else "")
+        cells = [label, f"{row['rows']:,}",
                  f"{row['clusters']} ({row['clusters_without_rows']}); "
                  f"{model_k if model_k is not None else 'no test'}",
                  f"{row['value']:+.4f} [{low:+.4f}, {high:+.4f}]"]
@@ -928,7 +1012,11 @@ def render_table(result: Mapping[str, Any]) -> str:
                       f"{row['z']:.2f}", f"{row['p']:.3g}", optimiser]
         else:
             cells += [row["test"], "", "", "", "", ""]
-        cells += [row["verdict"] or "no verdict (descriptive)", row["agreement"] or ""]
+        if "outcome_of_the_rule" in row:
+            rule = f"outcome of the rule (no verdict): {row['outcome_of_the_rule']}"
+        else:
+            rule = row["verdict"] or "no verdict (descriptive)"
+        cells += [rule, row["agreement"] or ""]
         lines.append("| " + " | ".join(cells) + " |")
     lines += ["", "Verdicts of the hypotheses (the component verdicts are in the table):"]
     for name in ("H2a", "H2b", "H2c"):
@@ -938,13 +1026,8 @@ def render_table(result: Mapping[str, Any]) -> str:
     for name in ("H1a", "H1b"):
         for setting, entry in sorted(result["hypotheses"][name]["settings"].items()):
             verdict = entry.get("verdict") or ("no verdict (descriptive)"
-                                               if entry["status"] == ANALYSED
-                                               else entry["status"])
+                                               if _is_analysed(entry) else entry["status"])
             lines.append(f"- {name}, setting ({setting}): {verdict}")
     lines += ["", "H2c: mu is printed as the share (estimate + 0.5). The interval rule decides; "
-                  "the test decides nothing.", rules.H1A_LABEL_NOTE]
-    for key, run in sorted(result["runs"].items()):
-        if "soundness" in run:
-            lines.append(f"Soundness check, {key}: misses against re-query "
-                         f"{run['soundness']['misses_against_requery']}.")
+                  "the test decides nothing.", rules.H1A_LABEL_NOTE, SIGN_NOTE]
     return "\n".join(lines) + "\n"

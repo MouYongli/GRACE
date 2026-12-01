@@ -75,6 +75,7 @@ def mixed_model_test(d: Sequence[float], cluster: Sequence[Hashable]) -> dict[st
     groups: dict[Hashable, list[float]] = {}
     for value, c in zip(d, cluster, strict=True):
         groups.setdefault(c, []).append(float(value))
+    groups = {c: groups[c] for c in sorted(groups, key=str)}     # independent of row order
     n = np.array([len(g) for g in groups.values()], dtype=float)
     big_n, k = sum(len(g) for g in groups.values()), len(groups)
     out: dict[str, Any] = {"rows": big_n, "clusters": k}

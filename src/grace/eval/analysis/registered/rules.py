@@ -29,7 +29,7 @@ NOT_TESTED = "not tested"
 COUNTS_AGAINST = "counts against"                       # not supported or contradicted
 NOT_PROVIDED = "not provided"
 NOT_EVALUATED = "not evaluated: an input is not provided"
-BLOCKED = "not reported: the soundness check failed"
+BLOCKED = "withheld until the soundness miss is explained"
 H1A_LABEL_NOTE = ("The H1a cell of the protocol table says \"not supported\" for a setting in "
                   "which the lower bound is at or below 0 or the co-requirement fails. An "
                   "interval that lies entirely below 0 is labelled \"contradicted\" here, "

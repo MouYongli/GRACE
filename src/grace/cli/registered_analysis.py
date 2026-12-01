@@ -41,15 +41,29 @@ Further inputs:
 - `--h1a-a-judge GRACE_RUN COMPARATOR_RUN` (and `-b-`): judge score runs
   (`grace.cli.judge_score`) of the two systems of H1a; blind-judge accuracy alongside.
 
-In a list file, empty lines and lines that start with `#` are ignored.
+- `--longmemeval-sessions FILE`: a JSON object, history ID -> list of its session IDs, produced
+  from the data after the tag by the manager of E019; for the H2c interval over clusters of
+  histories that share a session.
+- `--soundness-explanation FILE`: the written explanation of a soundness miss. Without it the
+  H2a and H2b numbers of a run whose sound strategies show a miss are withheld in registered
+  scope; with it they are released and labelled.
+
+In a list file, empty lines and lines that start with `#` are ignored. Every input file is
+recorded with its SHA-256.
 
 `--scope registered` checks every population by identity (the LoCoMo held-out conversations of
-`configs/benchmarks/locomo.yaml`, the held-out scenario families of
-`configs/changeseq/held-out.yaml`, the list of LongMemEval-S histories), accepts only runs on
-the split `held-out` with clean code, and refuses to start unless the worktree is clean and the
-tag `preregistration` exists and is an ancestor of HEAD. `--scope development` accepts only
-runs on development splits and applies no registered population; it reproduces the development
-table of protocol section 7 and its result is labelled as development.
+`configs/benchmarks/locomo.yaml`, the held-out scenario families and their composition by
+revision density of `configs/changeseq/held-out.yaml`, the held-out histories of
+`configs/benchmarks/longmemeval-s.yaml`), verifies every run and its whole upstream graph
+against the frozen engine configs, `configs/views/staleness.yaml`, `configs/judges/blind.yaml`
+and the data manifests the benchmark configs bind, accepts only runs on the split `held-out`
+with clean code, and refuses to start unless the worktree is clean, the tag `preregistration`
+is the registered commit and an ancestor of HEAD, and the frozen files it reads have the
+SHA-256 of `docs/research/preregistration/manifest.json` (`configs/benchmarks/change-seq.yaml`
+is excepted: it is frozen unbound and bound later as a planned addition). `--scope development`
+accepts only runs on development splits and applies no registered population; what it cannot
+verify is listed per run; it reproduces the development table of protocol section 7 and its
+result is labelled as development.
 
 The analysis is `grace.eval.analysis.registered`; the bootstrap is the registered routine
 `ratio_bootstrap` of `grace.eval.analysis.metrics.ablation_a`.
@@ -70,12 +84,17 @@ from typing import Any
 import yaml
 
 from grace.config.paths import REPO_ROOT
-from grace.eval.analysis.registered import report
+from grace.eval.analysis.registered import provenance, report
 from grace.eval.runner.harness import rundir
 
 TAG = "preregistration"
+TAG_COMMIT = "075d8a10ade63e0b3e05ae9457ce5b60ab76f2ab"
+MANIFEST = "docs/research/preregistration/manifest.json"
 LOCOMO_CONFIG = "configs/benchmarks/locomo.yaml"
+LONGMEMEVAL_CONFIG = "configs/benchmarks/longmemeval-s.yaml"
 CHANGESEQ_CONFIG = "configs/changeseq/held-out.yaml"
+CHANGESEQ_BINDING = "configs/benchmarks/change-seq.yaml"     # frozen unbound; bound later
+ENGINE_DIR = "configs/engines"
 SETTINGS = ("a", "b")
 
 
@@ -97,45 +116,93 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def registered_populations() -> dict[str, Any]:
-    """The populations the protocol registers by name, from the frozen configs: the LoCoMo
-    held-out conversations and the held-out scenario families (the same in every cell)."""
-    locomo = yaml.safe_load((REPO_ROOT / LOCOMO_CONFIG).read_text(encoding="utf-8"))
-    changeseq = yaml.safe_load((REPO_ROOT / CHANGESEQ_CONFIG).read_text(encoding="utf-8"))
+def _yaml(path: str) -> Any:
+    return yaml.safe_load((REPO_ROOT / path).read_text(encoding="utf-8"))
+
+
+def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """The registered populations and the frozen contents the analysis compares runs with, read
+    from the frozen configs, and for every file read its SHA-256 and whether it is the one of
+    the preregistration manifest.
+
+    Populations: the LoCoMo held-out conversations; the held-out scenario families (the same in
+    every cell of the generation config) and their composition, revision density -> sequences
+    per family; the LongMemEval-S held-out histories. Frozen contents: every engine config of
+    the manifest, the staleness arms, the blind-judge config, and the data manifest each
+    benchmark config binds."""
+    manifest = {f["path"]: f["sha256"]
+                for f in json.loads((REPO_ROOT / MANIFEST).read_text("utf-8"))["files"]}
+    files: dict[str, Any] = {}
+
+    def read(path: str) -> Any:
+        digest = _sha256(REPO_ROOT / path)
+        files[path] = {"sha256": digest, "manifest_sha256": manifest.get(path),
+                       "as_frozen": manifest.get(path) == digest}
+        return _yaml(path)
+
+    locomo, longmemeval, changeseq = read(LOCOMO_CONFIG), read(LONGMEMEVAL_CONFIG), read(
+        CHANGESEQ_CONFIG)
     families = [list(cell["families"]) for cell in changeseq["cells"]]
     if any(f != families[0] for f in families):
         raise SystemExit(f"{CHANGESEQ_CONFIG}: the cells name different families")
-    return {"locomo_conversations": list(locomo["splits"]["held-out"]["histories"]),
-            "families": families[0],
-            "sources": {path: _sha256(REPO_ROOT / path)
-                        for path in (LOCOMO_CONFIG, CHANGESEQ_CONFIG)}}
+    composition: dict[str, int] = {}
+    for cell in changeseq["cells"]:
+        for density in cell["density"]:
+            if f"{density:g}" in composition:
+                raise SystemExit(f"{CHANGESEQ_CONFIG}: density {density} in two cells")
+            composition[f"{density:g}"] = int(cell["sequences_per_family"])
+    registered = {"locomo_conversations": list(locomo["splits"]["held-out"]["histories"]),
+                  "families": families[0], "composition": composition,
+                  "longmemeval_held_out": list(longmemeval["splits"]["held-out"]["histories"])}
+    engines = {path: read(path) for path in sorted(manifest)
+               if path.startswith(f"{ENGINE_DIR}/") and (REPO_ROOT / path).is_file()}
+    judge = read(provenance.JUDGE_CONFIG)
+    binding = _yaml(CHANGESEQ_BINDING)
+    files[CHANGESEQ_BINDING] = {"sha256": _sha256(REPO_ROOT / CHANGESEQ_BINDING),
+                                "manifest_sha256": manifest.get(CHANGESEQ_BINDING),
+                                "as_frozen": None, "note": "frozen unbound; bound later"}
+    frozen = {"engines": engines, "staleness_arms": read(provenance.ARMS_CONFIG)["arms"],
+              "judge": {"sha256": files[provenance.JUDGE_CONFIG]["sha256"], "content": judge},
+              "manifests": {"locomo": locomo.get("manifest_sha256"),
+                            "longmemeval-s": longmemeval.get("manifest_sha256"),
+                            "change-seq": binding.get("manifest_sha256")}}
+    return registered, frozen, files
 
 
-def read_list(path: Path | None, lists: dict[str, Any], name: str) -> list[str] | None:
-    """The entries of a list file (one per line); the file is recorded with its SHA-256."""
+def read_file(path: Path | None, files: dict[str, Any], name: str, kind: str = "list") -> Any:
+    """An input file, recorded with its SHA-256: the entries of a list file (one per line), the
+    object of a JSON file, or nothing but the record (`kind` "text")."""
     if path is None:
         return None
     path = Path(path).resolve()
+    record = files[name] = {"path": path.as_posix(), "sha256": _sha256(path)}
+    if kind == "text":
+        return dict(record)
+    if kind == "json":
+        return json.loads(path.read_text(encoding="utf-8"))
     entries = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()
                if line.strip() and not line.lstrip().startswith("#")]
-    lists[name] = {"path": path.as_posix(), "sha256": _sha256(path), "entries": len(entries)}
+    record["entries"] = len(entries)
     return entries
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     code = rundir.code_state()
-    registered = None
+    registered, frozen, frozen_record = frozen_files()
     if args.scope == "registered":
         if code.dirty:
             raise SystemExit("the worktree has uncommitted changes: commit before a registered "
                              "analysis")
-        if tag_commit() is None or not tag_is_ancestor():
-            raise SystemExit(f"the tag {TAG!r} does not exist or is not an ancestor of HEAD")
-        registered = registered_populations()
+        if tag_commit() != TAG_COMMIT or not tag_is_ancestor():
+            raise SystemExit(f"the tag {TAG!r} is not the registered commit {TAG_COMMIT} or is "
+                             "not an ancestor of HEAD")
+        changed = sorted(p for p, f in frozen_record.items() if f["as_frozen"] is False)
+        if changed:
+            raise SystemExit(f"frozen files that differ from {MANIFEST}: {changed}")
     out = Path(args.out)
     if out.exists():
         raise SystemExit(f"{out} exists; results are never overwritten")
-    lists: dict[str, Any] = {}
+    files: dict[str, Any] = {}
     inputs = {
         "h2a_gold": args.h2a_gold, "h2_extracted": args.h2_extracted,
         "h2c_longmemeval": args.h2c_longmemeval, "h2c_locomo": args.h2c_locomo,
@@ -143,14 +210,20 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "h1b": {s: getattr(args, f"h1b_{s}") for s in SETTINGS},
         "h1a_standalone": {s: getattr(args, f"h1a_{s}_standalone") for s in SETTINGS},
         "h1a_judge": {s: getattr(args, f"h1a_{s}_judge") for s in SETTINGS},
-        "longmemeval_histories": read_list(args.longmemeval_histories, lists,
+        "longmemeval_histories": read_file(args.longmemeval_histories, files,
                                            "longmemeval_histories"),
-        "excluded_families": read_list(args.excluded_families, lists, "excluded_families"),
-        "locomo_audited": read_list(args.locomo_audited, lists, "locomo_audited")}
-    result = {**report.analyse(inputs, args.scope, registered),
-              "registered_populations": registered, "lists": lists,
+        "longmemeval_sessions": read_file(args.longmemeval_sessions, files,
+                                          "longmemeval_sessions", "json"),
+        "excluded_families": read_file(args.excluded_families, files, "excluded_families"),
+        "locomo_audited": read_file(args.locomo_audited, files, "locomo_audited"),
+        "soundness_explanation": read_file(args.soundness_explanation, files,
+                                           "soundness_explanation", "text")}
+    result = {**report.analyse(inputs, args.scope, registered, frozen),
+              "registered_populations": registered if args.scope == "registered" else None,
+              "frozen_files": frozen_record, "input_files": files,
               "code_sha": code.sha, "code_dirty": code.dirty, "tag": TAG,
-              "tag_commit": tag_commit(), "command": shlex.join(sys.argv),
+              "tag_commit": tag_commit(), "registered_tag_commit": TAG_COMMIT,
+              "command": shlex.join(sys.argv),
               "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     out.mkdir(parents=True)
     (out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",
@@ -168,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument(name, type=Path, metavar="RUN_DIR")
     for name in ("--h1a-a", "--h1a-b", "--h1b-a", "--h1b-b", "--h1a-a-judge", "--h1a-b-judge"):
         parser.add_argument(name, type=Path, nargs=2, metavar=("GRACE_RUN", "COMPARATOR_RUN"))
-    for name in ("--longmemeval-histories", "--excluded-families", "--locomo-audited"):
+    for name in ("--longmemeval-histories", "--longmemeval-sessions", "--excluded-families",
+                 "--locomo-audited", "--soundness-explanation"):
         parser.add_argument(name, type=Path, metavar="FILE")
     args = parser.parse_args(argv)
     result = run(args)
