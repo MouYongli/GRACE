@@ -31,7 +31,7 @@ dataset:
   generation_config: configs/changeseq/held-out.yaml
   generation_config_sha256: a6442f2fd02db983bdd58c8ea8f59bfc8c9940d6dc1db8103cd2ed038c61d554
   generator_seed: 20261201
-  generation_run: null     # run ID under runs/E016/artifacts/ (stage `data`); filled when bound
+  generation_run: E016-heldout-20261201T125707Z   # under runs/E016/artifacts/ (stage `data`), attempt 2
   expected: {families: 15, sequences: 525, messages: 105000}
 
 benchmark:

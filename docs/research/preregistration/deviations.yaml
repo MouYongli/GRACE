@@ -34,3 +34,24 @@ deviations:
       schedules), because sequence seeds derive from the sequence ID; only the 11 sequences that
       could not be generated differ.
     record: D012 Log decision (25) (user decision of 2026-12-01); PR #242; experiment E016
+  - path: configs/benchmarks/change-seq.yaml
+    sha256: a22b39793e9861d273344e876e6fbb881a2914d67627941ad71d706a5769e09f
+    date: 2026-12-01
+    reason: >-
+      Planned addition of the preregistration (section 6, "Binding"; section 11; D012 Log
+      clarification (2)), made before any system read the sequences: the benchmark config, frozen
+      in its unbound state (no version, no checksum, no split list; old SHA-256
+      c9f1fc0c9ae8af9569f140c6428243677ea7ede302ee80c22cb4b3e6e3a68fb3), is bound to the held-out
+      dataset generated after the tag from configs/changeseq/held-out.yaml (generation run
+      E016-heldout-20261201T125707Z, attempt 2; attempt 1, E016-heldout-20261201T111413Z, failed
+      before any sequence was written, see the entry above). Set: version held-out-20261201,
+      the manifest checksum 32aa5f353fd1fe02dadee84a83a4395fe87646b80cd8abc801831d5c5a4b64a7,
+      and the split held-out with its 525 sequence IDs and counts (525 histories, 105,000
+      messages, 27,193 read tasks, 215,545 gold records). data_root is unchanged. Departure from
+      the wording of section 6 ("the lists of development and held-out sequences"): the adapter
+      reads one dataset directory per version, and the development set is a separate dataset
+      (run T015-devmodel-20261125T192037Z, its own manifest), so the 25 development sequence IDs
+      are recorded in a block that is not a split and is not loaded; the development experiments
+      keep the inline binding of their own configs.
+    record: preregistration section 6 (planned addition); PR #242; experiment E016
+
