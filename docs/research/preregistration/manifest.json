@@ -25,6 +25,8 @@
     "resources/schemas/llm/",
     "configs/models/deepseek-v4-flash-0731.yaml",
     "configs/models/mistral-small-3.2-24b.yaml",
+    "configs/models/qwen3.5-27b.yaml",
+    "configs/models/gemma-4-31b-it.yaml",
     "configs/views/",
     "resources/views/",
     "resources/rdf/",
@@ -441,6 +443,13 @@
       "basis": "Judge model pin (configs/judges/blind.yaml, model_config)"
     },
     {
+      "path": "configs/models/gemma-4-31b-it.yaml",
+      "sha256": "e6de47029e650a4ff2d7a059d1c01bcdf6980de98a910629974ec4fe10898c20",
+      "bytes": 1391,
+      "group": "pinned",
+      "basis": "Long-context answering model of the LongMemEval-S full-history baseline (D006)"
+    },
+    {
       "path": "configs/models/mistral-small-3.2-24b.yaml",
       "sha256": "42be209d953d0c5e379aee2e86269afacdacdfeb0d6b338d6cf517d996a2c64c",
       "bytes": 2660,
@@ -460,6 +469,13 @@
       "bytes": 1363,
       "group": "d012",
       "basis": "Model settings"
+    },
+    {
+      "path": "configs/models/qwen3.5-27b.yaml",
+      "sha256": "57826558a055bef864925d77cb2fc355257f16b2adb1c931ee7bc96af5c39d52",
+      "bytes": 1405,
+      "group": "pinned",
+      "basis": "Long-context answering model of the LongMemEval-S full-history baseline (D006)"
     },
     {
       "path": "configs/retrieval/default.yaml",
