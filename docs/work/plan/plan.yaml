@@ -739,11 +739,11 @@ nodes:
     type: task
     title: Preregistration
     milestone: M6
-    status: planned
+    status: active
     depends_on: [D012]
-    issue: null
-    owner: null
-    start: null
+    issue: 230
+    owner: m01-T033
+    start: 2026-12-01
     finish: null
     file: ../tasks/T033-preregistration.md
   - id: T034
