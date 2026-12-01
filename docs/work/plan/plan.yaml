@@ -361,12 +361,12 @@ nodes:
     type: task
     title: Sequence audit
     milestone: M2
-    status: active
+    status: done
     depends_on: [T015]
     issue: 93
     owner: s01-integration
     start: 2026-11-25
-    finish: null
+    finish: 2026-12-01
     file: ../tasks/T016-sequence-audit.md
   - id: T017
     type: task
