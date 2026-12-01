@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None, *, tag_exists=preregistration_tag_exists
         run["workers"] = workers
         save()
         dataset = build_dataset(config, out / "dataset", code.sha, renderer=renderer,
-                                workers=workers)
+                                workers=workers, tag_exists=tag_exists)
     except Exception:
         run.update(status="failed", finished_at=utc_now(), error=traceback.format_exc())
         if ledger is not None:

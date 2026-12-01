@@ -25,6 +25,10 @@ a deviation (D012): it passes the check only when `deviations.yaml` records it w
 SHA-256 (`null` for a removed file), a date and a reason. The manifest itself is never rewritten
 after the preregistration tag.
 
+`check --rev` reads the frozen files, and the protocol and manifest it compares with the tag, from
+that commit; the manifest it checks against and `deviations.yaml` are always read from the working
+tree.
+
 No benchmark data is read. Paths in the manifest are relative; nothing absolute is written.
 """
 

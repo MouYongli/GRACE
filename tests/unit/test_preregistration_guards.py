@@ -136,6 +136,19 @@ class GeneratorGuard(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(yaml.safe_load((other / "run.json").read_text("utf-8"))["task"], "E016")
 
+    def test_build_dataset_itself_refuses_held_out_families_before_the_tag(self):
+        from grace.eval.datasets.changeseq.build import DatasetConfig, build_dataset
+        from grace.eval.datasets.changeseq.template_families import FamilyError
+        config = DatasetConfig.from_dict({
+            "dataset": "tiny", "seed": 1, "allow_held_out": True, "renderer": "template-v1",
+            "cells": [{"families": ["restaurant-booking"], "density": [10], "length": 50,
+                       "schedules": ["U2"], "sequences_per_family": 1}]})
+        out = self.runs / "dataset"
+        with self.assertRaises(FamilyError) as caught:
+            build_dataset(config, out, "0" * 40, tag_exists=lambda: False)
+        self.assertIn("preregistration tag", str(caught.exception))
+        self.assertFalse(out.exists())                            # nothing generated or written
+
     def test_task_is_the_node_directory_or_the_explicit_one(self):
         self.assertEqual(cli.task_of(self.runs / "E016" / "artifacts" / "x", self.runs), "E016")
         self.assertEqual(cli.task_of(self.runs / "scratch" / "x", self.runs, "T015"), "T015")
