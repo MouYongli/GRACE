@@ -69,6 +69,11 @@ The rendered text of the held-out sequences was audited against the event log wi
 | --- | --- | --- | --- | --- |
 | `E016-20261201T151825Z-5650` | 2026-12-01 | completed | `8b89aac` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T151825Z-5650/report.yaml` (gold graphs, schedule per turn; 1,417,500 instances; results not read yet) |
 | `E016-20261201T151845Z-c94f` | 2026-12-01 | completed | `8b89aac` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T151845Z-c94f/report.yaml` (gold graphs, schedule native, secondary; 123,750 instances; results not read yet) |
+| `E016-20261201T192055Z-519c` | 2026-12-01 | completed | `fde2b93` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T192055Z-519c/report.yaml` (stage `ingest`: shared writer pass of the 525 sequences; 6,874 extraction calls, 114 with invalid output; 105,000 embedding calls; 2.04 h) |
+| `E016-20261201T212353Z-5092` | 2026-12-01 | completed | `fde2b93` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T212353Z-5092/report.yaml` (extracted graphs, schedule per turn; 1,417,500 instances; 2,080 judge calls) |
+| `E016-20261201T212358Z-e6a5` | 2026-12-01 | completed | `fde2b93` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T212358Z-e6a5/report.yaml` (extracted graphs, schedule native, secondary; 123,750 instances) |
+| `E016-20261201T192513Z-5db6` | 2026-12-01 | completed | `fde2b93` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T192513Z-5db6/report.yaml` (stage `system`: hybrid retrieval, setting b, budget 1,024; 19,968 reads; results not read yet) |
+| `E016-20261201T214016Z-f1f3` | 2026-12-01 | completed | `fde2b93` | `runs/E016/artifacts/m01-E016/E016/E016-20261201T214016Z-f1f3/report.yaml` (stage `score` of `5db6`; results not read yet) |
 
 ### Attempts
 
@@ -80,15 +85,37 @@ Every attempt of every formal run and of the generation is listed, completed or 
 | `E016-heldout-20261201T125707Z` | generation of the held-out sequences | 2026-12-01 12:57 | completed (the registered dataset) | second attempt, after the recorded deviation of the `concert-tickets` lexicon (D012 decision 25) |
 | `E016-20261201T151825Z-5650` | staleness strategies on gold graphs, schedule per turn | 2026-12-01 15:18 | completed | first attempt |
 | `E016-20261201T151845Z-c94f` | staleness strategies on gold graphs, schedule native | 2026-12-01 15:18 | completed | first attempt |
-| `E016-20261201T192055Z-519c` | shared ingest of the 525 sequences (frozen writer) | 2026-12-01 19:20 | running | first attempt |
+| `E016-20261201T192055Z-519c` | shared ingest of the 525 sequences (frozen writer) | 2026-12-01 19:20 | completed | first attempt |
 | `E016-20261201T192507Z-4b6b` | system run: GRACE, reader Qwen3-8B (setting b), budget 1,024 | 2026-12-01 19:25 | running | first attempt |
 | `E016-20261201T192510Z-d6fd` | system run: GRACE, reader Qwen3-32B (setting a), budget 1,024 | 2026-12-01 19:25 | running | first attempt |
-| `E016-20261201T192513Z-5db6` | system run: hybrid retrieval (rrf), reader Qwen3-8B (setting b), budget 1,024 | 2026-12-01 19:25 | running | first attempt |
+| `E016-20261201T192513Z-5db6` | system run: hybrid retrieval (rrf), reader Qwen3-8B (setting b), budget 1,024 | 2026-12-01 19:25 | completed | first attempt |
 | `E016-20261201T192516Z-5203` | system run: hybrid retrieval (rrf), reader Qwen3-32B (setting a), budget 1,024 | 2026-12-01 19:25 | running | first attempt |
+| `E016-20261201T212353Z-5092` | staleness strategies on extracted graphs, schedule per turn | 2026-12-01 21:23 | completed | first attempt |
+| `E016-20261201T212358Z-e6a5` | staleness strategies on extracted graphs, schedule native | 2026-12-01 21:23 | completed | first attempt |
+| `E016-20261201T214016Z-f1f3` | score run of system run `E016-20261201T192513Z-5db6` | 2026-12-01 21:40 | completed | first attempt |
 
 ## Results
 
-Not run.
+Sequence audit by agents, pending human review. Only the registered analysis is quoted; no interpretation is given here yet, and the Conclusion stays open until H1b is analysed.
+
+### H2a and H2b (registered analysis)
+
+`python -m grace.cli.registered_analysis --scope registered`, run once on 2026-12-01 from a clean worktree at `fde2b93` (a commit of `main`), with `--h2a-gold` run `E016-20261201T151825Z-5650` (code `8b89aac`), `--h2-extracted` run `E016-20261201T212353Z-5092` (code `fde2b93`; upstream ingest `E016-20261201T192055Z-519c`) and `--excluded-families runs/E016/artifacts/audit-20261201/flagged-families-agents.txt`. Output: `runs/E016/artifacts/registered-analysis-20261201/` (`table.md` SHA-256 `95bbac31…f1175b1e`, `result.json` SHA-256 `225029e7…97d94c5b`; the sensitivity analyses, strata and the items reported alongside are in `result.json`). Quoted from `table.md`:
+
+- Soundness check, extracted graphs: misses against re-query of the six strategies that cannot miss: 0 each. Soundness check, gold graphs: 0 each.
+
+| Analysis | Rows | Clusters: bootstrap (without rows); model | Bootstrap: ratio of sums [95%] | Estimate of mu | Standard error | tau2 | z | p | Optimiser | Interval rule | Test |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| H2a, gold graphs | 1,389,327 | 15 (0); 15 | -0.1516 [-0.1519, -0.1513] | -0.1516 | 0.00030 | 0.000000 | -498.31 | 0 | converged | supported | agrees |
+| H2a, extracted graphs | 881,497 | 15 (0); 15 | -0.1170 [-0.1219, -0.1120] | -0.1164 | 0.00271 | 0.000108 | -43.01 | 0 | converged | supported | agrees |
+| H2b, against used_claims | 28,173 | 15 (0); 15 | -0.4727 [-0.5170, -0.4189] | -0.4725 | 0.02631 | 0.010254 | -17.96 | 4.03e-72 | converged | supported | agrees |
+| H2b, against used_claims_patterns | 28,173 | 15 (0); 15 | -0.2871 [-0.3119, -0.2575] | -0.2870 | 0.01460 | 0.003091 | -19.65 | 5.31e-86 | converged | supported | agrees |
+
+Verdicts of the hypotheses as the table states them: H2a: supported. H2b: supported.
+
+### H1b
+
+Not analysed yet: the system runs of GRACE in both settings and of hybrid retrieval in setting (a) are still running or unscored.
 
 ## Conclusion
 
@@ -119,3 +146,7 @@ Pending.
 - 2026-12-01: PR #252 merged. The user approved the model-server runs of steps (ii) and (iii) on the existing shared servers (relayed by the integration owner). Formal commands run from the worktree `m01-E016` at `fde2b93fc96b57512e3e5b7767bc76a6590dad55` (a commit of `main`, clean tree); this file is edited in a second worktree so that the tree of the runs stays clean.
 - 2026-12-01: served models checked against the frozen configs before the first model call (read-only: `/v1/models`, the process command lines, the serve log of the Qwen3-32B server). Qwen3-32B, port 8253, GPU 0: process started 2026-11-28 07:18, `vllm serve Qwen/Qwen3-32B --revision 9216db5781bf21249d130ec9da846c4624c16137 --enable-prefix-caching --enable-prompt-tokens-details --reasoning-parser qwen3`, served name `Qwen/Qwen3-32B`, maximum context 40,960. Qwen3-8B, port 8252, GPU 3: started 2026-11-26 16:58, `--revision b968826d9c46dd6066d109eabc6255188de91218 --enable-prefix-caching --max-model-len 32768 --gpu-memory-utilization 0.2`, served name `Qwen/Qwen3-8B` (this server does not report cached prompt tokens). Qwen3-Embedding-0.6B, port 8251, GPU 3: started 2026-11-26 16:59, `--revision 97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3 --runner pooling --max-model-len 32768 --gpu-memory-utilization 0.1 --kv-cache-memory-bytes 8589934592`. The revisions and served names are those of `configs/models/qwen3-32b.yaml`, `configs/models/qwen3-8b.yaml` and the `embedding` block of the engine configs; the four tokenizer files of both Qwen3 snapshots have the SHA-256 the model configs pin; thinking is switched off per request by the client (`enable_thinking: false`), as the configs state. The frozen model configs pin no serving argument, and no quantisation is set. None of the three processes has been restarted since it started, so they are the processes that served the development runs behind the hypotheses (E008 on 2026-11-29, T037 on 2026-11-30). Nothing differs from the frozen configs. Reservation: `s00-super` in `runs/compute.yaml` (GPU 0 port 8253; GPU 3 ports 8251 and 8252), passed as `--compute` on every command; no entry added. GPU 3 was at 100% utilisation from another load when the runs started.
 - 2026-12-01: started, all at the first attempt: the shared ingest `E016-20261201T192055Z-519c` (19:20 UTC, 5 workers as the config states) and, four minutes later and in parallel with it, the four system runs of step (iii) at budget 1,024 on the 300 density-10 sequences (GRACE and hybrid retrieval, readers Qwen3-8B and Qwen3-32B; run IDs in the Attempts table). A system run processes its sequences one after another, so each adds one request stream; the Qwen3-32B server therefore carries the 5 ingest workers plus three streams. Each system run is followed by its score run.
+- 2026-12-01: shared ingest `E016-20261201T192055Z-519c` completed at the first attempt (19:20:55 to 21:23:24 UTC, 7,349 s, 5 workers, with the four system runs of step (iii) on the same servers from 19:25): 105,000 messages written, 525 histories in the snapshot; 6,874 extraction calls on Qwen3-32B, 6,760 `ok` and 114 `invalid_output` (1.7%; development ingest of E008: 1 of 319), every call a first attempt; 38.84M input tokens (33.43M cached) and 2.20M output tokens; 105,000 embedding calls, all `ok`. Record checked: experiment E016, stage `ingest`, code `fde2b93`, not dirty, data change-seq / held-out / the bound manifest, `engine_config: configs/engines/grace.yaml` with a resolved engine block equal to the frozen file, `model.writer.model_config: configs/models/qwen3-32b.yaml`. The invalid outputs are reported as measured; nothing was changed and nothing rerun.
+- 2026-12-01: extracted probes on that ingest, both completed at the first attempt, started together at 21:23 UTC with 25 processes each: `E016-20261201T212353Z-5092` (per turn, 1,417,500 instances, 1,215 s) and `E016-20261201T212358Z-e6a5` (native, 123,750 instances, 959 s); predicate judge Qwen3-8B on port 8252, 2,080 calls each, all `ok`. Checked: 525 sequences, 15 families, 20/5/5/5 per family, exactly the bound IDs; schedule and family on every instance; `run.json` (experiment E016, code `fde2b93`, not dirty, change-seq / held-out / bound manifest, upstream = the ingest with the SHA-256 of its `run.json`); resolved config (`arms_config`, frozen arms, schedule, `views.state_speaker: user`). In the per-turn run 914,220 of the 1,417,500 instances belong to a gold binding with an extracted counterpart and 503,280 to one without (a count printed by the record check, before the analysis).
+- 2026-12-01: registered analysis of H2a and H2b run once; table quoted under Results. Environment note: the first invocation, from the run worktree, ended at import with `ModuleNotFoundError: No module named 'scipy'` after 0.1 s, before any input was read and without creating the output directory: an earlier `uv sync --all-groups` of this session had removed the `analysis` extra from that worktree's environment. The environment of the running jobs was not touched; the analysis was run from a second clean worktree at the same commit `fde2b93` whose environment was built with `make setup` (numpy 2.5.5, scipy 1.18.1, the pinned versions). Inputs and code were not changed. Consequence to disclose: the formal runs of this session (gold probes, ingest, extracted probes, system and score runs) ran in an environment without the `analysis` extra (pandas, scipy, statsmodels, matplotlib); the lock file hash they record is the same, and none of these stages imports those packages (they completed).
+- 2026-12-01: hybrid retrieval in setting (b): system run `E016-20261201T192513Z-5db6` completed (19,968 reads, 8,103 s) and scored (`E016-20261201T214016Z-f1f3`); its results are not read while the other cells of H1b are outstanding. Still running at 21:45 UTC: GRACE in settings (b) and (a) (2,349 and 2,132 of 19,968 reads done, about 15 to 17 reads per minute each since the ingest ended) and hybrid retrieval in setting (a).
