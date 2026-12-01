@@ -665,7 +665,6 @@ def analyse_h1(hypothesis: str, pairs: Mapping[str, Sequence[Path] | None], scop
         loaded = [load_score_run(run_dir, scope, benchmark, engine, setting, frozen)
                   for run_dir, engine in zip(pair, names, strict=True)]
         provenance.verify_manifest(loaded, scope, benchmark, frozen)
-        provenance.verify_engine_settings(loaded, scope)
         for run, role in zip(loaded, ("grace", "comparator"), strict=True):
             runs[f"{hypothesis.lower()}-{setting}-{role}"] = run
         reason = _incomplete(loaded)
@@ -678,6 +677,8 @@ def analyse_h1(hypothesis: str, pairs: Mapping[str, Sequence[Path] | None], scop
             _h1_setting, hypothesis, setting, loaded, more, runs, scope, registered, frozen,
             excluded_families, audited))
         settings[setting]["runs"] = [r["run_id"] for r in loaded]
+        settings[setting]["engine_settings_of_the_paired_runs"] = provenance.engine_settings(
+            loaded)
     out = {"settings": settings,
            "note": "one result per model setting; the settings are not combined"}
     if hypothesis == "H1a":
@@ -995,6 +996,14 @@ def render_table(result: Mapping[str, Any]) -> str:
                 f"{run['soundness']['misses_against_requery']}"
                 + (f"; explained in {explained['path']} (SHA-256 {explained['sha256']})."
                    if explained else "."))
+    for name in ("H1a", "H1b"):
+        for setting, entry in sorted(result["hypotheses"][name]["settings"].items()):
+            compared = entry.get("engine_settings_of_the_paired_runs")
+            if compared:
+                lines.append(
+                    f"Engine settings, {name} setting ({setting}): the two paired runs record "
+                    f"{'identical' if compared['identical'] else 'different'} engine_settings "
+                    f"({compared['note']}).")
     lines += ["",
               "| Analysis | Rows | Clusters: bootstrap (without rows); model | "
               "Bootstrap: ratio of sums [95%] | Estimate of mu | Standard error | tau2 | z | p | "

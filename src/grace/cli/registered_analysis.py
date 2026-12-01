@@ -73,8 +73,9 @@ name the run ID found at its path and the SHA-256 of that run's `run.json`. Ever
 read run must record the engine config of the input, a resolved engine block equal to the
 frozen engine config, the memory budget 1,024 and the answering model of the model setting;
 an engine with a writer records the writer model `configs/models/qwen3-32b.yaml`; a judge run
-records the blind-judge config. `engine_settings` are recorded as not compared and must be the
-same in the two paired runs. All runs of an analysis name one data manifest, the one the
+records the blind-judge config. `engine_settings` are recorded as not compared; `table.md`
+says per analysis whether the two paired runs record the same ones (information only). All
+runs of an analysis name one data manifest, the one the
 benchmark config binds. Probe runs record the staleness arms config, the read schedule
 `per_turn` (H2a, H2b) and the state speaker of the views; an extracted-graph or H2c probe run
 names its ingest runs. A run without these records, or with any other value, is refused.

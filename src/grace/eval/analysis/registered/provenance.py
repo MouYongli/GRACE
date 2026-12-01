@@ -20,7 +20,7 @@ Record shapes (those of the development runs; a formal driver must write the sam
   config), `engine` (the resolved engine block, equal to the frozen engine config),
   `budget_tokens`, `model.model_config` (the answering model), for an engine with a writer
   `model.writer.model_config`, and `engine_settings` (recorded and not compared with anything
-  registered; the same in the paired runs of an analysis).
+  registered).
 - `resolved-config.yaml` of an `ingest` run: `engine_config`, `engine`,
   `model.writer.model_config`.
 - `resolved-config.yaml` of a `judge` run: `judge_config`, `judge_config_sha256`,
@@ -295,21 +295,16 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
     return info["provenance"]
 
 
-def verify_engine_settings(runs: Sequence[Mapping[str, Any]], scope: str) -> None:
-    """`engine_settings` of the system and read runs (decoding, rendering mode) have no frozen
-    counterpart and are not compared with anything registered; they are recorded per node. The
-    paired runs of an analysis must record the same ones."""
-    found = [[n.get("engine_settings") for n in run["provenance"]["nodes"]
-              if n["stage"] in SYSTEM_STAGES] for run in runs]
-    flat = [settings for per_run in found for settings in per_run]
-    if all(settings == flat[0] for settings in flat):
-        return
-    problem = ("engine_settings differ between the system runs of the paired runs "
-               f"{', '.join(str(r['run_id']) for r in runs)}")
-    if scope == "registered":
-        raise PopulationError(problem)
-    for run in runs:
-        run["provenance"]["not_verified"].append(problem)
+def engine_settings(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Whether the system and read runs of the paired runs of an analysis record the same
+    `engine_settings` (decoding, rendering mode). They have no frozen counterpart and are not
+    compared with anything registered; different engines legitimately record different ones
+    (or none). Information only: nothing is refused."""
+    found = [settings for run in runs for settings in (
+        n.get("engine_settings") for n in run["provenance"]["nodes"]
+        if n["stage"] in SYSTEM_STAGES)]
+    return {"identical": all(settings == found[0] for settings in found),
+            "system_runs": len(found), "note": ENGINE_SETTINGS_NOTE + "; information only"}
 
 
 def verify_manifest(runs: Sequence[Mapping[str, Any]], scope: str, benchmark: str,

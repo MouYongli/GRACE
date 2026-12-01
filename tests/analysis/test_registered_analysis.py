@@ -993,7 +993,7 @@ class ReportTest(unittest.TestCase):
                                                             registered="a")}, "registered",
                               registered=REGISTERED, frozen=unbound)
 
-    def test_engine_settings_are_recorded_and_the_same_in_paired_runs(self) -> None:
+    def test_engine_settings_are_recorded_and_never_refused(self) -> None:
         def pair(first: object, second: object) -> tuple[dict, dict]:
             runs = []
             for engine, settings in ((GRACE, first), (SLOTS, second)):
@@ -1005,14 +1005,24 @@ class ReportTest(unittest.TestCase):
                                      registered=REGISTERED, frozen=FROZEN)
 
         settings = {"rendering": {"mode": "template"}}
-        _, runs = pair(settings, settings)
+        got, runs = pair(settings, settings)
         node = runs["h1a-a-grace"]["provenance"]["nodes"][0]
         self.assertEqual((node["engine_settings"], node["engine_settings_note"]),
                          (settings, "not compared (no frozen counterpart)"))
-        with self.assertRaisesRegex(report.PopulationError, "engine_settings differ"):
-            pair(settings, {"rendering": {"mode": "llm"}})
-        with self.assertRaisesRegex(report.PopulationError, "engine_settings differ"):
-            pair(settings, None)
+        compared = got["settings"]["a"]["engine_settings_of_the_paired_runs"]
+        self.assertEqual((compared["identical"], compared["system_runs"]), (True, 2))
+        # different settings, or none for one engine: reported, nothing is refused
+        for other in ({"rendering": {"mode": "llm"}}, None):
+            got, runs = pair(settings, other)
+            self.assertFalse(
+                got["settings"]["a"]["engine_settings_of_the_paired_runs"]["identical"])
+            self.assertEqual(runs["h1a-a-comparator"]["provenance"]["not_verified"], [])
+        table = report.render_table({"label": "x", "runs": {}, "table": [], "hypotheses": {
+            "H2a": {"verdict": "v"}, "H2b": {"verdict": "v"}, "H2c": {"verdict": "v"},
+            "H1a": got, "H1b": {"settings": {}}}})
+        self.assertIn("Engine settings, H1a setting (a): the two paired runs record different "
+                      "engine_settings (not compared (no frozen counterpart); information only).",
+                      table)
 
     def test_development_scope_lists_what_it_cannot_verify(self) -> None:
         grace, slots = self.locomo_pair(["conv-1", "conv-2"])
