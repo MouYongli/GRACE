@@ -139,7 +139,8 @@ def load_gold_graphs(source_dir: Path, history_ids: Iterable[str]) -> dict[str, 
         seq_dir = paths[sid]
         meta = json.loads((seq_dir / "meta.json").read_text(encoding="utf-8"))
         if meta["split"] != "development":
-            raise ValueError(f"{sid} is in split {meta['split']!r}; development only")
+            raise ValueError(f"{sid} is in split {meta['split']!r}; development only "
+                             "(no registered held-out use)")
         preds, ents = changeseq_vocabulary(load_family(meta["family"]), meta["world"])
         out[sid] = GoldGraph(ClaimStore.restore(seq_dir / "graph"), preds, ents)
     return out

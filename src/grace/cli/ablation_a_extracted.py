@@ -29,7 +29,8 @@ how much of it is due to extraction rather than detection.
   `metrics.json`. `n_records`: instances.
 - `summary` (not a run): recomputes the metrics of a completed probe run to `<out>/summary.json`.
 
-Development data only (the config's split must be of kind `development`).
+Development data, and held-out data once the preregistration tag exists (`splits.split_open` on
+the kind of the config's split).
 """
 
 from __future__ import annotations
@@ -64,6 +65,7 @@ from grace.eval.analysis.metrics import ablation_a_extracted as analysis
 from grace.eval.analysis.metrics import graph as g
 from grace.eval.analysis.metrics import graph_sequences as gs
 from grace.eval.datasets.benchmarks.base import BenchmarkConfig, verify_manifest
+from grace.eval.datasets.benchmarks.splits import held_out_access, split_open
 from grace.eval.datasets.changeseq.gold_sequence import GoldSequence, load_gold_sequence
 from grace.eval.runner.harness import drive, rundir, stages
 from grace.eval.runner.harness.drive import ClientSettings
@@ -110,8 +112,9 @@ def load_experiment(path: Path) -> dict[str, Any]:
 
 def benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     bc = BenchmarkConfig.from_dict(config["benchmark"]["config"])
-    if bc.splits[config["benchmark"]["split"]].kind != "development":
-        raise ValueError("E008 reads development splits only")
+    if not split_open(bc.splits[config["benchmark"]["split"]].kind):
+        raise ValueError("E008 reads development splits only "
+                         "(held-out after the preregistration tag)")
     return bc
 
 
@@ -519,7 +522,8 @@ def run_probe(config_path: Path, ingest_dir: Path, schedule: str, *,
         "project_root": project_root().as_posix(), "seed": int(config["seed"]),
         "command": command or " ".join(shlex.quote(a) for a in sys.argv),
         "environment": rundir.environment("cpu (predicate judge on the serving endpoint)"),
-        "compute": compute or "none", "held_out_access": "none"})
+        "compute": compute or "none",
+        "held_out_access": held_out_access(bc.splits[split].kind)})
     log = (run_dir / "run.log").open("a", encoding="utf-8")
     ledger = run_dir / "calls.jsonl"
     ledger.touch()

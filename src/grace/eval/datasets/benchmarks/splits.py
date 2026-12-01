@@ -60,6 +60,24 @@ def preregistration_tag_exists(tag: str = PREREGISTRATION_TAG, repo: Path = REPO
             and git("merge-base", "--is-ancestor", commit, "HEAD"))
 
 
+def split_open(kind: str | None, tag_exists: Callable[[], bool] | None = None) -> bool:
+    """The held-out rule of `load_split`, for code that checks a split kind itself (stages, drivers,
+    loaders of generated sequences): a development split is always open, a held-out split is open
+    only once the preregistration tag exists, and any other kind (fixture, unknown, missing) is
+    not open. `tag_exists` defaults to `preregistration_tag_exists`; there is no other override.
+    """
+    if kind == "held-out":
+        return (tag_exists or preregistration_tag_exists)()
+    return kind == "development"
+
+
+def held_out_access(*kinds: str | None) -> str:
+    """The `held_out_access` entry of a run record that read splits of these kinds: `none` unless
+    one of them is held-out."""
+    return (f"held-out split, after the preregistration tag {PREREGISTRATION_TAG!r}"
+            if "held-out" in kinds else "none")
+
+
 def adapters() -> dict[str, Adapter]:
     from grace.eval.datasets.benchmarks import (
         changeseq,
