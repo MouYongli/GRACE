@@ -18,8 +18,9 @@ Record shapes (those of the development runs; a formal driver must write the sam
   `path`, `run_json_sha256` per entry).
 - `resolved-config.yaml` of a `system` or `read` run: `engine_config` (path of the engine
   config), `engine` (the resolved engine block, equal to the frozen engine config),
-  `budget_tokens`, `model.model_config` (the answering model) and, for an engine with a writer,
-  `model.writer.model_config`.
+  `budget_tokens`, `model.model_config` (the answering model), for an engine with a writer
+  `model.writer.model_config`, and `engine_settings` (recorded and not compared with anything
+  registered; the same in the paired runs of an analysis).
 - `resolved-config.yaml` of an `ingest` run: `engine_config`, `engine`,
   `model.writer.model_config`.
 - `resolved-config.yaml` of a `judge` run: `judge_config`, `judge_config_sha256`,
@@ -55,6 +56,7 @@ PROBE_SCHEDULE = "per_turn"
 STATE_SPEAKER = {"replay": "user", "natural": None}
 SYSTEM_STAGES = ("system", "read")
 SYSTEM_KEYS = ("engine_config", "budget_tokens", "model_config")
+ENGINE_SETTINGS_NOTE = "not compared (no frozen counterpart)"
 
 
 class PopulationError(ValueError):
@@ -263,6 +265,9 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
         nodes.append({"run_id": data.get("run_id"), "stage": stage, "path": path.as_posix(),
                       "run_json_sha256": recorded, "code_sha": data.get("code_sha")})
         config = resolved_config(path)
+        if stage in SYSTEM_STAGES:
+            nodes[-1]["engine_settings"] = (config or {}).get("engine_settings")
+            nodes[-1]["engine_settings_note"] = ENGINE_SETTINGS_NOTE
         if config is None:
             check.fail(f"{node}: no resolved-config.yaml")
         elif stage in SYSTEM_STAGES:
@@ -288,6 +293,23 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
                           "expected_system": dict(system) if system else None,
                           "not_verified": check.not_verified}
     return info["provenance"]
+
+
+def verify_engine_settings(runs: Sequence[Mapping[str, Any]], scope: str) -> None:
+    """`engine_settings` of the system and read runs (decoding, rendering mode) have no frozen
+    counterpart and are not compared with anything registered; they are recorded per node. The
+    paired runs of an analysis must record the same ones."""
+    found = [[n.get("engine_settings") for n in run["provenance"]["nodes"]
+              if n["stage"] in SYSTEM_STAGES] for run in runs]
+    flat = [settings for per_run in found for settings in per_run]
+    if all(settings == flat[0] for settings in flat):
+        return
+    problem = ("engine_settings differ between the system runs of the paired runs "
+               f"{', '.join(str(r['run_id']) for r in runs)}")
+    if scope == "registered":
+        raise PopulationError(problem)
+    for run in runs:
+        run["provenance"]["not_verified"].append(problem)
 
 
 def verify_manifest(runs: Sequence[Mapping[str, Any]], scope: str, benchmark: str,
@@ -316,7 +338,12 @@ def verify_probe(info: dict[str, Any], scope: str, kind: str,
                  frozen: Mapping[str, Any] | None) -> dict[str, Any]:
     """What a probe run records about its own measurement: the staleness arms and the state
     speaker of the views (`kind` "replay": H2a, H2b; "natural": H2c). Adds to
-    `info["provenance"]["not_verified"]`; an error in registered scope."""
+    `info["provenance"]["not_verified"]`; an error in registered scope.
+
+    For the natural-staleness probe only the path `arms_config` is required and the arms block
+    is not compared: that probe runs a subset of the arms of `configs/views/staleness.yaml`
+    under its own names (the development run E009 records five strategies, one of them named
+    `filter`), so equality with the frozen block cannot hold."""
     check = _Check(scope, info["path"])
     config = resolved_config(Path(info["path"]))
     if config is None:

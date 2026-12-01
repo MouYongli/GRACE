@@ -328,7 +328,7 @@ def _composition(histories: Iterable[str], families: Sequence[str] | None,
     if families is None or composition is None:
         return None
     seen: Counter = Counter()
-    for history in histories:
+    for history in sorted(histories):          # the first error does not depend on set order
         match = paired.SEQUENCE_ID.match(history)
         if not match:
             raise PopulationError(f"sequence ID {history!r} is not of the generator's form "
@@ -665,6 +665,7 @@ def analyse_h1(hypothesis: str, pairs: Mapping[str, Sequence[Path] | None], scop
         loaded = [load_score_run(run_dir, scope, benchmark, engine, setting, frozen)
                   for run_dir, engine in zip(pair, names, strict=True)]
         provenance.verify_manifest(loaded, scope, benchmark, frozen)
+        provenance.verify_engine_settings(loaded, scope)
         for run, role in zip(loaded, ("grace", "comparator"), strict=True):
             runs[f"{hypothesis.lower()}-{setting}-{role}"] = run
         reason = _incomplete(loaded)
@@ -980,6 +981,12 @@ def render_table(result: Mapping[str, Any]) -> str:
     than the protocol's development table; the JSON result holds them in full, with the
     sensitivity analyses, the strata and what is reported alongside."""
     lines = [f"Registered hypothesis analysis ({result['label']}).", ""]
+    for path, record in sorted((result.get("frozen_files") or {}).items()):
+        entry = record.get("deviation")
+        if record.get("basis") == "deviation" and entry:
+            lines.append(f"Frozen file read under a recorded deviation: {path} "
+                         f"(date {entry['date']}; record: {entry['record']}; reason: "
+                         f"{entry['reason']}).")
     for key, run in sorted(result["runs"].items()):
         if "soundness" in run:
             explained = run["soundness"].get("explanation")

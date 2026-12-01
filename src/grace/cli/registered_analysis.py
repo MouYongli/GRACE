@@ -58,12 +58,30 @@ revision density of `configs/changeseq/held-out.yaml`, the held-out histories of
 against the frozen engine configs, `configs/views/staleness.yaml`, `configs/judges/blind.yaml`
 and the data manifests the benchmark configs bind, accepts only runs on the split `held-out`
 with clean code, and refuses to start unless the worktree is clean, the tag `preregistration`
-is the registered commit and an ancestor of HEAD, and the frozen files it reads have the
-SHA-256 of `docs/research/preregistration/manifest.json` (`configs/benchmarks/change-seq.yaml`
-is excepted: it is frozen unbound and bound later as a planned addition). `--scope development`
-accepts only runs on development splits and applies no registered population; what it cannot
-verify is listed per run; it reproduces the development table of protocol section 7 and its
-result is labelled as development.
+is the registered commit and an ancestor of HEAD, and every frozen file it reads has either
+the SHA-256 of `docs/research/preregistration/manifest.json` or the SHA-256 of its last entry
+in `docs/research/preregistration/deviations.yaml` (the rule of
+`grace.cli.preregistration check`; the planned binding of `configs/benchmarks/change-seq.yaml`
+is such an entry). A file read under a deviation entry is listed in `result.json`
+(`frozen_files`) and in `table.md` with the entry's date, reason and record.
+
+Upstream requirements of registered scope (details and record shapes:
+`grace.eval.analysis.registered.provenance`). Every run given and every run in its upstream
+graph (score -> system or read -> ingest; judge) must be completed, of committed code, on the
+split `held-out` and on the benchmark of the input; each `upstream` entry of a `run.json` must
+name the run ID found at its path and the SHA-256 of that run's `run.json`. Every system or
+read run must record the engine config of the input, a resolved engine block equal to the
+frozen engine config, the memory budget 1,024 and the answering model of the model setting;
+an engine with a writer records the writer model `configs/models/qwen3-32b.yaml`; a judge run
+records the blind-judge config. `engine_settings` are recorded as not compared and must be the
+same in the two paired runs. All runs of an analysis name one data manifest, the one the
+benchmark config binds. Probe runs record the staleness arms config, the read schedule
+`per_turn` (H2a, H2b) and the state speaker of the views; an extracted-graph or H2c probe run
+names its ingest runs. A run without these records, or with any other value, is refused.
+
+`--scope development` accepts only runs on development splits and applies no registered
+population; what it cannot verify is listed per run; it reproduces the development table of
+protocol section 7 and its result is labelled as development.
 
 The analysis is `grace.eval.analysis.registered`; the bootstrap is the registered routine
 `ratio_bootstrap` of `grace.eval.analysis.metrics.ablation_a`.
@@ -83,6 +101,7 @@ from typing import Any
 
 import yaml
 
+from grace.cli import preregistration
 from grace.config.paths import REPO_ROOT
 from grace.eval.analysis.registered import provenance, report
 from grace.eval.runner.harness import rundir
@@ -94,6 +113,7 @@ LOCOMO_CONFIG = "configs/benchmarks/locomo.yaml"
 LONGMEMEVAL_CONFIG = "configs/benchmarks/longmemeval-s.yaml"
 CHANGESEQ_CONFIG = "configs/changeseq/held-out.yaml"
 CHANGESEQ_BINDING = "configs/benchmarks/change-seq.yaml"     # frozen unbound; bound later
+DEVIATIONS = "docs/research/preregistration/deviations.yaml"
 ENGINE_DIR = "configs/engines"
 SETTINGS = ("a", "b")
 
@@ -125,6 +145,9 @@ def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     from the frozen configs, and for every file read its SHA-256 and whether it is the one of
     the preregistration manifest.
 
+    A file is as frozen when its SHA-256 is that of the manifest or that of its last entry in
+    `deviations.yaml` (read with `grace.cli.preregistration.load_deviations`).
+
     Populations: the LoCoMo held-out conversations; the held-out scenario families (the same in
     every cell of the generation config) and their composition, revision density -> sequences
     per family; the LongMemEval-S held-out histories. Frozen contents: every engine config of
@@ -132,12 +155,22 @@ def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     benchmark config binds."""
     manifest = {f["path"]: f["sha256"]
                 for f in json.loads((REPO_ROOT / MANIFEST).read_text("utf-8"))["files"]}
+    deviations = preregistration.load_deviations(REPO_ROOT / DEVIATIONS)
     files: dict[str, Any] = {}
 
     def read(path: str) -> Any:
+        """A frozen file is accepted with the SHA-256 of the manifest or with the SHA-256 of
+        its last entry in `deviations.yaml`; with any other content it is not as frozen."""
         digest = _sha256(REPO_ROOT / path)
-        files[path] = {"sha256": digest, "manifest_sha256": manifest.get(path),
-                       "as_frozen": manifest.get(path) == digest}
+        record = files[path] = {"sha256": digest, "manifest_sha256": manifest.get(path),
+                                "as_frozen": manifest.get(path) == digest, "basis": "manifest"}
+        entry = deviations.get(path)
+        if not record["as_frozen"] and entry is not None and entry["sha256"] == digest:
+            record.update(as_frozen=True, basis="deviation", deviation={
+                "sha256": entry["sha256"], "date": str(entry.get("date")),
+                "reason": entry.get("reason"), "record": entry.get("record")})
+        elif not record["as_frozen"]:
+            record["basis"] = None
         return _yaml(path)
 
     locomo, longmemeval, changeseq = read(LOCOMO_CONFIG), read(LONGMEMEVAL_CONFIG), read(
@@ -157,10 +190,7 @@ def frozen_files() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     engines = {path: read(path) for path in sorted(manifest)
                if path.startswith(f"{ENGINE_DIR}/") and (REPO_ROOT / path).is_file()}
     judge = read(provenance.JUDGE_CONFIG)
-    binding = _yaml(CHANGESEQ_BINDING)
-    files[CHANGESEQ_BINDING] = {"sha256": _sha256(REPO_ROOT / CHANGESEQ_BINDING),
-                                "manifest_sha256": manifest.get(CHANGESEQ_BINDING),
-                                "as_frozen": None, "note": "frozen unbound; bound later"}
+    binding = read(CHANGESEQ_BINDING)
     frozen = {"engines": engines, "staleness_arms": read(provenance.ARMS_CONFIG)["arms"],
               "judge": {"sha256": files[provenance.JUDGE_CONFIG]["sha256"], "content": judge},
               "manifests": {"locomo": locomo.get("manifest_sha256"),
@@ -196,9 +226,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if tag_commit() != TAG_COMMIT or not tag_is_ancestor():
             raise SystemExit(f"the tag {TAG!r} is not the registered commit {TAG_COMMIT} or is "
                              "not an ancestor of HEAD")
-        changed = sorted(p for p, f in frozen_record.items() if f["as_frozen"] is False)
+        changed = sorted(p for p, f in frozen_record.items() if not f["as_frozen"])
         if changed:
-            raise SystemExit(f"frozen files that differ from {MANIFEST}: {changed}")
+            raise SystemExit(f"frozen files that have neither the SHA-256 of {MANIFEST} nor "
+                             f"that of their last entry in {DEVIATIONS}: {changed}")
     out = Path(args.out)
     if out.exists():
         raise SystemExit(f"{out} exists; results are never overwritten")

@@ -993,6 +993,27 @@ class ReportTest(unittest.TestCase):
                                                             registered="a")}, "registered",
                               registered=REGISTERED, frozen=unbound)
 
+    def test_engine_settings_are_recorded_and_the_same_in_paired_runs(self) -> None:
+        def pair(first: object, second: object) -> tuple[dict, dict]:
+            runs = []
+            for engine, settings in ((GRACE, first), (SLOTS, second)):
+                system = self.system(engine, "a", "locomo",
+                                     edit=lambda c, s=settings: c.update(engine_settings=s))
+                runs.append(self.run_dir("score", {"scores.jsonl": []}, benchmark="locomo",
+                                         split="held-out", upstream=(system,)))
+            return report.analyse_h1("H1a", {"a": tuple(runs)}, "registered",
+                                     registered=REGISTERED, frozen=FROZEN)
+
+        settings = {"rendering": {"mode": "template"}}
+        _, runs = pair(settings, settings)
+        node = runs["h1a-a-grace"]["provenance"]["nodes"][0]
+        self.assertEqual((node["engine_settings"], node["engine_settings_note"]),
+                         (settings, "not compared (no frozen counterpart)"))
+        with self.assertRaisesRegex(report.PopulationError, "engine_settings differ"):
+            pair(settings, {"rendering": {"mode": "llm"}})
+        with self.assertRaisesRegex(report.PopulationError, "engine_settings differ"):
+            pair(settings, None)
+
     def test_development_scope_lists_what_it_cannot_verify(self) -> None:
         grace, slots = self.locomo_pair(["conv-1", "conv-2"])
         upstream = self.system(RRF, "a", "locomo", split="dev")
@@ -1508,7 +1529,7 @@ class ReportTest(unittest.TestCase):
         stack, code = self.registered_cli()
         changed = (REGISTERED, FROZEN, {cli.LOCOMO_CONFIG: {"as_frozen": False}})
         with stack, code, mock.patch.object(cli, "frozen_files", return_value=changed), \
-                self.assertRaisesRegex(SystemExit, "differ from"):
+                self.assertRaisesRegex(SystemExit, "neither the SHA-256"):
             cli.main(argv)
         self.assertFalse((self.root / "never").exists())
 
@@ -1522,9 +1543,48 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(frozen["engines"][GRACE]["writer_model"], provenance.WRITER_MODEL)
         self.assertEqual(len(frozen["staleness_arms"]), 9)
         self.assertEqual(len(frozen["manifests"]["locomo"]), 64)
-        self.assertTrue(all(f["as_frozen"] for path, f in files.items()
-                            if path != cli.CHANGESEQ_BINDING))
-        self.assertIsNone(files[cli.CHANGESEQ_BINDING]["as_frozen"])
+        self.assertTrue(all(f["as_frozen"] and f["basis"] == "manifest"
+                            for f in files.values()))
+        self.assertIn(cli.CHANGESEQ_BINDING, files)
+
+    def test_cli_frozen_file_under_a_recorded_deviation(self) -> None:
+        real = cli._sha256
+
+        def changed(path: Path) -> str:      # the benchmark binding has changed since the tag
+            return "d" * 64 if path.name == "change-seq.yaml" else real(path)
+
+        entry = {"path": cli.CHANGESEQ_BINDING, "sha256": "d" * 64, "date": "2026-12-05",
+                 "reason": "bound to the generated held-out sequences", "record": "PR #999"}
+        argv = ["--scope", "registered", "--out", str(self.root / "out")]
+        stack, code = self.registered_cli()
+        # neither the manifest value nor a recorded deviation: refused
+        with stack, code, mock.patch.object(cli, "_sha256", changed), \
+                self.assertRaisesRegex(SystemExit, "neither the SHA-256.*change-seq.yaml"):
+            cli.main(argv)
+        other = {cli.CHANGESEQ_BINDING: {**entry, "sha256": "e" * 64}}
+        with stack, code, mock.patch.object(cli, "_sha256", changed), \
+                mock.patch.object(cli.preregistration, "load_deviations", return_value=other), \
+                self.assertRaisesRegex(SystemExit, "neither the SHA-256"):
+            cli.main(argv)
+        # the SHA-256 of the last deviation entry: accepted and listed
+        recorded = mock.patch.object(cli.preregistration, "load_deviations",
+                                     return_value={cli.CHANGESEQ_BINDING: entry})
+        with mock.patch.object(cli, "_sha256", changed), recorded:
+            _, _, files = cli.frozen_files()
+        record = files[cli.CHANGESEQ_BINDING]
+        self.assertEqual((record["as_frozen"], record["basis"]), (True, "deviation"))
+        self.assertEqual(record["deviation"], {"sha256": "d" * 64, "date": "2026-12-05",
+                                               "reason": entry["reason"], "record": "PR #999"})
+        with stack, code, mock.patch.object(cli, "_sha256", changed), recorded, \
+                mock.patch("sys.stdout"):
+            cli.main(argv)
+        result = json.loads((self.root / "out" / "result.json").read_text("utf-8"))
+        self.assertEqual(result["frozen_files"][cli.CHANGESEQ_BINDING]["basis"], "deviation")
+        self.assertEqual(result["frozen_files"][cli.LOCOMO_CONFIG]["basis"], "manifest")
+        table = (self.root / "out" / "table.md").read_text("utf-8")
+        self.assertIn("Frozen file read under a recorded deviation: "
+                      "configs/benchmarks/change-seq.yaml (date 2026-12-05; record: PR #999; "
+                      "reason: bound to the generated held-out sequences).", table)
 
     def test_cli_registered_run_on_synthetic_held_out_fixtures(self) -> None:
         pair = self.locomo_pair(CONVERSATIONS, reads=READS, registered="a")
