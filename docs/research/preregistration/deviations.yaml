@@ -8,4 +8,50 @@
 # Entry: {path: <repository path>, sha256: <new SHA-256, or null for a removed file>,
 #         date: <YYYY-MM-DD>, reason: <what changed and why>, record: <PR, decision or experiment>}
 version: 1
-deviations: []
+deviations:
+  - path: resources/changeseq/families/concert-tickets.yaml
+    sha256: d46e27720995c118f409379eb6ee04e82793905cf99dc6902fb519648ce5619c
+    date: 2026-12-01
+    reason: >-
+      Defect of a frozen resource, found by generation attempt 1 of the held-out controlled
+      sequences (run E016-heldout-20261201T111413Z) before any held-out sequence was written. The
+      lexicon of the predicate seatCategory of the held-out family concert-tickets contained both
+      `stalls` and `front stalls`. The generator's output check forbids, in every message, the
+      lexicon values the message must not mention, by a word-boundary match; a message that had
+      to mention `front stalls` therefore always contained the forbidden value `stalls`. Such a
+      message failed the check as model output and as template fallback alike, and the generator
+      aborts the whole dataset on a message that fails its final check, so the dataset could not
+      be generated from the frozen files. Change: one lexicon value, `front stalls` is replaced
+      by `front row` (old SHA-256
+      6121a4b4bedfb9d3b1b726050ded898c4ce38ecf30ac36c86a8be2e16b8eca63). The generator, the
+      output check, the generation config and every other resource are unchanged; no sequence
+      and no family is excluded. `front row` collides with no other value of the family under
+      the same rule. Scope, from a CPU-only replay of the generation config with the
+      deterministic template renderer (no model call) before and after the change: before, 11 of
+      the 525 sequences failed (13 messages), all of concert-tickets; after, all 525 pass. The
+      490 sequences of the other 14 families and the 24 sequences of concert-tickets that passed
+      before are identical before and after (event logs, bindings, template sentences and read
+      schedules), because sequence seeds derive from the sequence ID; only the 11 sequences that
+      could not be generated differ.
+    record: D012 Log decision (25) (user decision of 2026-12-01); PR #242; experiment E016
+  - path: configs/benchmarks/change-seq.yaml
+    sha256: a22b39793e9861d273344e876e6fbb881a2914d67627941ad71d706a5769e09f
+    date: 2026-12-01
+    reason: >-
+      Planned addition of the preregistration (section 6, "Binding"; section 11; D012 Log
+      clarification (2)), made before any system read the sequences: the benchmark config, frozen
+      in its unbound state (no version, no checksum, no split list; old SHA-256
+      c9f1fc0c9ae8af9569f140c6428243677ea7ede302ee80c22cb4b3e6e3a68fb3), is bound to the held-out
+      dataset generated after the tag from configs/changeseq/held-out.yaml (generation run
+      E016-heldout-20261201T125707Z, attempt 2; attempt 1, E016-heldout-20261201T111413Z, failed
+      before any sequence was written, see the entry above). Set: version held-out-20261201,
+      the manifest checksum 32aa5f353fd1fe02dadee84a83a4395fe87646b80cd8abc801831d5c5a4b64a7,
+      and the split held-out with its 525 sequence IDs and counts (525 histories, 105,000
+      messages, 27,193 read tasks, 215,545 gold records). data_root is unchanged. Departure from
+      the wording of section 6 ("the lists of development and held-out sequences"): the adapter
+      reads one dataset directory per version, and the development set is a separate dataset
+      (run T015-devmodel-20261125T192037Z, its own manifest), so the 25 development sequence IDs
+      are recorded in a block that is not a split and is not loaded; the development experiments
+      keep the inline binding of their own configs.
+    record: preregistration section 6 (planned addition); PR #242; experiment E016
+

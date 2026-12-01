@@ -34,7 +34,7 @@ task:
   noun: concert ticket order
   constraints:
     - {predicate: seatCategory, datatype: string, request: "I want seats in the {v}",
-       lexicon: [stalls, balcony, box seats, gallery, standing area, front stalls]}
+       lexicon: [stalls, balcony, box seats, gallery, standing area, front row]}
     - {predicate: ticketPriceLimit, datatype: string, request: "I can pay at most {v} per ticket",
        lexicon: [30 euros, 45 euros, 60 euros, 75 euros, 90 euros, 120 euros]}
   catalogue: {predicate: doorsOpen, datatype: time, noun: door opening time,
