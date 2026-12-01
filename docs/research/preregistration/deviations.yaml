@@ -1,0 +1,11 @@
+# Deviations from the preregistration (decision D012: a change after the lock is a disclosed
+# deviation, not a revision). `manifest.json` in this directory is never rewritten after the
+# preregistration tag. A frozen file that changes, is removed, or is added under a frozen directory
+# is recorded here in the same PR, and in the log of the experiment it affects; the check
+# (`uv run python -m grace.cli.preregistration check`, also run by `make test`) accepts the file
+# only with the SHA-256 recorded in its last entry.
+#
+# Entry: {path: <repository path>, sha256: <new SHA-256, or null for a removed file>,
+#         date: <YYYY-MM-DD>, reason: <what changed and why>, record: <PR, decision or experiment>}
+version: 1
+deviations: []
