@@ -478,6 +478,15 @@ metrics/                    (starts in T004; cost.py belongs to T030)
 ├── cost.py                 the three ledgers, W/U/A, payback read count, cost per successful task
 └── strata.py               stratum labels, used on the scoring side only
 
+registered/                 (planned addition of the preregistration, section 11; D012 Log readings 23 and 24)
+├── bootstrap.py            the registered interval: calls `ratio_bootstrap` of `metrics/ablation_a.py`, seed and resamples as registered
+├── mixed_model.py          the mixed-model test of protocol section 7 (profile restricted likelihood)
+├── rules.py                decision rules of the hypotheses, the H1a co-requirement, combination of components, agreement statement
+├── rows.py                 paired rows per hypothesis from run records; fails on unpaired or malformed records
+├── provenance.py           verifies an analysed run and its whole upstream chain against the registered configs
+├── sensitivity.py          leave-one-cluster-out, macro mean, sign test, session clusters
+└── report.py               per-hypothesis results, "not tested" and error states, the result table
+
 reporting/                  (T035, T036)
 ├── collect.py              explicit list of run IDs → tidy tables; rejects runs that are unfinished or have dirty code
 ├── stats.py                paired tests, models with history as a random effect, sign tests, leave-one-cluster-out, non-inferiority
