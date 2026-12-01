@@ -12,7 +12,7 @@ On held-out template families, do the staleness results hold, and in which regio
 
 ## Design
 
-Governed by the preregistration (`docs/research/preregistration.md` at the git tag `preregistration`, sections 2, 3, 6, 7, 8 and 11) and by the Log of D012 (decisions 1 to 22). Where this file and the protocol differ, the protocol holds. Config: `configs/experiments/E016-formal-controlled.yaml`, written from frozen files only.
+Governed by the preregistration (`docs/research/preregistration.md` at the git tag `preregistration`, sections 2, 3, 6, 7, 8 and 11) and by the Log of D012 (decisions 1 to 22). Where this file and the protocol differ, the protocol holds. Configs: `configs/experiments/E016/gold.yaml`, `extracted.yaml` and `accuracy.yaml` (one per driver, in the shape of the frozen procedure configs of E003, E008 and T037), written from frozen files only and committed with the drivers before the first formal run.
 
 | Item | Value |
 | --- | --- |
@@ -23,7 +23,7 @@ Governed by the preregistration (`docs/research/preregistration.md` at the git t
 | Seeds and budget | One run per system, budget and model setting; temperature 0, seed 0. Memory budgets 256, 512, 1,024 and full; hypotheses on accuracy at 1,024. A rerun only after an infrastructure failure; every attempt is listed; the first completed run is the registered one |
 | View settings | Resident-view measurement (H2a, H2b): `state_speaker: user`, set by the experiment config (D012 decision 1). Accuracy runs (H1b): engines as frozen, `state_speaker: null` |
 | Mark | Results carry "sequence audit by agents, pending human review" until the human review exists |
-| Config | `configs/experiments/E016-formal-controlled.yaml` |
+| Config | `configs/experiments/E016/gold.yaml`, `configs/experiments/E016/extracted.yaml`, `configs/experiments/E016/accuracy.yaml` (added with the drivers) |
 
 ### Run plan
 
@@ -77,3 +77,5 @@ Pending.
 - 2026-12-01: cross-check of the invalidation truth against the query compiler, as T015 ran it on the development set (`grace.cli.data.changeseq_crosscheck … --modes rdf11 rdf12`), run `E016-crosscheck-20261201T133351Z` (code `b16e138`, clean; CPU, 47 min 49 s): 525 sequences, 1,582,875 (binding, version) values checked in each of the four graph variants, 0 value mismatches, 0 label mismatches, 0 unexplained mismatches.
 - 2026-12-01: binding prepared (planned addition; not final until the integration owner confirms the copy of the dataset to `data/change-seq/held-out-20261201/` and its checksum): `configs/benchmarks/change-seq.yaml` names version `held-out-20261201`, the manifest checksum and the split `held-out` with its 525 sequence IDs and counts (525 histories, 105,000 messages, 27,193 read tasks, 215,545 gold records, counted by the adapter); `data_root` is unchanged; the 25 development sequence IDs are a record block that is not loaded. Entry in `deviations.yaml`; `preregistration check`: 0 problems. The loader (`load_split`) accepts the binding on a temporary root that links the version directory to the generation run's dataset. `make test`: 1,213 tests pass (4 skipped); `make lint` passes.
 - 2026-12-01: audit sample of the held-out sequences drawn with the T016 sampler (seed string `T016-audit-v1`, code `b16e138`): `runs/E016/artifacts/audit-20261201/` with `sheet.csv`, `sample.json`, `run.json`: 5 sequences per family (densities 1, 1, 3, 10, 30), 75 windows, 2,250 audit messages, 345 audit questions, 770 context messages, 2 pilot windows (60 messages, 8 questions). Two annotator packets `annotator-a/` and `annotator-b/`, each with `guideline.md` (byte-identical to the T016 guideline), `sheet.csv` with empty annotator columns and `SOURCE_SHA`. No annotation was made by this session. No system has read the sequences.
+- 2026-12-01: **the binding is final.** The integration owner copied the content of `runs/E016/artifacts/E016-heldout-20261201T125707Z/dataset` to `data/change-seq/held-out-20261201/` (identical by `diff -rq`; `sha256sum -c MANIFEST.sha256` passes; SHA-256 of `MANIFEST.sha256` is `32aa5f35…4b64a7`), and `load_split('change-seq', 'held-out')` returns the 525 histories from the real root. D012 Log decision (25) is on `main` (PR #248). The renderer server is stopped.
+- 2026-12-01: the single draft config `configs/experiments/E016-formal-controlled.yaml` is removed before any run used it. The existing drivers read configs in the shapes of E003, E008 and T037, so E016 gets three configs of those shapes under `configs/experiments/E016/`, with the same values, committed with the E016 drivers. The cost surface is left out until H2a and H2b are complete (integration owner).
