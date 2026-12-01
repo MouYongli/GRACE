@@ -47,6 +47,7 @@ GRID_STEP = 0.1
 XATOL = 1e-10
 MAXITER = 500
 BOUNDARY_TOLERANCE = 1e-8        # times max(1, |l(0)|)
+UPPER_END_MARGIN = 1e-6          # in log10(lam): an optimiser result this close to 2 is flagged
 ALPHA = 0.05
 ALL_IDENTICAL = "all differences identical"
 
@@ -67,7 +68,10 @@ def mixed_model_test(d: Sequence[float], cluster: Sequence[Hashable]) -> dict[st
     When available: `mu`, `se`, `z`, `p`, `tau2`, `sigma2`, `lambda`, `reml_loglik` (at the
     estimate), `reml_loglik_at_tau2_0`, `gain_over_tau2_0`, `at_boundary` (the estimate is
     lam = 0, where the test is the one-sample z-test on the rows), `at_upper_bound` (the
-    estimate is the upper end lam = 100) and the optimiser's own report (`optimizer`)."""
+    estimate is the upper end lam = 100, or within `UPPER_END_MARGIN` of it in log10: the
+    bounded optimiser approaches a bound and does not return it) and the optimiser's own report
+    (`optimizer`; a result that did not converge within the iteration limit is used as it is
+    and `success` is false)."""
     groups: dict[Hashable, list[float]] = {}
     for value, c in zip(d, cluster, strict=True):
         groups.setdefault(c, []).append(float(value))
@@ -123,7 +127,8 @@ def mixed_model_test(d: Sequence[float], cluster: Sequence[Hashable]) -> dict[st
             "p": math.erfc(abs(z) / math.sqrt(2)), "tau2": lam * sigma2, "sigma2": sigma2,
             "lambda": lam, "reml_loglik": ll, "reml_loglik_at_tau2_0": ll0,
             "gain_over_tau2_0": ll - ll0, "at_boundary": lam == 0.0,
-            "at_upper_bound": lam >= 10.0 ** GRID_LOG10[-1],
+            "at_upper_bound": lam > 0 and (lam >= 10.0 ** GRID_LOG10[-1] or math.log10(lam)
+                                           >= GRID_LOG10[-1] - UPPER_END_MARGIN),
             "optimizer": {"grid_log10_lambda": x_best, "bounds": [lo, hi],
                           "log10_lambda": float(res.x), "iterations": int(res.nit),
                           "success": bool(res.success)}}

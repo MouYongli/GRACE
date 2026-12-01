@@ -3,9 +3,9 @@
 Every hypothesis interval is computed by `ratio_bootstrap` and `_quantile` of
 `grace.eval.analysis.metrics.ablation_a`, the functions that produced the development table.
 This module calls them with the registered constants and reimplements nothing: it only shapes
-the rows into the arguments of that routine (one unit per row or per cluster; the routine sums
-numerator and denominator per cluster, sorts the cluster names as strings and draws from one
-`random.Random(SEED)`).
+the rows into the arguments of that routine (one unit per row or per cluster, in the order of
+the sorted unit names; the routine sums numerator and denominator per cluster, sorts the
+cluster names as strings and draws from one `random.Random(SEED)`).
 """
 
 from __future__ import annotations
@@ -37,20 +37,32 @@ def ratio_interval(num: Mapping[str, float], den: Mapping[str, float],
             "seed": result["seed"]}
 
 
-def mean_interval(keys: Sequence[str], d: Sequence[float], cluster: Sequence[str],
-                  all_clusters: Iterable[str] = ()) -> dict[str, Any]:
-    """Mean of the row values `d` (a paired difference: the numerator is the sum of the row
-    differences, the denominator the number of rows) with its registered interval.
-    `all_clusters`: every cluster of the population; one without a row is resampled like the
-    others and adds 0 to both sums."""
+def row_units(keys: Sequence[str], d: Sequence[float], cluster: Sequence[str],
+              all_clusters: Iterable[str] = ()
+              ) -> tuple[dict[str, float], dict[str, float], dict[str, str]]:
+    """Numerator, denominator and cluster per unit for the mean of the row values `d`: one unit
+    per row (numerator the row value, denominator 1), in the order of the sorted row keys, so
+    that the sums per cluster do not depend on the order of the records in a file. A cluster of
+    `all_clusters` without a row gets one unit with numerator 0 and denominator 0: it is
+    resampled like the others and adds 0 to both sums."""
     if len(set(keys)) != len(keys):
         raise ValueError("row keys are not unique")
-    num = dict(zip(keys, (float(x) for x in d), strict=True))
-    den = dict.fromkeys(keys, 1.0)
-    clusters = dict(zip(keys, cluster, strict=True))
+    order = sorted(range(len(keys)), key=lambda i: keys[i])
+    if not (len(keys) == len(d) == len(cluster)):
+        raise ValueError("keys, values and clusters differ in length")
+    num = {keys[i]: float(d[i]) for i in order}
+    den = dict.fromkeys(num, 1.0)
+    clusters = {keys[i]: cluster[i] for i in order}
     for name in sorted(set(all_clusters) - set(cluster)):
         unit = f"cluster without rows|{name}"
         if unit in den:
             raise ValueError(f"row key {unit!r} is reserved")
         num[unit], den[unit], clusters[unit] = 0.0, 0.0, name
-    return ratio_interval(num, den, clusters)
+    return num, den, clusters
+
+
+def mean_interval(keys: Sequence[str], d: Sequence[float], cluster: Sequence[str],
+                  all_clusters: Iterable[str] = ()) -> dict[str, Any]:
+    """Mean of the row values `d` (a paired difference: the numerator is the sum of the row
+    differences, the denominator the number of rows) with its registered interval."""
+    return ratio_interval(*row_units(keys, d, cluster, all_clusters))

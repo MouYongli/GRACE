@@ -9,7 +9,8 @@ Pure functions of numbers; no file is read here.
 - `h1a_verdict`: supported only when the interval lies entirely above 0 and every conversation
   shows a positive difference; a difference of exactly 0 is not positive.
 - `combine`: a hypothesis with several components (H2a: gold and extracted graphs; H2b: two
-  citation-based strategies; H2c: two benchmarks) holds only if every component holds.
+  citation-based strategies; H2c: two benchmarks) is supported only if every component is;
+  otherwise the result counts against it.
 - `agreement`: the registered cases of agreement and disagreement.
 """
 
@@ -25,7 +26,14 @@ SUPPORTED = "supported"
 CONTRADICTED = "contradicted"
 NOT_SUPPORTED = "not supported"
 NOT_TESTED = "not tested"
-COUNTS_AGAINST = "counts against (not supported or contradicted)"
+COUNTS_AGAINST = "counts against"                       # not supported or contradicted
+NOT_PROVIDED = "not provided"
+NOT_EVALUATED = "not evaluated: an input is not provided"
+BLOCKED = "not reported: the soundness check failed"
+H1A_LABEL_NOTE = ("The H1a cell of the protocol table says \"not supported\" for a setting in "
+                  "which the lower bound is at or below 0 or the co-requirement fails. An "
+                  "interval that lies entirely below 0 is labelled \"contradicted\" here, "
+                  "under the general rule of section 2.")
 ABOVE = "point estimate above the threshold"            # H2c on LoCoMo: no test
 NOT_ABOVE = "point estimate at or below the threshold"
 
@@ -84,22 +92,38 @@ def h1a_verdict(ci95: Sequence[float], requirement: Mapping[str, Any]) -> str:
     return general
 
 
-def combine(components: Sequence[str]) -> str:
-    """Verdict of a hypothesis from its components. Holds only if every component holds. A
-    component that is not tested leaves the hypothesis not tested. When the components fail in
-    different ways the protocol names no single word: the result "counts against" the
-    hypothesis and the components are stated."""
+def combine(components: Mapping[str, str]) -> dict[str, Any]:
+    """Verdict of a hypothesis from the verdicts of its components (name -> verdict).
+
+    Protocol section 2: "H2a holds only if it holds on gold and on extracted graphs, and H2b
+    only if it holds against both citation-based strategies"; for H2c the result that counts
+    against it is "The lower bound of the interval is at or below 0.5 on LongMemEval-S, or the
+    point estimate is at or below 0.5 on LoCoMo"; "\"Counts against\" in the table means not
+    supported or contradicted."
+
+    Supported exactly when every component is supported (LoCoMo in H2c: point estimate above
+    one half). Otherwise "counts against"; the component verdicts are always stated. A
+    component that is not tested, blocked or not provided leaves the hypothesis without a
+    verdict; when a component that was analysed already counts against, the note says that the
+    hypothesis cannot be supported."""
     if not components:
         raise ValueError("no component")
-    if NOT_TESTED in components:
-        return NOT_TESTED
-    if all(c in (SUPPORTED, ABOVE) for c in components):
-        return SUPPORTED
-    if all(c == CONTRADICTED for c in components):
-        return CONTRADICTED
-    if all(c in (SUPPORTED, ABOVE, NOT_SUPPORTED) for c in components):
-        return NOT_SUPPORTED
-    return COUNTS_AGAINST
+    against = [name for name, v in components.items()
+               if v in (NOT_SUPPORTED, CONTRADICTED, NOT_ABOVE)]
+    states = set(components.values())
+    out: dict[str, Any] = {"component_verdicts": dict(components)}
+    if states <= {SUPPORTED, ABOVE}:
+        out["verdict"] = SUPPORTED
+    elif states <= {SUPPORTED, ABOVE, NOT_SUPPORTED, CONTRADICTED, NOT_ABOVE}:
+        out["verdict"] = COUNTS_AGAINST
+        out["description"] = "; ".join(f"{name}: {components[name]}" for name in against)
+    else:
+        out["verdict"] = (BLOCKED if BLOCKED in states else
+                          NOT_TESTED if NOT_TESTED in states else NOT_EVALUATED)
+        if against:
+            out["note"] = "cannot be supported: " + "; ".join(
+                f"component {name} counts against ({components[name]})" for name in against)
+    return out
 
 
 def agreement(verdict: str, test: Mapping[str, Any], direction: int) -> dict[str, Any]:
