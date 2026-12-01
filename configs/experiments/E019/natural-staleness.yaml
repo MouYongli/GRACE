@@ -1,0 +1,85 @@
+# E019 · Formal run on LongMemEval-S, part A: the writer pass over the held-out histories of the
+# three main-text strata and the natural distribution of staleness on the graphs it extracts
+# (H2c on LongMemEval-S; preregistration docs/research/preregistration.md, sections 2, 7 and 8;
+# experiment file docs/work/experiments/E019-formal-longmemeval.md).
+# Driver: `uv run python -m grace.cli.formal_longmemeval ingest --shard <k> ...` (the `ingest`
+# stage of the harness, as the development ingests E007-20261128T174321Z-ac51 and -8bf2), then
+# `probe --ingest <run> ...`, which runs the measurement of E009 (`grace.cli.staleness measure`)
+# unchanged with this file. No answering call, no judge.
+# Shape and values of the frozen procedure config
+# configs/experiments/E009-natural-staleness-distribution.yaml; what differs is the experiment,
+# the run directory, the data (the held-out split, LongMemEval-S only) and the two blocks
+# `population` and `ingest`, which E009 did not need (it measured ingests that existed).
+# Written from frozen files only, before the first formal run; nothing is tuned.
+experiment: E019
+seed: 0                  # decoding seed of every writer call (temperature 0)
+run_worker: m01-E019     # run directories: runs/E019/artifacts/m01-E019/E019/<run-id>
+
+# `roles`: speaker labels of a user/assistant history; the task families (constraints, pending,
+# choice) are bound to (user, assistant) (protocol section 7, "Views").
+benchmarks:
+  longmemeval-s:
+    split: held-out      # of configs/benchmarks/longmemeval-s.yaml (version 98d7416)
+    roles: {user: user, assistant: assistant}
+
+# E009 named its upstream runs here because they existed. The ingest runs of E019 are made by
+# this experiment and are given to `probe --ingest`; the driver checks them (see its docstring).
+upstream: {}
+
+# The tested population (protocol sections 2 and 6; D012 Log readings 23c, 24d, 24f): the 277
+# held-out histories of the three main-text strata, and their session IDs for the
+# session-cluster sensitivity analysis. Both files are planned additions made from the data
+# after the tag (`formal_longmemeval lists`; question IDs, question types and session IDs only).
+# The driver refuses a formal run when a file does not have the SHA-256 recorded here, copies
+# both into every formal run directory, and the copies of the probe run are the files given to
+# the registered analysis (`--longmemeval-histories`, `--longmemeval-sessions`).
+population:
+  histories: configs/experiments/E019/main-strata-histories.txt
+  histories_sha256: fa23af82c936dc4eec6ac307b67bdd4d874a1b60716b8ef4fb5779f983a31f33
+  sessions: configs/experiments/E019/sessions.json
+  sessions_sha256: ae28558bf705d78f7730aa29e6e4adee10df772af45a0b78a754b1af047e555a
+  expected: 277
+  strata: {knowledge-update: 63, temporal-reasoning: 107, multi-session: 107}
+
+# The writer pass of the main configuration (protocol section 4): engine configs/engines/grace.yaml,
+# writer Qwen3-32B, one extraction call per session. The run's model (Qwen3-8B) serves the
+# engine's other components; an ingest makes no planner or answer call, as in development. The
+# writer is the same in both model settings, so the staleness measure is made once (section 3).
+# `shards`: the sorted list is split into this many ingest runs (shard k holds the IDs at the
+# positions k-1, k-1+n, ...). 1: one ingest run holds all 277 histories, as the ingest of E016
+# holds all its sequences; a read run of part B takes one ingest run as its upstream. `workers`:
+# histories written side by side; the development ingest ran 8 + 6 workers on the shared writer
+# server. Shards and workers change the wall-clock only: every history is written by its own
+# engine.
+ingest:
+  engine: configs/engines/grace.yaml
+  models:
+    answer: configs/models/qwen3-8b.yaml
+    writer: configs/models/qwen3-32b.yaml
+  shards: 1
+  workers: 14
+
+# The template views as the main configuration keeps them (configs/views/default.yaml, frozen):
+# all six families, instantiation threshold 1, entity families admit any speaker
+# (`state_speaker: null`; the value `user` of E016 applies to the controlled sequences only),
+# and the choice predicate of the writer prompt. Values of E009.
+views:
+  base_config: configs/views/default.yaml
+  instantiation_threshold: 1
+  state_speaker: null
+  choice_predicate: selectedService
+
+# Strategies and the candidate filter are fixed in grace.eval.runner.probes.natural_staleness at
+# the tagged commit. `full_check: false` on LongMemEval-S, as in E009: after every message the
+# views the claim-pattern strategy without local filters marks are re-queried (protocol section
+# 7, "Event").
+measurement:
+  full_check: {longmemeval-s: false}
+  processes: 32                    # histories replayed in parallel (CPU)
+
+# The three blocks below are written into distribution.json by the probe's own summary, with
+# the values of E009; they decide nothing. The registered interval of H2c (10,000 resamples,
+# seed 20261129, by history) is computed by grace.cli.registered_analysis from events.jsonl.
+decision_rule: {max_per_thousand: 1.0, max_share: 0.10}
+intervals: {resamples: 2000, seed: 0, level: 0.95, min_histories: 10}
+audit_sample: {per_type: 20, seed: 20261128}
