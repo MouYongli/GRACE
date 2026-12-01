@@ -118,6 +118,7 @@ LONGMEMEVAL_HISTORIES = 277
 SMALL_STRATUM = 100          # "A stratum with fewer than 100 reads is descriptive only"
 ANALYSED = "analysed"
 WITHHELD = rules.BLOCKED
+WITHHELD_OTHER = "withheld: soundness of the other run not checked"
 SENSITIVITY_NOTE = "sensitivity analysis: the registered version decides"
 SIGN_NOTE = ("The sign test over conversations and the co-requirement of H1a can differ on a "
              "conversation whose difference is close to 0: the co-requirement takes the sign of "
@@ -385,7 +386,8 @@ def analyse_h2(gold: Path | None, extracted: Path | None, scope: str,
     `excluded_families`: the families flagged by the audit, for the repeated tests;
     `soundness_explanation`: the file (`path`, `sha256`) that explains a soundness miss. In
     registered scope a miss in either run withholds every H2a and H2b entry until it is
-    explained. `catch`: an input error marks the entries of that run as errors instead of
+    explained, and so does a run that is absent, incomplete or in error: the check covers both
+    probe runs. `catch`: an input error marks the entries of that run as errors instead of
     being raised."""
     strict = scope == "registered"
     runs: dict[str, Any] = {}
@@ -410,6 +412,7 @@ def analyse_h2(gold: Path | None, extracted: Path | None, scope: str,
     missed = {name: run["soundness"]["misses_against_requery"]
               for name, (run, _, reason) in loaded.items()
               if not reason and not run["soundness"]["ok"]}
+    checked = {name for name, (_, _, reason) in loaded.items() if not reason}
     withheld = status = None
     if strict and missed:
         if soundness_explanation is None:
@@ -418,10 +421,20 @@ def analyse_h2(gold: Path | None, extracted: Path | None, scope: str,
                                   f"against re-query: {missed}; a miss is a bug, to be "
                                   "explained before any number is read"}
         else:
-            status = (f"{ANALYSED}; soundness check failed, explained in "
-                      f"{Path(soundness_explanation['path']).name}")
+            status = (f"{ANALYSED}; soundness check failed in the {' and the '.join(missed)} "
+                      f"run, explained in {Path(soundness_explanation['path']).name}")
             for name in missed:
                 loaded[name][0]["soundness"]["explanation"] = dict(soundness_explanation)
+    elif strict and checked != {"gold", "extracted"}:
+        # the soundness check is one gate for H2a and H2b: both probe runs must have passed it
+        absent = sorted({"gold", "extracted"} - checked)
+        withheld = {"status": WITHHELD_OTHER, "verdict": rules.BLOCKED,
+                    "reason": f"the {' and the '.join(absent)} run is absent, incomplete or "
+                              "ended in an error; the soundness check covers both runs"}
+    if soundness_explanation is not None and not missed:
+        for run, _, reason in loaded.values():
+            if not reason:
+                run["soundness"]["explanation_note"] = "supplied, not needed"
     for name, (run, instances, reason) in loaded.items():
         for hypothesis, entries, key, (first, second) in targets[name]:
             if reason or withheld:
@@ -1000,23 +1013,39 @@ def analyse(inputs: Mapping[str, Any], scope: str, registered: Mapping[str, Any]
                            frozen=frozen, excluded_families=excluded, catch=True)
     runs.update(more)
     hypotheses = {"H2a": h2a, "H2b": h2b, "H2c": h2c, "H1a": h1a, "H1b": h1b}
+    failed = errors(hypotheses, scope)
     return {"protocol": "docs/research/preregistration.md, sections 2, 6, 7 and 10",
             "scope": scope,
             "label": ("registered analysis of the formal runs" if scope == "registered" else
                       "development runs: reproduces the development table of section 7; "
                       "not a registered result"),
             "constants": constants(), "software": software, "runs": runs, "limits": LIMITS,
-            "hypotheses": hypotheses, "errors": errors(hypotheses),
+            "hypotheses": hypotheses, "errors": failed, "complete": not failed,
             "table": table_rows(hypotheses)}
 
 
-def errors(hypotheses: Mapping[str, Any]) -> list[str]:
-    """The analyses that ended in an input error."""
+def alongside_items(hypotheses: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """(label, status) of everything reported alongside a hypothesis analysis."""
+    out = []
+    for name, entry in hypotheses.items():
+        parts = entry.get("components") or entry.get("settings") or {}
+        for key, part in parts.items():
+            for item, value in (part.get("alongside") or {}).items():
+                out.append((f"{name}, {key}, {item}", str(value.get("status"))))
+    return out
+
+
+def errors(hypotheses: Mapping[str, Any], scope: str = "development") -> list[str]:
+    """The analyses that ended in an input error; in registered scope also every item reported
+    alongside that is "not available"."""
     out = []
     for name, entry in hypotheses.items():
         parts = entry.get("components") or entry.get("settings") or {}
         out += [f"{name}, {key}: {part['reason']}" for key, part in parts.items()
                 if part.get("status") == ERROR]
+    if scope == "registered":
+        out += [f"alongside {label}: {status}" for label, status in alongside_items(hypotheses)
+                if status.startswith("not available")]
     return out
 
 
@@ -1078,6 +1107,9 @@ def render_table(result: Mapping[str, Any]) -> str:
     than the protocol's development table; the JSON result holds them in full, with the
     sensitivity analyses, the strata and what is reported alongside."""
     lines = [f"Registered hypothesis analysis ({result['label']}).", ""]
+    if result.get("errors"):
+        lines = [f"INCOMPLETE: {len(result['errors'])} analyses ended in an input error",
+                 *(f"- {e}" for e in result["errors"]), "", *lines]
     for path, record in sorted((result.get("frozen_files") or {}).items()):
         entry = record.get("deviation")
         if record.get("basis") == "deviation" and entry:
@@ -1091,7 +1123,11 @@ def render_table(result: Mapping[str, Any]) -> str:
                 f"Soundness check, {key}: misses against re-query "
                 f"{run['soundness']['misses_against_requery']}"
                 + (f"; explained in {explained['path']} (SHA-256 {explained['sha256']})."
-                   if explained else "."))
+                   if explained else ".")
+                + (" An explanation file was supplied, not needed."
+                   if run["soundness"].get("explanation_note") else ""))
+    for label, status in alongside_items(result["hypotheses"]):
+        lines.append(f"Alongside, {label}: {status}.")
     for name in ("H1a", "H1b"):
         for setting, entry in sorted(result["hypotheses"][name]["settings"].items()):
             compared = entry.get("settings_of_the_paired_runs")
@@ -1152,7 +1188,5 @@ def render_table(result: Mapping[str, Any]) -> str:
     lines += ["", "H2c: mu is printed as the share (estimate + 0.5). The interval rule decides; "
                   "the test decides nothing.", rules.H1A_LABEL_NOTE, SIGN_NOTE,
               *result.get("limits", [])]
-    if result.get("errors"):
-        lines += ["", "Analyses that ended in an input error:",
-                  *(f"- {e}" for e in result["errors"])]
+
     return "\n".join(lines) + "\n"

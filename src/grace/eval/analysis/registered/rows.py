@@ -166,6 +166,13 @@ def _arm(row: Mapping[str, Any], arm: str, entry: Callable[..., Any]) -> Any:
     return entry(row, arm)
 
 
+def _flag(row: Mapping[str, Any], entry: Mapping[str, Any], name: str) -> bool:
+    """A field that is used as an indicator must be a boolean (not null, not a number)."""
+    if not isinstance(entry[name], bool):
+        raise InputShapeError(f"{_instance(row)}: `{name}` is {entry[name]!r}, not a boolean")
+    return entry[name]
+
+
 def _population(rows: Sequence[Mapping[str, Any]]) -> tuple[frozenset[str], frozenset[str]]:
     """Histories and families of all instances; the family of an instance must be the family
     its sequence ID names."""
@@ -211,7 +218,7 @@ def soundness(instances: Iterable[Mapping[str, Any]], *, extracted: bool) -> dic
                 raise InputShapeError(f"{_instance(row)}: no record of the strategy {arm}; the "
                                       "soundness check needs all six")
             e = entry(row, arm)
-            if e is not None and e["missed"]:
+            if e is not None and _flag(row, e, "missed"):
                 misses[arm] += 1
     return misses
 
@@ -240,7 +247,7 @@ def h2a_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str, *,
                              f"{second})")
         if extracted:
             view = (row["history_id"], row["version"], row["view_id"])
-            used = (a["ref"], bool(a["over"]), b["ref"], bool(b["over"]))
+            used = (a["ref"], _flag(row, a, "over"), b["ref"], _flag(row, b, "over"))
             if view in seen:                 # each extracted view once
                 if seen[view] != used:
                     raise DuplicateViewError(
@@ -256,7 +263,7 @@ def h2a_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str, *,
         if not (fresh_a and fresh_b):
             continue
         keys.append(_instance(row))
-        d.append(float(bool(a["over"])) - float(bool(b["over"])))
+        d.append(float(_flag(row, a, "over")) - float(_flag(row, b, "over")))
         cluster.append(str(row["family"]))
         density.append(density_of(str(row["history_id"]), str(row["family"])))
     histories, clusters = _population(instances)
@@ -280,7 +287,8 @@ def h2b_rows(instances: Sequence[Mapping[str, Any]], first: str, second: str) ->
         miss = []
         for arm in (first, second):
             e = _arm(row, arm, extracted_graphs.arm_entry)
-            miss.append(float(not (e and e["reflects"])))    # no extracted counterpart: a miss
+            # a binding with no extracted counterpart (no record) is a miss
+            miss.append(float(e is None or not _flag(row, e, "reflects")))
             missed[arm] += int(miss[-1])
         keys.append(_instance(row))
         d.append(miss[0] - miss[1])

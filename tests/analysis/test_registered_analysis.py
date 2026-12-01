@@ -608,6 +608,15 @@ class ReportTest(unittest.TestCase):
             config["model"] = {**model, "writer": {"model_config": provenance.WRITER_MODEL}}
         if stage == "replay":
             config["view_replay"] = {"source": "stored change sets"}
+        if stage == "read" and more.get("upstream"):
+            ingest = more["upstream"][0]
+            (ingest / "snapshot").mkdir(exist_ok=True)
+            (ingest / "snapshot" / "manifest.json").write_text("{}", "utf-8")
+            config["upstream_ingest"] = {
+                "run_id": json.loads((ingest / "run.json").read_text("utf-8"))["run_id"],
+                "engine_config": yaml.safe_load((ingest / "resolved-config.yaml").read_text(
+                    "utf-8"))["engine_config"],
+                "manifest_sha256": hashlib.sha256(b"{}").hexdigest()}
         if edit:
             edit(config)
         return self.run_dir(config["stage"], benchmark=benchmark, split=split,
@@ -843,6 +852,16 @@ class ReportTest(unittest.TestCase):
         self.assertIn("judge_config_sha256", refused)
         # a score run without a judge run upstream is not a judge score run
         self.assertIn("no judge run", status(*pair))
+        # in registered scope an item that is not available makes the result incomplete
+        got, _ = self.h1a({"a": pair}, "registered", judge={"a": pair})
+        hypotheses = {"H1a": got}
+        self.assertEqual(report.errors(hypotheses, "development"), [])
+        failed = report.errors(hypotheses, "registered")
+        self.assertEqual(len(failed), 1)
+        self.assertTrue(failed[0].startswith(
+            "alongside H1a, a, blind_judge_accuracy: not available: PopulationError"))
+        self.assertEqual(report.alongside_items(hypotheses)[0][0],
+                         "H1a, a, blind_judge_accuracy")
         # a judge score run of another read run of the same engine, with the same reads
         self.assertIn("is not of the system run behind the score run",
                       status(self.judge_score(1.0, pair[0], True, own_node=True), judges[1]))
@@ -1019,6 +1038,40 @@ class ReportTest(unittest.TestCase):
         # the slot table inside the assembly reads from its own ingest run
         chain = self.read_chain(SLOTS, "a", "locomo")
         self.assertEqual(self.load(chain, engine=SLOTS)["provenance"]["not_verified"], [])
+
+    def test_a_read_run_names_the_ingest_run_it_read_from(self) -> None:
+        def chain(edit: object) -> dict:
+            harness = self.system(GRACE, "a", "locomo", stage="ingest")
+            return self.load(self.system(GRACE, "a", "locomo", stage="read",
+                                         upstream=(harness,), edit=edit))
+
+        chain(None)
+        chain(lambda c: c["upstream_ingest"].pop("manifest_sha256"))     # optional
+        cases = (
+            (lambda c: c["upstream_ingest"].update(engine_config=SLOTS),
+             "upstream_ingest.engine_config"),
+            (lambda c: c["upstream_ingest"].update(run_id="ingest-of-another-run"),
+             "upstream_ingest.run_id"),
+            (lambda c: c["upstream_ingest"].update(manifest_sha256="0" * 64),
+             "upstream_ingest.manifest_sha256"),
+            (lambda c: c.pop("upstream_ingest"), "records no upstream_ingest"))
+        for edit, pattern in cases:
+            with self.subTest(pattern=pattern), \
+                    self.assertRaisesRegex(report.PopulationError, pattern):
+                chain(edit)
+
+    def test_malformed_resolved_configs_are_population_errors(self) -> None:
+        node = self.system(GRACE, "a", "locomo")
+        (node / "resolved-config.yaml").write_text("engine: [unclosed\n", "utf-8")
+        with self.assertRaisesRegex(report.PopulationError, "not valid YAML"):
+            provenance.resolved_config(node)
+        (node / "resolved-config.yaml").write_text("- a list\n", "utf-8")
+        with self.assertRaisesRegex(report.PopulationError, "not a mapping"):
+            provenance.resolved_config(node)
+        with self.assertRaisesRegex(report.PopulationError, "write_side .* is not a mapping"):
+            ingest = self.system(GRACE, "a", "locomo", stage="ingest",
+                                 edit=lambda c: c.update(write_side="grace"))
+            self.load(self.system(GRACE, "a", "locomo", stage="read", upstream=(ingest,)))
 
     def test_registered_upstream_node_checks(self) -> None:
         def broken(pattern: str, *, stage: str = "system", engine: str = GRACE,
@@ -1357,8 +1410,8 @@ class ReportTest(unittest.TestCase):
 
         def analyse(**population: object) -> dict:
             got, _, _ = report.analyse_h2(
-                gold, None, "registered", {**REGISTERED, **self.H2_REGISTERED, **population},
-                FROZEN)
+                gold, extracted, "registered",
+                {**REGISTERED, **self.H2_REGISTERED, **population}, FROZEN)
             return got["components"]["gold"]
 
         with self.assertRaisesRegex(report.PopulationError, "fam-b"):
@@ -1424,7 +1477,7 @@ class ReportTest(unittest.TestCase):
         explanation = {"path": "/somewhere/explanation.md", "sha256": "e" * 64}
         h2a, h2b, runs = self.h2(gold, extracted, soundness_explanation=explanation)
         released = h2a["components"]["gold"]
-        label = "analysed; soundness check failed, explained in explanation.md"
+        label = "analysed; soundness check failed in the gold run, explained in explanation.md"
         self.assertEqual(released["status"], label)
         self.assertEqual(released["verdict"], rules.SUPPORTED)
         self.assertEqual((h2a["verdict"], h2b["verdict"]), (rules.SUPPORTED, rules.SUPPORTED))
@@ -1439,13 +1492,79 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(table[2].startswith("Soundness check, h2-extracted"))       # first
         self.assertIn("explained in /somewhere/explanation.md", table[3])
         self.assertTrue(any(line.startswith(
-            "| H2a, gold graphs (analysed; soundness check failed, explained in") and
+            "| H2a, gold graphs (analysed; soundness check failed in the gold run, explained") and
             "| supported |" in line for line in table))
         # development scope: the misses are reported and nothing is withheld
         gold, _ = self.h2_runs(missed=("requery",))
         h2a, _, runs = report.analyse_h2(gold, None, "development")
         self.assertEqual(h2a["components"]["gold"]["verdict"], rules.SUPPORTED)
         self.assertFalse(runs["h2-gold"]["soundness"]["ok"])
+
+    def test_registered_h2_needs_the_soundness_of_both_runs(self) -> None:
+        gold, extracted = self.h2_runs(registered=True)
+        label = "withheld: soundness of the other run not checked"
+        # the other run is absent
+        h2a, h2b, _ = self.h2(gold, None)
+        self.assertEqual(h2a["components"]["gold"]["status"], label)
+        self.assertNotIn("bootstrap", h2a["components"]["gold"])
+        self.assertIn("extracted run is absent", h2a["components"]["gold"]["reason"])
+        _, h2b, _ = self.h2(None, extracted)
+        self.assertEqual(h2b["components"]["used_claims"]["status"], label)
+        # the other run ended in an error
+        broken = self.run_dir("gold", {"instances.jsonl": [{"history_id": "x"}]},
+                              benchmark="change-seq", split="held-out",
+                              config=yaml.safe_load((gold / "resolved-config.yaml")
+                                                    .read_text("utf-8")))
+        h2a, h2b, _ = self.h2(broken, extracted, catch=True)
+        self.assertEqual(h2a["components"]["gold"]["status"], "error")
+        self.assertEqual(h2a["components"]["extracted"]["status"], label)
+        self.assertEqual(h2b["components"]["used_claims"]["status"], label)
+        self.assertEqual((h2a["verdict"], h2b["verdict"]), (rules.ERROR, rules.BLOCKED))
+        # development scope is unchanged, and an explanation that is not needed is noted
+        dev_gold, _ = self.h2_runs()
+        h2a, _, _ = report.analyse_h2(dev_gold, None, "development")
+        self.assertEqual(h2a["components"]["gold"]["verdict"], rules.SUPPORTED)
+        explanation = {"path": "/somewhere/explanation.md", "sha256": "e" * 64}
+        h2a, _, runs = self.h2(gold, extracted, soundness_explanation=explanation)
+        self.assertEqual(h2a["components"]["gold"]["status"], report.ANALYSED)
+        self.assertEqual(runs["h2-gold"]["soundness"]["explanation_note"],
+                         "supplied, not needed")
+        table = report.render_table({"label": "x", "runs": runs, "table": [], "hypotheses": {
+            "H2a": h2a, "H2b": {"verdict": "v"}, "H2c": {"verdict": "v"},
+            "H1a": {"settings": {}}, "H1b": {"settings": {}}}})
+        self.assertIn("An explanation file was supplied, not needed.", table)
+        self.assertIn("Alongside, H2a, gold, claim_pattern_filters - predicate_level: analysed.",
+                      table)
+
+    def test_indicator_fields_must_be_booleans(self) -> None:
+        cp, pl, uc = "claim_pattern", "predicate_level", "used_claims@repaired"
+        i = ablation_a.ARM_FIELDS.index
+
+        def gold(field: str, value: object, arm: str = cp) -> list[dict]:
+            row = gold_row("s", 1, "V1", "f", {cp: ("none", False), pl: ("none", True)})
+            row["arms"][arm][i(field)] = value
+            return [row]
+
+        for value in (None, 0, 1, "false"):
+            with self.subTest(value=value), self.assertRaisesRegex(rows.InputShapeError,
+                                                                   "`over` is"):
+                rows.h2a_rows(gold("over", value), cp, pl, extracted=False)
+            # the soundness check does not pass on nulls
+            with self.subTest(value=value), self.assertRaisesRegex(rows.InputShapeError,
+                                                                   "`missed` is"):
+                rows.soundness(gold("missed", value, "requery"), extracted=False)
+        j = ablation_a_extracted.ARM_FIELDS.index
+        row = extracted_row("s", 1, "V1", "f", "answer",
+                            {cp: ("answer", False, True), uc: ("answer", False, False)})
+        self.assertEqual(rows.h2b_rows([row], cp, uc).d, (-1.0,))
+        row["arms"][uc][j("reflects")] = None
+        with self.assertRaisesRegex(rows.InputShapeError, "`reflects` is None"):
+            rows.h2b_rows([row], cp, uc)
+        # `reflects` is not read on rows that do not enter H2b
+        fresh = extracted_row("s", 2, "V1", "f", "none", {cp: ("none", False, True),
+                                                         uc: ("none", False, True)})
+        fresh["arms"][uc][j("reflects")] = None
+        self.assertEqual(rows.h2b_rows([fresh], cp, uc).d, ())
 
     def test_h2_family_must_be_the_family_of_the_sequence_id(self) -> None:
         gold, _ = self.h2_runs()
@@ -1784,7 +1903,8 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(len(result["errors"]), 2)
         table = (out / "table.md").read_text("utf-8")
         self.assertIn("| H2a, gold graphs | | | | | | | | | | error: InputShapeError", table)
-        self.assertIn("Analyses that ended in an input error:", table)
+        self.assertTrue(table.startswith("INCOMPLETE: 2 analyses ended in an input error\n- "))
+        self.assertFalse(result["complete"])
         self.assertNotIn("not tested", table)
         self.assertIn("Nothing ties a run directory to the runs root", table)
 
@@ -1829,6 +1949,7 @@ class ReportTest(unittest.TestCase):
         result = json.loads((out / "result.json").read_text("utf-8"))
         a = result["hypotheses"]["H1a"]["settings"]["a"]
         self.assertEqual((a["verdict"], a["rows"]), (rules.SUPPORTED, 1232))
+        self.assertTrue(result["complete"])
         self.assertEqual(result["registered_populations"]["locomo_conversations"], CONVERSATIONS)
         self.assertEqual(result["runs"]["h1a-a-grace"]["provenance"]["not_verified"], [])
         self.assertEqual(result["hypotheses"]["H2a"]["verdict"], rules.NOT_EVALUATED)

@@ -22,8 +22,11 @@ Record shapes (those of the development runs; a formal driver must write the sam
   the run reads from or writes), and the writer model of an engine with a writer: a `system`
   run records `model.writer.model_config`, a `read` run `write_side.writer_model`.
   `engine_settings`, `seed`, `model.decoding`, `model.thinking` and `answer_max_tokens` are
-  recorded in the output and not compared with anything registered.
+  recorded in the output and not compared with anything registered. A `read` run also
+  records `upstream_ingest` (`run_id`, `engine_config`, optionally `manifest_sha256`), which
+  must name the ingest run directly upstream of it.
 - `resolved-config.yaml` of an `ingest` run: `engine_config`, `engine`, `write_side`, and the
+  snapshot manifest `snapshot/manifest.json` when the read run records its SHA-256, and the
   writer model under `model.writer.model_config` (harness ingest) or, without a `model` block
   (replay of stored change sets), under `write_side.writer_model`. An ingest run must be the
   write side of the run that reads from it (same `engine_config`, same `write_side`), and
@@ -109,7 +112,15 @@ def resolved_config(run_dir: Path) -> dict[str, Any] | None:
     path = Path(run_dir) / "resolved-config.yaml"
     if not path.is_file():
         return None
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise PopulationError(f"{path}: not valid YAML: {error}") from error
+    if config is None:
+        return {}
+    if not isinstance(config, dict):
+        raise PopulationError(f"{path}: the resolved config is not a mapping")
+    return config
 
 
 def _data_problem(data: Mapping[str, Any], scope: str, benchmark: str) -> str | None:
@@ -257,10 +268,33 @@ def _write_side(check: _Check, node: str, config: Mapping[str, Any], downstream:
     mine, theirs = config.get("write_side"), below.get("write_side")
     if mine is None or theirs is None:
         check.fail(f"{node}: write_side is not recorded by the run or by {downstream}")
+    elif not isinstance(mine, dict) or not isinstance(theirs, dict):
+        raise PopulationError(f"{check.where}: {node}: write_side of the run or of "
+                              f"{downstream} is not a mapping")
     elif mine != theirs:
         keys = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
         check.fail(f"{node}: its write_side differs from the one {downstream} recorded, in "
                    f"{keys}")
+
+
+def _named_ingest(check: _Check, node: str, path: Path, data: Mapping[str, Any],
+                  config: Mapping[str, Any], downstream: str, below: Mapping[str, Any]) -> None:
+    """A read run records the ingest run it read from under `upstream_ingest`: its run ID, its
+    engine config and the SHA-256 of its snapshot manifest (`snapshot/manifest.json`). They
+    must be those of the ingest run verified here."""
+    named = below.get("upstream_ingest")
+    if not isinstance(named, dict):
+        check.fail(f"{node}: {downstream} records no upstream_ingest")
+        return
+    check.equal(f"{node}: upstream_ingest.run_id of {downstream}", named.get("run_id"),
+                data.get("run_id"))
+    check.equal(f"{node}: upstream_ingest.engine_config of {downstream}",
+                named.get("engine_config"), config.get("engine_config"))
+    if named.get("manifest_sha256") is not None:
+        snapshot = path / "snapshot" / "manifest.json"
+        check.equal(f"{node}: upstream_ingest.manifest_sha256 of {downstream}",
+                    named["manifest_sha256"],
+                    sha256(snapshot) if snapshot.is_file() else "no snapshot/manifest.json")
 
 
 def _judge(check: _Check, node: str, config: Mapping[str, Any], frozen: Mapping[str, Any] | None
@@ -326,6 +360,7 @@ def verify_upstream(info: dict[str, Any], scope: str, benchmark: str, *,
             _write_side(check, node, config or {}, str(downstream), below)
             if below_stage == "read":
                 reads[str(downstream)] = True
+                _named_ingest(check, node, path, data, config or {}, str(downstream), below)
         if path.as_posix() in seen:
             continue
         seen.add(path.as_posix())
