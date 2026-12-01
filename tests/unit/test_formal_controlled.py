@@ -1,10 +1,14 @@
 """E016 driver (`grace.cli.formal_controlled`): the configs it reads and what it changes in the
 development drivers. No data file is opened and no run is made."""
 
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -12,6 +16,8 @@ from grace.cli import ablation_a, ablation_a_extracted, reader_scale
 from grace.cli import formal_controlled as fc
 from grace.config.paths import REPO_ROOT, shared_dir
 from grace.context.views.staleness import load_arms
+from grace.eval.runner.harness import rundir
+from grace.eval.runner.harness.rundir import CodeState
 
 
 def load(path: str) -> dict:
@@ -171,6 +177,160 @@ class RunRootAndConstants(unittest.TestCase):
                                   reader_scale.EXPERIMENTS, reader_scale.load_experiment))
         self.assertEqual(before[0], "E003")
         self.assertEqual(before[2], "E008")
+
+
+def fake_probe(status: str = "completed"):
+    """Stands in for `ablation_a.run_probe`: creates the run directory as the harness does and
+    writes the two records the driver reads back."""
+    calls = []
+
+    def run_probe(config_path, schedule, *, root, processes=None, command=None):
+        run_dir = rundir.create(root, ablation_a.EXPERIMENT)
+        calls.append({"markers": sorted(p.name for p in run_dir.iterdir()),
+                      "experiment": ablation_a.EXPERIMENT})
+        (run_dir / "resolved-config.yaml").write_text(yaml.safe_dump({"schedule": schedule}))
+        (run_dir / "run.json").write_text(json.dumps({
+            "run_id": run_dir.name, "experiment": ablation_a.EXPERIMENT, "stage": "probe",
+            "upstream": [], "status": status, "started_at": f"2026-12-01T00:00:0{len(calls)}Z",
+            "failure": None if status == "completed" else "interrupted"}))
+        return run_dir, status
+
+    return run_probe, calls
+
+
+def quiet_main(argv):
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        code = fc.main(argv)
+    return code, out.getvalue()
+
+
+class Main(unittest.TestCase):
+    def test_smoke_run_is_marked_at_creation_and_says_e016(self):
+        run_probe, calls = fake_probe()
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(ablation_a, "run_probe", run_probe):
+            code, out = quiet_main(["gold-probe", "--schedule", "per_turn", "--smoke-root", tmp])
+            (run_dir,) = (Path(tmp) / "E016").iterdir()
+            self.assertFalse((run_dir / fc.SIDECAR).exists())
+        self.assertEqual(code, 0)
+        self.assertIn("smoke run, not a formal run", out)
+        self.assertEqual(calls, [{"markers": [fc.SMOKE_FILE], "experiment": "E016"}])
+        self.assertEqual(ablation_a.EXPERIMENT, "E003")
+        self.assertIs(rundir.create, ORIGINAL_CREATE)
+
+    def formal(self, tmp, argv, *, dirty=False, status="completed"):
+        run_probe, calls = fake_probe(status)
+        with mock.patch.object(ablation_a, "run_probe", run_probe), \
+                mock.patch.object(fc, "run_root", lambda *a: Path(tmp)), \
+                mock.patch.object(rundir, "code_state", lambda: CodeState("c" * 40, dirty)):
+            code, out = quiet_main(argv)
+        return code, out, calls
+
+    def test_formal_run_refuses_a_dirty_tree_before_anything_is_created(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(fc.FormalRunError):
+                self.formal(tmp, ["gold-probe", "--schedule", "per_turn"], dirty=True)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_formal_run_records_the_sidecar_and_attempts_are_enforced(self):
+        argv = ["gold-probe", "--schedule", "per_turn"]
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, calls = self.formal(tmp, argv)
+            self.assertEqual((code, calls[0]["markers"]), (0, [fc.SIDECAR]))
+            (first,) = (Path(tmp) / "E016").iterdir()
+            sidecar = json.loads((first / fc.SIDECAR).read_text())
+            self.assertEqual(sidecar["cell"], {"stage": "probe", "graphs": "gold",
+                                               "schedule": "per_turn"})
+            self.assertEqual((sidecar["compute"], sidecar["earlier_attempts"],
+                              sidecar["another_attempt_reason"]), ("none (CPU only)", [], None))
+            with self.assertRaises(fc.FormalRunError):            # a completed run exists
+                self.formal(tmp, argv)
+            self.assertEqual(len(list((Path(tmp) / "E016").iterdir())), 1)
+            code, _, _ = self.formal(tmp, ["gold-probe", "--schedule", "native"])   # other cell
+            self.assertEqual(code, 0)
+            code, out, _ = self.formal(tmp, [*argv, "--another-attempt", "disk fault"])
+            self.assertEqual(code, 0)
+            self.assertIn(f"earlier attempt: {first.name}", out)
+            sidecars = [json.loads((d / fc.SIDECAR).read_text())
+                        for d in (Path(tmp) / "E016").iterdir()]
+            again = [s for s in sidecars if s["another_attempt_reason"]]
+            self.assertEqual([a["run_id"] for a in again[0]["earlier_attempts"]], [first.name])
+
+    def test_a_failed_attempt_is_not_repeated_without_a_reason(self):
+        argv = ["gold-probe", "--schedule", "per_turn"]
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, _ = self.formal(tmp, argv, status="failed")
+            self.assertEqual(code, 1)
+            self.assertIn("interrupted", out)
+            with self.assertRaises(fc.FormalRunError):
+                self.formal(tmp, argv)
+
+    def test_formal_runs_with_a_server_need_the_reservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for argv in (["extracted-probe", "--ingest", tmp, "--schedule", "per_turn",
+                          "--judge-url", "http://localhost:1/v1"],
+                         ["extracted-probe", "--ingest", tmp, "--schedule", "per_turn",
+                          "--compute", "gpu 3, port 8252"],
+                         ["ingest", "--base-url", "u", "--embed-url", "u", "--writer-url", "u"],
+                         ["run", "--system", "grace", "--reader", "qwen3-8b"]):
+                with self.assertRaises(fc.FormalRunError, msg=argv):
+                    self.formal(tmp, argv)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_formal_mode_takes_only_the_bound_config(self):
+        config = yaml.safe_load(fc.CONFIGS["gold"].read_text(encoding="utf-8"))
+        config["benchmark"]["config"] = fc.binding(fc.BOUND_CONFIG)      # inline, same content
+        with self.assertRaises(fc.FormalRunError):
+            fc.resolve("gold", config, smoke=False)
+
+
+ORIGINAL_CREATE = rundir.create
+
+
+class ScoreTakesAFormalSystemRun(unittest.TestCase):
+    def system_run(self, tmp, **changes) -> Path:
+        bound = load(fc.BOUND_CONFIG)
+        run = {"run_id": "r", "experiment": "E016", "stage": "system", "status": "completed",
+               "code_dirty": False,
+               "data": [{"benchmark": "change-seq", "split": "held-out",
+                         "manifest_sha256": bound["manifest_sha256"]}]}
+        run.update(changes)
+        path = Path(tmp) / "r"
+        path.mkdir(exist_ok=True)
+        (path / "run.json").write_text(json.dumps(run))
+        return path
+
+    def test_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fc.check_system_run(self.system_run(tmp))
+            for changes in ({"experiment": "T037"}, {"status": "failed"}, {"code_dirty": True},
+                            {"stage": "read"},
+                            {"data": [{"benchmark": "change-seq", "split": "dev",
+                                       "manifest_sha256": "x"}]}):
+                with self.assertRaises(fc.FormalRunError, msg=changes):
+                    fc.check_system_run(self.system_run(tmp, **changes))
+            smoke = self.system_run(tmp)
+            (smoke / fc.SMOKE_FILE).write_text("smoke")
+            with self.assertRaises(fc.FormalRunError):
+                fc.check_system_run(smoke)
+            with self.assertRaises(fc.FormalRunError):
+                fc.check_system_run(Path(tmp) / "missing")
+
+
+class SensitivityBlockDropsNothing(unittest.TestCase):
+    def test_no_version_is_flagged_even_for_the_development_wording(self):
+        config = load("configs/experiments/E016/extracted.yaml")
+        with tempfile.TemporaryDirectory() as tmp:
+            seq = Path(tmp) / "s-rho10-L200-000"
+            seq.mkdir()
+            (seq / "messages.jsonl").write_text(json.dumps(
+                {"message_id": "m0001", "text": "I was in Cologne from January until March."})
+                + "\n")
+            (seq / "events.jsonl").write_text(json.dumps(
+                {"message_id": "m0001", "version": 1, "cue": {"skeleton": "past"},
+                 "events": [{"type": "NewClaim", "predicate": "livesIn"}]}) + "\n")
+            flags = ablation_a_extracted.flagged_versions(config, {seq.name: seq})
+        self.assertEqual(flags, {seq.name: {"s1": [], "s2": []}})
 
 
 if __name__ == "__main__":
