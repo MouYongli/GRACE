@@ -10,8 +10,9 @@ Usage:
 `sheet` draws the audit sample from a generated development dataset (default: the T015 run
 named by `DEFAULT_DATASET_RUN` under the runs root) and writes the sheet and the sample record.
 A held-out dataset is sampled only once the preregistration tag exists
-(`splits.preregistration_tag_exists`), and only with explicit `--out` and `--record` paths other
-than the defaults, which hold the development sheet and its sample record.
+(`splits.preregistration_tag_exists`), and only with explicit `--out` and `--record` paths: two
+different new files, neither of them a default path (the development sheet and its sample record)
+nor inside a `docs/research/annotations/` directory of any checkout.
 `mismatch` reports the mismatch rate per family of one label file and the families the decision
 rule flags. `agreement` reports Cohen's kappa and the disagreement rate between two label files.
 """
@@ -30,7 +31,14 @@ from grace.eval.datasets.benchmarks.splits import PREREGISTRATION_TAG, preregist
 ANNOTATION_DIR = REPO_ROOT / "docs" / "research" / "annotations" / "sequence-audit"
 SHEET = ANNOTATION_DIR / "sheet.csv"
 RECORD = ANNOTATION_DIR / "sample.json"
+TRACKED_ANNOTATIONS = ("docs", "research", "annotations")
 DEFAULT_DATASET_RUN = ("T015", "T015-devmodel-20261125T192037Z")
+
+
+def _in_annotation_dir(path: Path) -> bool:
+    """True when the path lies under a `docs/research/annotations/` directory, of any checkout."""
+    parts, n = path.parts, len(TRACKED_ANNOTATIONS)
+    return any(parts[i:i + n] == TRACKED_ANNOTATIONS for i in range(len(parts) - n))
 
 
 def default_dataset() -> Path:
@@ -75,10 +83,18 @@ def main(argv: list[str] | None = None, *, tag_exists=preregistration_tag_exists
             if not tag_exists():
                 parser.error(f"{dataset} is a held-out dataset; it is sampled only after the "
                              f"preregistration tag {PREREGISTRATION_TAG!r} of T033 exists")
-            defaults = {SHEET.resolve(), RECORD.resolve()}
-            if {out.resolve(), record_path.resolve()} & defaults:
+            targets = [out.resolve(), record_path.resolve()]
+            if set(targets) & {SHEET.resolve(), RECORD.resolve()}:
                 parser.error(f"{dataset} is a held-out dataset; pass --out and --record, and "
                              f"not the paths of the development sheet ({SHEET}, {RECORD})")
+            if targets[0] == targets[1]:
+                parser.error("--out and --record must be two different files")
+            for target in targets:
+                if target.exists():
+                    parser.error(f"{target} exists; a held-out sheet never replaces a file")
+                if _in_annotation_dir(target):
+                    parser.error(f"{target} lies inside {'/'.join(TRACKED_ANNOTATIONS)}/; a "
+                                 "held-out sheet is not written among the tracked annotations")
         rows, record = sequence_sheet.build_sheet(data, held_out_open=held_out)
         record["dataset_run"] = dataset.resolve().parent.name
         sequence_sheet.write_sheet(rows, out)

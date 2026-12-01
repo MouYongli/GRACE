@@ -129,9 +129,7 @@ def changeseq_vocabulary(family, world: Mapping[str, Any]
 
 
 def load_gold_graphs(source_dir: Path, history_ids: Iterable[str]) -> dict[str, GoldGraph]:
-    """Gold claim graph and vocabulary fragment of every named sequence (development, or
-    held-out once the preregistration tag exists: `splits.split_open`)."""
-    from grace.eval.datasets.benchmarks.splits import split_open
+    """Gold claim graph and vocabulary fragment of every named development sequence."""
     from grace.eval.datasets.changeseq.template_families import load_family
 
     dataset = json.loads((source_dir / "dataset.json").read_text(encoding="utf-8"))
@@ -140,9 +138,9 @@ def load_gold_graphs(source_dir: Path, history_ids: Iterable[str]) -> dict[str, 
     for sid in history_ids:
         seq_dir = paths[sid]
         meta = json.loads((seq_dir / "meta.json").read_text(encoding="utf-8"))
-        if not split_open(meta["split"]):
+        if meta["split"] != "development":
             raise ValueError(f"{sid} is in split {meta['split']!r}; development only "
-                             "(held-out after the preregistration tag)")
+                             "(no registered held-out use)")
         preds, ents = changeseq_vocabulary(load_family(meta["family"]), meta["world"])
         out[sid] = GoldGraph(ClaimStore.restore(seq_dir / "graph"), preds, ents)
     return out

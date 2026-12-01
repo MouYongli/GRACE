@@ -43,7 +43,7 @@ from grace.context.pipeline.query.planner import Planner, PlannerConfig
 from grace.context.pipeline.retrieval.retrieve import RetrievalConfig
 from grace.eval.analysis.metrics import retrieval as metric
 from grace.eval.datasets.benchmarks.base import BenchmarkConfig, load_config, write_records
-from grace.eval.datasets.benchmarks.splits import held_out_access, load_split, split_open
+from grace.eval.datasets.benchmarks.splits import load_split
 from grace.eval.runner.harness import rundir
 from grace.eval.runner.probes import retrieval_recall as probe
 from grace.llm.client import ChatClient, Endpoint
@@ -87,9 +87,9 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
 def benchmark_config(entry: dict[str, Any]) -> BenchmarkConfig:
     bc = (BenchmarkConfig.from_dict(entry["config"]) if "config" in entry
           else load_config(entry["slug"]))
-    if not split_open(bc.splits[entry["split"]].kind):
+    if bc.splits[entry["split"]].kind != "development":
         raise ValueError(f"{entry['slug']}/{entry['split']}: development splits only "
-                         "(held-out after the preregistration tag)")
+                         "(no registered held-out use)")
     return bc
 
 
@@ -166,9 +166,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "project_root": root.as_posix(), "seed": int(config["seed"]),
         "command": " ".join(shlex.quote(a) for a in sys.argv),
         "environment": rundir.environment("cpu (models on the serving endpoints)"),
-        "compute": args.compute or "none",
-        "held_out_access": held_out_access(*(bc.splits[e["split"]].kind for e, bc in
-                                             zip(entries, configs.values(), strict=True)))})
+        "compute": args.compute or "none", "held_out_access": "none"})
     n_reads = 0
     try:
         ledger = CallLedger(run_dir / "calls.jsonl", run_id)

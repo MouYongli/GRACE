@@ -430,6 +430,8 @@ def build_sheet(data: Dataset, *, held_out_open: bool = False) -> tuple[list[dic
         "families": sorted(chosen), "sequences": chosen, "windows": windows,
         "counts": _counts(rows),
     }
+    if pool_split(data.sequences) == HELD_OUT:  # the development record has no such key
+        record["split"] = HELD_OUT
     return rows, record
 
 
