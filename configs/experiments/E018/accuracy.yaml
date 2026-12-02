@@ -1,0 +1,130 @@
+# E018 · Formal run on LoCoMo, end-of-history reads (H1a and the comparisons without a
+# hypothesis; preregistration docs/research/preregistration.md, sections 2, 3, 4, 6, 7, 8 and 10;
+# experiment file docs/work/experiments/E018-formal-locomo.md).
+# Driver: `uv run python -m grace.cli.formal_locomo <command>`; it calls the development drivers
+# that produced the LoCoMo development evidence, unchanged:
+#   ingest          grace.eval.runner.harness.stages.run_ingest      (E007, E014: `drive.py --stage ingest`)
+#   read, run       grace.cli.reader_scale.run                       (E022, T037: stages `read` and `system`)
+#   score           grace.cli.locomo_score                           (registered token-F1)
+#   evidence-score  grace.cli.evidence_score                         (E013 evidence metrics)
+#   judge           grace.cli.run.judge                              (blind judge, configs/judges/blind.yaml)
+#   judge-score     grace.cli.judge_score                            (registered judge accuracy)
+# Built from frozen files only: the engine configs of configs/engines/, the model configs, the
+# budgets of configs/common/budgets.yaml, the benchmark binding configs/benchmarks/locomo.yaml
+# and the readers and servers of the frozen procedure config
+# configs/experiments/T037-date-rendering.yaml. One run per system, budget and model setting,
+# temperature 0, seed 0 (protocol section 7). Nothing here is chosen from a held-out result.
+experiment: E018
+seed: 0
+run_worker: m01-E018          # run directories: runs/E018/artifacts/m01-E018/E018/<run-id>
+
+# The data of a formal run: the held-out split of the frozen benchmark binding. The driver
+# refuses any other binding or split in formal mode and reads the development split `dev` of the
+# same binding in smoke mode. `expected`: the counts of the split in the binding; the driver
+# refuses the config when they differ (the loader checks the data against the binding).
+benchmark:
+  name: locomo
+  config: configs/benchmarks/locomo.yaml
+  split: held-out             # conv-30, -41, -42, -43, -44, -47, -48, -50
+  smoke_split: dev            # conv-26, conv-49 (dry runs only, never under runs/E018)
+  expected: {histories: 8, messages: 4954, read_tasks: 1232}
+
+# Memory budgets of the answer prompt (configs/common/budgets.yaml, `answer.memory_levels`).
+# Hypotheses on accuracy are tested at 1,024 (protocol section 4); the other levels are reported.
+budgets: [256, 512, 1024, full]
+
+# Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
+# The reader is the run's model: planning and answering of GRACE, the answering model and the
+# internal LLM of every baseline. The writer of GRACE is Qwen3-32B in both settings. Values of
+# configs/experiments/T037-date-rendering.yaml (`readers`, `servers`).
+readers:
+  qwen3-8b:
+    model: configs/models/qwen3-8b.yaml
+    base_url: http://localhost:8252/v1      # shared server (s00-super), no cached-token report
+  qwen3-32b:
+    model: configs/models/qwen3-32b.yaml
+    base_url: http://localhost:8253/v1      # shared server (s00-super), reports cached tokens
+servers:
+  writer: http://localhost:8253/v1          # GRACE writer_model (Qwen3-32B) on change-seq
+  embed: http://localhost:8251/v1           # Qwen3-Embedding-0.6B
+
+# Histories processed in parallel by the ingest and read stages: fixed at the value of every
+# development ingest and read run (E007, E014, E022, T037: `--workers 2`). No command-line
+# option changes it.
+workers: 2
+
+judge:
+  config: configs/judges/blind.yaml         # blind judge, config version 2 (protocol section 5)
+  workers: 16                               # parallel judge calls: fixed at the value of the 17
+                                            # judge runs of E022 and T037
+
+# Systems: GRACE and the baselines of protocol section 4. `stage`:
+#   read    end-of-history reads from the snapshot of one ingest run (one read run per reader and
+#           budget). `ingest` says which ingest run a read sits on:
+#             shared      one ingest run of this engine config for both model settings: the
+#                         write side calls only the writer (Qwen3-32B) and the embedding server,
+#                         as the development ingests E007 and E014 did. The run's model is
+#                         `shared_ingest_reader` (recorded, never called; the driver checks the
+#                         calls of the ingest run before a read uses it).
+#             per-reader  one ingest run per model setting: the write side calls the run's
+#                         model (the baseline's internal LLM, protocol section 3).
+#             {of: <system>}  reads the shared ingest of another system whose write side it
+#                         shares (the harness checks the write side); development precedent E014.
+#   system  ingestion and reading in one run (one run per reader and budget), for engines without
+#           a write side worth sharing (development precedent E014, T037).
+# Every read run of grace, grace-slots and slot-table sits on an ingest run of its own engine
+# config with an identical `write_side`: the registered analysis of H1a refuses anything else.
+shared_ingest_reader: qwen3-8b
+systems:
+  grace:                      # main configuration
+    engine: configs/engines/grace.yaml
+    stage: read
+    ingest: shared
+    budgets: [256, 512, 1024, full]
+  grace-slots:                # fixed slot table inside the GRACE assembly (H1a comparator)
+    engine: configs/engines/grace-slots.yaml
+    stage: read
+    ingest: shared
+    budgets: [256, 512, 1024, full]
+  slot-table:                 # standalone fixed slot table (reported alongside H1a)
+    engine: configs/engines/slot-table.yaml
+    stage: read
+    ingest: per-reader
+    budgets: [256, 512, 1024, full]
+  grace-append-only:          # query-time resolution: append-only memory without views
+    engine: configs/engines/grace-append-only.yaml
+    stage: read
+    ingest: shared
+    budgets: [256, 512, 1024, full]
+  grace-template:             # template serialisation at every read (no stored views)
+    engine: configs/engines/grace-template.yaml
+    stage: read
+    ingest: {of: grace}       # read-side variant of the main configuration (E014)
+    budgets: [256, 512, 1024, full]
+  rrf:                        # hybrid retrieval: BM25 and dense, reciprocal rank fusion, top 20
+    engine: configs/engines/rrf.yaml
+    stage: system
+    budgets: [256, 512, 1024, full]
+  summary-rewrite:            # rolling summary plus recent raw text, rewritten at every update
+    engine: configs/engines/summary-rewrite.yaml
+    stage: read
+    ingest: per-reader
+    budgets: [256, 512, 1024, full]
+  summary-reuse:              # rolling summary reused without rewriting
+    engine: configs/engines/summary-reuse.yaml
+    stage: read
+    ingest: per-reader
+    budgets: [256, 512, 1024, full]
+  mem0:                       # Mem0 (mem0ai 2.2.1) with the corrected JSON response format
+    engine: configs/engines/mem0.yaml
+    stage: read
+    ingest: per-reader
+    budgets: [256, 512, 1024, full]
+  full-history:               # full history without prefix caching
+    engine: configs/engines/full-history.yaml
+    stage: system
+    budgets: [full]
+  full-history-cached:        # full history with prefix caching
+    engine: configs/engines/full-history-cached.yaml
+    stage: system
+    budgets: [full]
