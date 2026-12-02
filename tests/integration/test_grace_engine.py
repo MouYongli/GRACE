@@ -208,9 +208,12 @@ class ScriptedPlanner:
 
     def __init__(self):
         self.query = None
+        self.delegate = None  # a real `Planner` that plans instead, when set
 
     def plan(self, ctx):
         from grace.context.pipeline.query.compile import compile_query
+        if self.delegate is not None:
+            return self.delegate.plan(ctx)
         if self.query is None:
             return Plan(ctx.read_id, "fallback")
         q = parse(self.query) if isinstance(self.query, str) else self.query
@@ -344,6 +347,53 @@ class ScriptedEngineTest(unittest.TestCase):
         self.assertFalse(result.trace.retrieval_used)
         self.assertEqual(result.trace.expansions_used, 0)
         self.assertNotIn("Open items", result.context.text)
+
+    def llm_planner(self, variables):
+        """A real planner (no rules) whose LLM returns one query with `variables`."""
+        from grace.context.pipeline.query.planner import Planner, PlannerConfig
+        from grace.llm.client import ChatClient, Endpoint
+        from tests.llm.fakes import WordCounter
+        text = json.dumps({"ir": "SELECT ?x WHERE { (user, livesIn, ?x) }",
+                           "variables": variables, "fallback_channels": ["bm25"]})
+
+        def transport(url, payload, headers, timeout):
+            return {"choices": [{"message": {"content": text}}],
+                    "usage": {"completion_tokens": 5}}
+        ledger = CallLedger(self.tmp / f"plan-{len(variables)}.jsonl", "T026-20261128T000000Z-2")
+        client = ChatClient(Endpoint("http://fake/v1", "planner", "planner@1"), ledger,
+                            WordCounter(), max_attempts=1, transport=transport,
+                            sleep=lambda s: None)
+        return Planner(PlannerConfig(rules=False), client)
+
+    def test_repeated_variable_name_reads_like_a_plan_without_variables(self):
+        # D012 decision (28): the tagged code raised "variables named twice" in `Demand` and
+        # crashed the read; the read now completes exactly as for the same planner output with
+        # no variables (same route, query, demand, context and trace apart from call IDs).
+        self.ingest()
+        directory = self.tmp / "snapshot"
+        directory.mkdir()
+        self.engine.save(directory)
+        runs = {}
+        for name, variables in (("none", []),
+                                ("repeated", [{"var": "?x", "describes": "home city"},
+                                              {"var": "?x", "describes": "the city"}])):
+            e = GraceEngine(self.components())  # the same state for both reads
+            e.restore(directory)
+            self.planner.delegate = self.llm_planner(variables)
+            result = e.read(self.task(4), 256)
+            runs[name] = (result, e._reads["q@4"])
+        (none, s_none), (rep, s_rep) = runs["none"], runs["repeated"]
+        self.assertEqual(s_rep.plan.route, "llm")
+        self.assertEqual(s_rep.plan.failure_detail,
+                         "variables named twice ['x']: fallback demand")
+        self.assertEqual(s_rep.plan.query, s_none.plan.query)
+        self.assertTrue(s_rep.assembly.demand.fallback)
+        self.assertEqual(s_rep.assembly.to_record(), s_none.assembly.to_record())
+        self.assertEqual(rep.context, none.context)
+        self.assertIn("Berlin", rep.context.text)
+        strip = {"call_ids", "timings_ms"}
+        self.assertEqual({k: v for k, v in rep.trace.to_record().items() if k not in strip},
+                         {k: v for k, v in none.trace.to_record().items() if k not in strip})
 
     def test_time_travel_read_keeps_the_retired_answer(self):
         self.ingest()

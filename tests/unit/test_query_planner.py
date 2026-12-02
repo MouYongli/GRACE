@@ -21,6 +21,7 @@ from grace.context.memory.graph.entries import (
     Value,
 )
 from grace.context.memory.graph.store import ClaimStore
+from grace.context.pipeline.assembly.demand import demand_of
 from grace.context.pipeline.query.grammar import to_text
 from grace.context.pipeline.query.planner import (
     Planner,
@@ -28,6 +29,7 @@ from grace.context.pipeline.query.planner import (
     PlanningContext,
     run_plan,
     summarize,
+    usable_variables,
 )
 from grace.context.pipeline.query.rules import EntityInfo, PredicateInfo, match_rules
 from grace.context.pipeline.query.timeexpr import TimeExpressionError, resolve_window
@@ -206,6 +208,58 @@ class PlannerTest(unittest.TestCase):
         system, user = transport.payloads[0]["messages"]
         self.assertNotIn("car rental A?", system["content"])  # fixed prefix
         self.assertTrue(user["content"].rstrip().endswith("car rental A?"))
+
+    def test_repeated_variable_name_gives_the_plan_of_an_output_without_variables(self):
+        # D012 decision (28): a repeated name is handled as "no usable variables"; the query,
+        # route and channels are those of the same output with an empty variable list, with no
+        # repair call, and the note says why.
+        ir = "SELECT ?q ?v WHERE { (k1, ?q, ?v) [user, request] }"
+        repeated = [{"var": "?v", "describes": "value"}, {"var": "?v", "describes": "the value"}]
+        p, ledger = planner(Scripted(reply(out(ir, variables=repeated))), self.tmp)
+        plan = p.plan(ctx("What did I ask for in the car rental A?"))
+        self.assertEqual(len(read_calls(ledger.path)), 1)  # no repair call
+        (self.tmp / "none").mkdir()
+        q, _ = planner(Scripted(reply(out(ir, variables=[]))), self.tmp / "none")
+        none = q.plan(ctx("What did I ask for in the car rental A?"))
+        self.assertEqual((plan.route, plan.repairs, plan.failure, plan.variables),
+                         ("llm", 0, None, ()))
+        self.assertEqual(plan.failure_detail, "variables named twice ['v']: fallback demand")
+        self.assertIsNone(none.failure_detail)
+        differs = {k for k, v in plan.to_record().items()
+                   if none.to_record()[k] != v and k != "call_ids"}
+        self.assertEqual(differs, {"failure_detail"})
+        self.assertEqual(plan.compiled, none.compiled)
+        demand = demand_of("What did I ask for?", plan.variables)
+        self.assertEqual(demand, demand_of("What did I ask for?", none.variables))
+        self.assertTrue(demand.fallback)
+        self.assertEqual(summarize([plan])["fallback_rate"], 0.0)
+
+    def test_repeated_name_check_ignores_the_question_mark_and_keeps_distinct_names(self):
+        self.assertEqual(usable_variables((("?a", "x"), ("a", "y"))),
+                         ((), "variables named twice ['a']: fallback demand"))
+        distinct = (("?a", "x"), ("?b", "y"))
+        self.assertEqual(usable_variables(distinct), (distinct, None))
+        self.assertEqual(usable_variables(()), ((), None))
+
+    def test_plan_with_distinct_variables_is_unchanged(self):
+        ir = "SELECT ?q ?v WHERE { (k1, ?q, ?v) [user, request] }"
+        variables = [{"var": "?q", "describes": "what"}, {"var": "?v", "describes": "value"}]
+        p, _ = planner(Scripted(reply(out(ir, variables=variables))), self.tmp)
+        plan = p.plan(ctx("What did I ask for in the car rental A?"))
+        self.assertEqual(plan.variables, (("?q", "what"), ("?v", "value")))
+        self.assertIsNone(plan.failure_detail)
+        self.assertFalse(demand_of("r", plan.variables).fallback)
+
+    def test_repeated_name_with_an_unselected_variable_is_still_repaired(self):
+        # The tagged check (variables not selected by the query -> type failure, one repair)
+        # runs first and is unchanged; only a plan that passes it is checked for repeats.
+        ir = "SELECT ?o WHERE { (Bogdan, speaksLanguage, ?o) }"
+        bad = [{"var": "?x", "describes": "a"}, {"var": "?x", "describes": "b"}]
+        p, ledger = planner(Scripted(reply(out(ir, variables=bad)), reply(out(ir))), self.tmp)
+        plan = p.plan(ctx("Tell me Bogdan's languages."))
+        self.assertEqual((plan.route, plan.repairs, plan.attempt_failures),
+                         ("llm", 1, ("type",)))
+        self.assertIsNone(plan.failure_detail)
 
     def test_relative_time_becomes_an_absolute_temporary_window(self):
         ir = "SELECT COUNT(DISTINCT ?t) WHERE { (user, tookTrip, ?t) AS ?c }"
