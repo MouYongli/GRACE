@@ -555,10 +555,28 @@ class Planner:
             return self._fallback(ctx, "declined", got.reason, repairs=repairs,
                                   attempt_failures=tuple(failures), call_ids=tuple(call_ids),
                                   channels=got.fallback_channels, reason=got.reason)
+        variables, note = usable_variables(got.variables)
         return Plan(ctx.read_id, "llm", got.query, got.compiled, got.anchor, got.window,
-                    got.variables, got.fallback_channels, repairs=repairs,
+                    variables, got.fallback_channels, repairs=repairs,
                     attempt_failures=tuple(failures), call_ids=tuple(call_ids),
-                    reason=got.reason)
+                    reason=got.reason, failure_detail=note)
+
+
+def usable_variables(variables: tuple[tuple[str, str], ...]
+                     ) -> tuple[tuple[tuple[str, str], ...], str | None]:
+    """The planner's variables, or none (with a note) when a name is repeated.
+
+    A repeated name (`?hobby` twice; `?` is ignored, as in the demand) makes the variables
+    unusable: the plan then carries no variables, so the read takes the fallback demand (the one
+    `answer` variable made from the request) exactly as for a planner output that lists none.
+    The query and everything else of the plan are kept. Disclosed deviation from the tagged
+    implementation, D012 decision (28): the tagged code raised in `Demand` and crashed the read.
+    """
+    names = [v.lstrip("?") for v, _ in variables]
+    if len(set(names)) == len(names):
+        return variables, None
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    return (), f"variables named twice {repeated}: fallback demand"
 
 
 # ---------------------------------------------------------------------------------------------
