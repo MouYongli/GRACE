@@ -783,11 +783,11 @@ nodes:
     type: experiment
     title: "Formal run: MultiWOZ"
     milestone: M6
-    status: planned
+    status: active
     depends_on: [T033]
-    issue: null
-    owner: null
-    start: null
+    issue: 271
+    owner: m01-E017
+    start: 2026-12-02
     finish: null
     file: ../experiments/E017-formal-multiwoz.md
   - id: E018
