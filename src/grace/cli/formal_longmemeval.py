@@ -87,10 +87,13 @@ After an ingest returns, `formal-run-counts.json` is written next to `formal-run
 printed (D012 Log reading 26): the call records of `calls.jsonl` by model and status, the writer
 and embedding calls that failed all their transport attempts, the extraction units given up
 (`failures` of `snapshot/<history>/writer/writer.json` at or above the writer's
-`max_unit_failures`) and the invalid outputs. Only statuses and failure counts are read, no
-result. A transport-failed call or a unit given up makes the ingest an infrastructure failure:
-it is not registered, and the cell is run again with `--another-attempt`. Invalid outputs are
-part of the registered procedure and never a ground for a rerun.
+`max_unit_failures`, information only) and the invalid outputs. Only statuses and failure
+counts are read, no result. The ingest is an infrastructure failure if and only if a writer or
+embedding call failed all its transport attempts (an embedding call that does so also ends the
+run): it is not registered, and the cell is run again with `--another-attempt`. Invalid
+outputs are part of the registered procedure and never a ground for a rerun. A run that did not
+complete without such a failure is not registered and not marked for a rerun; the integration
+owner decides.
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the frozen procedure config (E009), the run is written under `DIR`, which
@@ -369,7 +372,8 @@ def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
                              "\"<reason>\" and is reported as additional")
     if earlier and not reason:
         raise FormalRunError("earlier attempts of this cell exist and none is registered; a "
-                             "rerun is allowed only after an infrastructure failure: pass "
+                             "rerun is allowed only after an infrastructure failure (D012 Log "
+                             "reading 26) or as the integration owner decides: pass "
                              "--another-attempt \"<reason>\"")
 
 
@@ -490,11 +494,13 @@ def ingest_counts(run_dir: Path, config: Mapping[str, Any]) -> dict[str, Any]:
     """The post-run counts of an ingest run (D012 Log reading 26), from the statuses of
     `calls.jsonl` and the `failures` of the writer states only; no result is read.
 
-    A writer or embedding call failed all its transport attempts when a record of it has status
-    `failed` at the last attempt (`pipeline.transport_attempts` of configs/common/budgets.yaml).
-    A unit is given up when its count in `failures` reaches the writer's `max_unit_failures`;
-    the sum of `failures` is the number of writer calls that failed all attempts, as the
-    updater counts them. Either makes the run an infrastructure failure."""
+    A write-side call (writer or embedding) failed all its transport attempts when a record of
+    it has status `failed` at the last attempt (`pipeline.transport_attempts` of
+    configs/common/budgets.yaml); that, and only that, makes the run an infrastructure failure.
+    An embedding call that fails all its attempts is raised by the harness and ends the run; its
+    records are in the ledger before it raises, so it is counted here as well. Units given up
+    (a count in `failures` at or above the writer's `max_unit_failures`) and invalid outputs are
+    information: invalid outputs are part of the registered procedure."""
     run_dir = Path(run_dir)
     engine = _yaml(REPO_ROOT / config["ingest"]["engine"])
     writer = _yaml(REPO_ROOT / config["ingest"]["models"]["writer"])
@@ -505,6 +511,7 @@ def ingest_counts(run_dir: Path, config: Mapping[str, Any]) -> dict[str, Any]:
     limit = int(_yaml(REPO_ROOT / engine["params"]["writer"])["max_unit_failures"])
     statuses: dict[str, Counter] = {}
     exhausted: Counter = Counter()
+    transport_failed_by_history: Counter = Counter()    # writer records `failed`, any attempt
     calls = run_dir / "calls.jsonl"
     if calls.is_file():
         with calls.open(encoding="utf-8") as handle:
@@ -513,13 +520,24 @@ def ingest_counts(run_dir: Path, config: Mapping[str, Any]) -> dict[str, Any]:
                     continue
                 record = json.loads(line)
                 model = record.get("model")
+                role = labels.get(model, "other")
                 statuses.setdefault(model, Counter())[record.get("status")] += 1
-                if record.get("status") == "failed" and int(record.get("attempt", 0)) >= last:
-                    exhausted[labels.get(model, "other")] += 1
+                if record.get("status") != "failed":
+                    continue
+                if int(record.get("attempt", 0)) >= last:
+                    exhausted[role] += 1
+                if role == "writer":
+                    transport_failed_by_history[record.get("history_id")] += 1
+    given_up: list[tuple[str, int]] = []           # (history, failures) of every unit given up
+    failures_sum = 0
     states = sorted(run_dir.glob("snapshot/*/writer/writer.json"))
-    unit_failures = [int(v) for p in states
-                     for v in (json.loads(p.read_text(encoding="utf-8")).get("failures")
-                               or {}).values()]
+    for path in states:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        history = state.get("history_id") or path.parent.parent.name
+        for value in (state.get("failures") or {}).values():
+            failures_sum += int(value)
+            if int(value) >= limit:
+                given_up.append((history, int(value)))
     by_role = {role: dict(statuses.get(label, {})) for label, role in labels.items()}
     other = {m: dict(c) for m, c in statuses.items() if m not in labels}
     counts = {
@@ -528,28 +546,38 @@ def ingest_counts(run_dir: Path, config: Mapping[str, Any]) -> dict[str, Any]:
         "records_by_role_and_status": by_role, "records_of_other_models": other,
         "writer_transport_failed_records": by_role["writer"].get("failed", 0),
         "writer_calls_failed_all_attempts": exhausted["writer"],
-        "writer_calls_failed_all_attempts_by_writer_state": sum(unit_failures),
+        "writer_calls_failed_all_attempts_by_writer_state": failures_sum,
         "embedding_transport_failed_records": by_role["embedding"].get("failed", 0),
         "embedding_calls_failed_all_attempts": exhausted["embedding"],
         "other_calls_failed_all_attempts": exhausted["other"],
-        "units_given_up": sum(1 for v in unit_failures if v >= limit),
         "writer_invalid_outputs": by_role["writer"].get("invalid_output", 0),
+        "units_given_up": len(given_up),
+        "units_given_up_in_a_history_with_a_transport_failed_writer_call": sum(
+            1 for h, _ in given_up if transport_failed_by_history[h]),
+        "units_given_up_attribution": (
+            "by history only: a writer call record carries the history and the last version "
+            "of its unit, the writer state keys a unit by its first version, and the unit "
+            "bounds are not in the records this count reads, so a transport-failed call is "
+            "not attributed to a unit. In the tagged updater (updater.py, `_unit`) a unit's "
+            "count in `failures` grows only when its extraction call failed all transport "
+            "attempts; invalid outputs split the unit or commit it empty without counting."),
     }
     reasons = [f"{n} {text}" for n, text in (
         (counts["writer_calls_failed_all_attempts"],
          f"writer calls failed all {last} transport attempts"),
-        (counts["writer_calls_failed_all_attempts_by_writer_state"],
-         "writer calls failed all transport attempts by the writer states"),
         (counts["embedding_calls_failed_all_attempts"],
          f"embedding calls failed all {last} transport attempts"),
-        (counts["other_calls_failed_all_attempts"],
-         f"calls of other models failed all {last} transport attempts"),
-        (counts["units_given_up"], f"units given up after {limit} failed calls"),
     ) if n]
-    status = (_run_json(run_dir) or {}).get("status")
-    counts.update({"run_status": status, "infrastructure_failure": bool(reasons),
+    run = _run_json(run_dir) or {}
+    status = run.get("status")
+    counts.update({"run_status": status, "run_failure": run.get("failure"),
+                   "infrastructure_failure": bool(reasons),
                    "infrastructure_failure_reasons": reasons,
                    "registered": status == "completed" and not reasons})
+    if status != "completed" and not reasons:
+        counts["decision"] = ("not completed and not an infrastructure failure under D012 Log "
+                              "reading 26: not registered and not marked for a rerun; the "
+                              "integration owner decides")
     return counts
 
 
@@ -562,20 +590,25 @@ def print_counts(counts: Mapping[str, Any]) -> None:
     print(f"writer calls failed in transport (records): "
           f"{counts['writer_transport_failed_records']}; failed all attempts: "
           f"{counts['writer_calls_failed_all_attempts']} (writer states: "
-          f"{counts['writer_calls_failed_all_attempts_by_writer_state']}); units given up: "
-          f"{counts['units_given_up']}; invalid outputs: {counts['writer_invalid_outputs']}; "
-          f"embedding calls failed all attempts: {counts['embedding_calls_failed_all_attempts']}")
+          f"{counts['writer_calls_failed_all_attempts_by_writer_state']}); "
+          f"embedding calls failed all attempts: {counts['embedding_calls_failed_all_attempts']}; "
+          f"invalid outputs: {counts['writer_invalid_outputs']}; units given up (information): "
+          f"{counts['units_given_up']}, of which in a history with a transport-failed writer "
+          f"call: {counts['units_given_up_in_a_history_with_a_transport_failed_writer_call']}")
     if counts["infrastructure_failure"]:
         print("INFRASTRUCTURE FAILURE under D012 Log reading 26: "
               + "; ".join(counts["infrastructure_failure_reasons"])
               + ". This ingest is not registered; remove the cause and run the cell again with "
               "--another-attempt \"<reason>\".")
     elif counts["run_status"] != "completed":
-        print(f"the run is {counts['run_status']}, not completed; it is not registered.")
+        print(f"the run is {counts['run_status']}, not completed. It is not an infrastructure "
+              "failure under D012 Log reading 26 (no write-side call failed all its transport "
+              "attempts); it is not registered and not marked for a rerun: the integration "
+              "owner decides.")
     else:
-        print("no infrastructure failure under D012 Log reading 26 (no call failed all its "
-              "transport attempts, no unit given up); invalid outputs are part of the "
-              "registered procedure.")
+        print("no infrastructure failure under D012 Log reading 26 (no writer or embedding "
+              "call failed all its transport attempts); invalid outputs are part of the "
+              "registered procedure, and units given up are reported as information.")
 
 
 @contextlib.contextmanager

@@ -244,13 +244,17 @@ class Driver(unittest.TestCase):
             state = run_dir / "snapshot" / h / "writer" / "writer.json"
             state.parent.mkdir(parents=True)
             state.write_text(json.dumps({"history_id": h, "failures": {}}), encoding="utf-8")
-        rows += [{"model": WRITER, "call_type": "extract", "status": "failed", "attempt": a}
-                 for a in self.fault.get("writer_attempts", [])]
+        first = histories[0] if histories else None
+        rows += [{"model": WRITER, "call_type": "extract", "status": "failed", "attempt": a,
+                  "history_id": first} for a in self.fault.get("writer_attempts", [])]
+        rows += [{"model": EMBED, "call_type": "embed", "status": "failed", "attempt": a,
+                  "history_id": first} for a in self.fault.get("embed_attempts", [])]
         with (run_dir / "calls.jsonl").open("w", encoding="utf-8") as handle:
             handle.writelines(json.dumps(r) + "\n" for r in rows)
         if "unit_failures" in self.fault:
-            state = next(run_dir.glob("snapshot/*/writer/writer.json"))
-            state.write_text(json.dumps({"failures": self.fault["unit_failures"]}),
+            state = run_dir / "snapshot" / first / "writer" / "writer.json"
+            state.write_text(json.dumps({"history_id": state.parent.parent.name,
+                                         "failures": self.fault["unit_failures"]}),
                              encoding="utf-8")
 
     def fake_ingest(self, **kwargs):
@@ -388,7 +392,26 @@ class Driver(unittest.TestCase):
                           counts["writer_calls_failed_all_attempts"],
                           counts["infrastructure_failure"]), (2, 0, False))
 
-    def test_a_unit_given_up_is_an_infrastructure_failure_and_is_not_registered(self):
+    def test_a_unit_given_up_without_a_transport_failure_is_not_an_infrastructure_failure(
+            self):
+        self.fault = {"unit_failures": {"5": 2}}
+        code, out = self.main("ingest", "--shard", "1", *URLS, "--compute", "x")
+        self.assertEqual(code, 0)
+        self.assertIn("no infrastructure failure under D012 Log reading 26", out)
+        counts = json.loads((self.formal_dirs()[0] / fl.COUNTS).read_text(encoding="utf-8"))
+        self.assertEqual((counts["units_given_up"],
+                          counts["units_given_up_in_a_history_with_a_transport_failed_writer_call"],
+                          counts["infrastructure_failure"], counts["registered"]),
+                         (1, 0, False, True))
+        self.assertIn("by history only", counts["units_given_up_attribution"])
+
+    def test_an_embedding_call_that_failed_all_attempts_is_an_infrastructure_failure(self):
+        self.fault = {"embed_attempts": [1, 2, 3]}
+        code, out = self.main("ingest", "--shard", "1", *URLS, "--compute", "x")
+        self.assertEqual(code, 1)
+        self.assertIn("1 embedding calls failed all 3 transport attempts", out)
+
+    def test_a_writer_call_that_failed_all_attempts_is_an_infrastructure_failure(self):
         argv = ("ingest", "--shard", "1", *URLS, "--compute", "x")
         self.fault = {"writer_attempts": [1, 2, 3, 1, 2, 3], "unit_failures": {"5": 2}}
         code, out = self.main(*argv)
@@ -399,7 +422,9 @@ class Driver(unittest.TestCase):
         counts = json.loads((first / fl.COUNTS).read_text(encoding="utf-8"))
         self.assertEqual((counts["writer_calls_failed_all_attempts"],
                           counts["writer_calls_failed_all_attempts_by_writer_state"],
-                          counts["units_given_up"], counts["registered"]), (2, 2, 1, False))
+                          counts["units_given_up"],
+                          counts["units_given_up_in_a_history_with_a_transport_failed_writer_call"],
+                          counts["registered"]), (2, 2, 1, 1, False))
         with self.assertRaisesRegex(fl.FormalRunError, "none is registered"):
             self.main(*argv)
         self.fault = {}
@@ -583,6 +608,12 @@ class Driver(unittest.TestCase):
             code, out = self.main("ingest", "--shard", "1", *URLS, "--compute", "x")
         self.assertEqual(code, 1)
         self.assertIn("failed (server lost)", out)
+        self.assertIn("not an infrastructure failure under D012 Log reading 26", out)
+        self.assertIn("the integration owner decides", out)
+        counts = json.loads((self.formal_dirs()[0] / fl.COUNTS).read_text(encoding="utf-8"))
+        self.assertEqual((counts["infrastructure_failure"], counts["registered"]),
+                         (False, False))
+        self.assertIn("integration owner decides", counts["decision"])
         self.assertTrue((self.formal_dirs()[0] / fl.SIDECAR).is_file())
 
 
