@@ -25,7 +25,9 @@ protocol fixes per hypothesis (sections 2, 6, 7, 10), quoted where the code appl
   not used as a test"; the point estimate decides. "The share over all six families decides
   H2c; the share without the count family is reported next to it". "As a sensitivity analysis,
   histories that share at least one session ID are joined into one cluster (transitively) and
-  the bootstrap resamples these clusters."
+  the bootstrap resamples these clusters." "If this joins most histories into one cluster, the
+  paper says so and labels the interval by instance as a lower bound on the uncertainty" (the
+  label `interval_label`); a single cluster has no bootstrap (D012 reading (27)).
 - H1a: "it is evaluated in each of the two model settings and gets one verdict per setting and
   no overall verdict"; "supported, in a model setting, only when the 95% paired
   cluster-bootstrap interval lies entirely above 0 and every one of the 8 held-out
@@ -671,12 +673,21 @@ def _h2c_longmemeval(events: Sequence[Mapping[str, Any]],
     else:
         joined = paired.session_clusters(session_ids)
         sizes = Counter(joined.values())
-        entry["session_clusters"] = {
-            **_measure(_share_units(counts, joined), full=False),
-            "largest_cluster_histories": max(sizes.values()),
-            "most_histories_in_one_cluster": max(sizes.values()) > len(tested) / 2,
-            "cluster_name": "the smallest history ID of the cluster",
-            "note": SENSITIVITY_NOTE}
+        largest = max(sizes.values())
+        described = {"clusters": len(sizes), "largest_cluster_histories": largest,
+                     "most_histories_in_one_cluster": largest > len(tested) / 2,
+                     "cluster_name": "the smallest history ID of the cluster",
+                     "note": SENSITIVITY_NOTE}
+        # D012 reading (27): a single cluster has no bootstrap and no test
+        entry["session_clusters"] = (
+            {"status": f"not available: all {len(tested)} histories form one cluster",
+             **described} if len(sizes) < 2
+            else {**_measure(_share_units(counts, joined), full=False), **described})
+        if described["most_histories_in_one_cluster"]:
+            # protocol section 7, "Overlapping histories"
+            entry["interval_label"] = (
+                "interval by instance: a lower bound on the uncertainty; histories joined by "
+                f"shared sessions form one cluster of {largest} (of {len(tested)})")
     return entry
 
 
@@ -1188,5 +1199,9 @@ def render_table(result: Mapping[str, Any]) -> str:
     lines += ["", "H2c: mu is printed as the share (estimate + 0.5). The interval rule decides; "
                   "the test decides nothing.", rules.H1A_LABEL_NOTE, SIGN_NOTE,
               *result.get("limits", [])]
+    label = (result["hypotheses"]["H2c"].get("components", {}).get("longmemeval-s", {})
+             .get("interval_label"))
+    if label:
+        lines.append(f"H2c, LongMemEval-S, share: {label}.")
 
     return "\n".join(lines) + "\n"
