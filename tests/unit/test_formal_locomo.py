@@ -596,8 +596,8 @@ class Main(unittest.TestCase):
         config = fl.load_accuracy()
 
         def roles(argv):
-            args = argparse.Namespace(reader=None, reader_url=None, writer_url=None,
-                                      embed_url=None, **argv)
+            args = argparse.Namespace(**{"reader": None, "reader_url": None,
+                                         "writer_url": None, "embed_url": None, **argv})
             return [(role, url.rsplit(":", 1)[1][:4]) for role, url, _ in
                     fl.endpoints(args, config)]
 

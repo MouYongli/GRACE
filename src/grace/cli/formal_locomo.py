@@ -54,11 +54,12 @@ command
   completed, committed code, the bound held-out data, a formal run of this entry point (its
   `formal-run.json`), not a smoke run, lying in the run root and the first completed run of
   its cell there (so nothing is built on an additional attempt, and the reads of both model
-  settings and the staleness probe sit on the same ingest run). For a `read`: the ingest run is of the engine config the
-  system reads from (its own; `accuracy.yaml` names the one exception), with a `write_side`
-  identical to the one the read run will record; an ingest that calls the run's model
-  (`ingest: per-reader`) was made with the reader of the read; a shared ingest made no call on
-  the run's model. For `staleness`: the ingest run of the main configuration;
+  settings and the staleness probe sit on the same ingest run). For a `read`: the ingest run
+  is of the engine config the system reads from (its own; `accuracy.yaml` names the one
+  exception), with a `write_side` identical to the one the read run will record; an ingest
+  that calls the run's model (`ingest: per-reader`) was made with the reader of the read; a
+  shared ingest made no call on the run's model. For `staleness`: the ingest run of the main
+  configuration;
 - lists the earlier runs of the same cell in the run root and refuses when there is one, unless
   `--another-attempt "<reason>"` is given. A run is repeated only after an infrastructure
   failure (protocol section 7); the first completed run is the registered one. A directory
@@ -78,7 +79,8 @@ The harness records are not altered.
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the same binding, the run is written under `DIR`, which must lie outside
 the run directories of every node (under the runs root only `runs/scratch/` is accepted; the
-score commands of the development drivers require it under the runs root), and a file `SMOKE.txt`, written when the run directory is created, says so. With
+score commands of the development drivers require it under the runs root), and a file
+`SMOKE.txt`, written when the run directory is created, says so. With
 `--fake-backend` the model stages run on the harness's fake backend (no server, no model call;
 record shapes only). A smoke run is not a formal run and no result of it is reported. Without
 `--smoke-root` a split that is not held-out is refused, and with it a held-out run is.
