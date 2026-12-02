@@ -199,7 +199,18 @@ Every attempt of every formal run is listed here, completed or failed. A cell is
 
 ## Results
 
-Part A: runs A-1 and A-2 completed; no number is copied here. The result of H2c on LongMemEval-S is the interval of the registered analysis (cell A-3), which has not been run; the numbers in the probe's `distribution.json` are descriptives of the E009 procedure and decide nothing, and were not opened. A-1 is an ingest and carries no result (its cost counts are in its report). Part B: not run.
+Part A: runs A-1 and A-2 completed. Cell A-3, the registered analysis of H2c, ran once on 2026-12-02 (`grace.cli.registered_analysis --scope registered` with `--h2c-locomo` E018 `5f27` and `--h2c-longmemeval` A-2 `9163`, code `31522f71b4096f2cc6a646e309b13cf4356f9933`, clean detached worktree; exit 0, `complete: true`, no error; output `runs/E019/artifacts/registered-analysis-h2c-20261202/`, `table.md` SHA-256 prefix `4194c2be`, `result.json` `bea36ee1`).
+
+**H2c: supported.** Share of answer invalidations caused by changes of classes C2-C4:
+
+| Analysis | Rows | Share [95% interval] | Rule |
+| --- | --- | --- | --- |
+| LongMemEval-S, 277 histories | 45,276 | 0.9963 [0.9955, 0.9970] | interval above 0.5: supported; mixed model agrees |
+| LoCoMo, 8 conversations | 2,811 | 0.9932 [0.9862, 0.9977] | point estimate above 0.5 |
+| LoCoMo without conv-30 (sensitivity) | 2,733 | 0.9952 [0.9917, 0.9985] | no verdict |
+| Without the count family | | LongMemEval-S 0.9941 [0.9928, 0.9953]; LoCoMo 0.9873 [0.9739, 0.9956] | no verdict |
+
+Session clusters are not available: the 277 histories form one cluster through shared sessions (D012 reading (27)), so the instance interval is labelled a lower bound of the uncertainty. 273 of the 277 held-out histories share sessions with development histories (disclosure). Part B: not run.
 
 ## Conclusion
 
@@ -234,3 +245,4 @@ Pending.
   - **A-1** `E019-20261202T012058Z-66b4`, ingest of the 277 histories, 8 workers: completed, 01:20:58 to 04:37:42 UTC (11,804 s). Server check of the driver (`formal-run.json`): Qwen/Qwen3-8B (max_model_len 32,768), Qwen/Qwen3-32B (40,960), Qwen/Qwen3-Embedding-0.6B (32,768). Post-run counts (`formal-run-counts.json`): writer records ok 13,242, invalid_output 135; embedding records ok 135,805; no record of another model; 0 transport-failed records, 0 calls failed all attempts, 0 units given up: no infrastructure failure under D012 Log reading 26, registered. Record: 277 histories equal to the list, 277 writer states, engine block equal to the frozen `grace.yaml`, writer `configs/models/qwen3-32b.yaml`, held-out data with the bound manifest, `code_dirty: false`. Cost (from `calls.jsonl`): 13,377 writer calls, 110.1M input tokens (66.3M cached), 4.33M output tokens; 135,805 embedding calls, 29.2M tokens.
   - **A-2** `E019-20261202T043836Z-9163`, natural-staleness probe on A-1, CPU only: completed, 04:38:36 to 04:39:15 UTC (39 s), no model call. `histories.jsonl` holds the 277 listed histories; upstream the A-1 ingest by its `run.json` checksum; views, strategies and `full_check` as frozen (E009). The copies of the two list files in the run directory have the checksums of the config and are the files to give to the registered analysis. `distribution.json`, `events.jsonl` and `audit-sample.tsv` were not opened.
   - Reports: `report.yaml` in both run directories (experiment-report skill); no metric is copied, because the H2c result is the registered interval of A-3. A-3 (registered analysis) is not run in this dispatch.
+- 2026-12-02: cell A-3, registered analysis of H2c, run once by the integration owner `s01-integration` (Results): supported.
