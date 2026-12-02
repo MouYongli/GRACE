@@ -3,7 +3,7 @@
 # Nodes are the work items; an edge A -> B (B.depends_on contains A) means A must be resolved before
 # B starts. Nodes with no unresolved dependency can run in parallel. Milestones only group nodes.
 project: GRACE
-updated: 2026-12-01
+updated: 2026-12-02
 repo: https://github.com/MouYongli/GRACE   # used to link Issues
 
 end: T036                      # the end node: every milestone node leads to a deliverable
@@ -794,22 +794,22 @@ nodes:
     type: experiment
     title: "Formal run: LoCoMo"
     milestone: M6
-    status: planned
+    status: active
     depends_on: [T033, T031]
-    issue: null
-    owner: null
-    start: null
+    issue: 254
+    owner: m01-E018
+    start: 2026-12-02
     finish: null
     file: ../experiments/E018-formal-locomo.md
   - id: E019
     type: experiment
     title: "Formal run: LongMemEval-S"
     milestone: M6
-    status: planned
+    status: active
     depends_on: [T033]
-    issue: null
-    owner: null
-    start: null
+    issue: 255
+    owner: m01-E019
+    start: 2026-12-02
     finish: null
     file: ../experiments/E019-formal-longmemeval.md
   - id: E020
