@@ -108,10 +108,13 @@ official_judge:
 # formal-run.json); the frozen file is unchanged. Disclosed deviation from the frozen engine
 # block. window_tokens: the default window of both servers (262,144 = config_max_position_
 # embeddings of both model configs; the driver refuses a server whose max_model_len is smaller).
-# prompt_reserve_tokens: the E001 rule (output reserve 256 + largest fixed prompt part on a
-# development read + 64, rounded up to a multiple of 128) with each model's own tokenizer, counted
-# on the 98 development reads of LongMemEval-S (E019 Log, 2026-12-02); 1,024 for both, the value
-# of the frozen file.
+# prompt_reserve_tokens: the value of the frozen file (1,024), kept. Checked with the E001 rule
+# (output reserve 256 + largest fixed prompt part + 64, rounded up to a multiple of 128) and each
+# model's own tokenizer on the 98 development reads of LongMemEval-S (E019 Log, 2026-12-02):
+# largest fixed part 544 (Qwen3.5-27B) and 546 (Gemma 4 31B IT) tokens against 525 (Qwen3-8B),
+# rule value 896 for all three; the frozen 1,024 (the rule over the development reads of every
+# benchmark, largest fixed part 592) covers both. Largest development answer prompt: 128,108
+# tokens (Qwen3.5-27B), far below the window.
 shared_ingest_reader: qwen3-8b
 part_a:
   run: E019/artifacts/m01-E019/E019/E019-20261202T012058Z-66b4    # A-1, under runs_root
