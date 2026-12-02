@@ -313,19 +313,26 @@ def run_judge(upstream_dir: Path, *, run_root: Path, experiment: str, judge_name
         if guard is not None:
             guard.add(row)
 
-    failure = None
+    failure, interrupted = None, None
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(one, i, p) for i, p in enumerate(todo)]
-            done, _ = wait(futures, return_when=FIRST_EXCEPTION)
+            try:
+                done, _ = wait(futures, return_when=FIRST_EXCEPTION)
+            except KeyboardInterrupt:
+                for future in futures:      # no new call starts; running ones finish
+                    future.cancel()
+                raise
             errors = [f.exception() for f in done if f.exception() is not None]
             if errors:
                 for future in futures:
                     future.cancel()
                 raise errors[0]
-    except Exception as exc:  # noqa: BLE001 - recorded as the run's failure
+    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 - recorded as the failure
         failure = f"{type(exc).__name__}: {exc}"
         log.write(traceback.format_exc())
+        if isinstance(exc, KeyboardInterrupt):
+            interrupted = exc       # the records are written first, then it is raised again
     ordered = [results[i] for i in sorted(results)]
     write_judgements(run_dir / "judgements.jsonl", [j for j, _ in ordered])
     with (run_dir / USAGE_FILE).open("x", encoding="utf-8") as handle:
@@ -349,6 +356,8 @@ def run_judge(upstream_dir: Path, *, run_root: Path, experiment: str, judge_name
                        f"the server's prompt_tokens")
     log.close()
     run.finish(len(ordered), failure)
+    if interrupted is not None:
+        raise interrupted
     return JudgeRun(run_dir, run_id, run.data["status"], run.data["failure"], len(ordered))
 
 
