@@ -1,0 +1,106 @@
+# E017 · Formal run on MultiWOZ (preregistration docs/research/preregistration.md, sections 3, 4,
+# 6, 7 and 8; experiment file docs/work/experiments/E017-formal-multiwoz.md). No hypothesis:
+# every comparison is a paired difference with a 95% dialogue-cluster interval (protocol section
+# 2, "Comparisons without a hypothesis").
+#
+# Driver: `uv run python -m grace.cli.formal_multiwoz <command>` (system, reactod, rows, project,
+# score). It calls the development drivers that produced the MultiWOZ development evidence, with
+# the values of this file:
+# - the GRACE arms and the single arms of ablation B: the harness system stage
+#   (`grace.eval.runner.harness.drive.run_system`), as `grace.cli.ablation_b system` (E011, E007
+#   final writer round) calls it;
+# - direct state output: the same stage with `full-history-cached` at budget `full`, as
+#   `grace.cli.pilot system` (E001 cell full-cached, scored by T028) calls it;
+# - ReacTOD, the slot rows and their projections, and the score: `grace.cli.multiwoz` (T028)
+#   `reactod`, `rows`, `project` and `score`.
+#
+# Only values fixed by the protocol, the frozen files or the development procedure are set here.
+# What the protocol leaves open is `null` and listed under "Open points" of the experiment file;
+# a formal command that needs such a value refuses to run until it is set by a recorded decision.
+experiment: E017
+seed: 0                        # decoding seed of every call; temperature 0 (protocol section 3)
+run_worker: m01-E017           # formal run root: runs/E017/artifacts/m01-E017/E017/<run-id>
+
+benchmark:
+  config: configs/benchmarks/multiwoz.yaml   # frozen binding: 2.4 (main), 2.2 and 2.1 manifests
+  split: held-out                            # the official test list of MultiWOZ 2.4
+  smoke_split: dev                           # dry runs only: the official validation list
+  # Every user turn of every test dialogue is one state read (protocol section 6); no later turn
+  # is read and no gold state is fed back. The counts are checked against the binding.
+  read_tasks: read_tasks.jsonl
+  expected: {histories: 1000, read_tasks: 7372}
+  annotations: ["2.4", "2.2", "2.1"]          # each scored separately, never combined (D002)
+  derived_annotation: 2.4-current-choice      # offer-turn items (T006 rule, T028)
+  cluster: dialogue
+
+# Model settings of protocol section 3 (no primary setting). The run's model is planning and
+# answering of GRACE, the answering model of every engine system and the internal LLM of every
+# baseline (ReacTOD, the slot-row extractor). The writer is Qwen3-32B in both settings.
+settings:
+  a: {model: configs/models/qwen3-32b.yaml}
+  b: {model: configs/models/qwen3-8b.yaml}
+writer: configs/models/qwen3-32b.yaml
+
+# Memory budgets of the budgeted engine systems. OPEN POINT 1 (experiment file): the protocol
+# lists 256, 512, 1,024 and full (configs/common/budgets.yaml) and tests no hypothesis on
+# MultiWOZ; E011 used 256 because at 1,024 the whole dialogue fits at every offer turn.
+budgets: null
+
+# Systems of the E017 row of protocol section 8.
+systems:
+  # GRACE (main configuration) and the other seven arms of the 2 x 2 x 2 design of ablation B
+  # (attribution guard x representation x time; plan 7.3 B), as in E011.
+  grace:                {kind: engine, engine: configs/engines/grace.yaml,                    arm: graph-guard-bi}
+  graph-noguard-bi:     {kind: engine, engine: configs/engines/grace-noguard.yaml,            arm: graph-noguard-bi}
+  graph-guard-single:   {kind: engine, engine: configs/engines/grace-single.yaml,             arm: graph-guard-single}
+  graph-noguard-single: {kind: engine, engine: configs/engines/grace-noguard-single.yaml,     arm: graph-noguard-single}
+  slots-guard-bi:       {kind: engine, engine: configs/engines/grace-slots.yaml,              arm: slots-guard-bi}
+  slots-noguard-bi:     {kind: engine, engine: configs/engines/grace-slots-noguard.yaml,      arm: slots-noguard-bi}
+  slots-guard-single:   {kind: engine, engine: configs/engines/grace-slots-single.yaml,       arm: slots-guard-single}
+  slots-noguard-single: {kind: engine, engine: configs/engines/grace-slots-noguard-single.yaml, arm: slots-noguard-single}
+  # The two single arms of ablation B: hybrid retrieval over chunks tagged with speaker and
+  # dialogue act, and the same retrieval untagged (the reference for the tag's own gain).
+  tagged:               {kind: engine, engine: configs/engines/rrf-tagged.yaml,               arm: tagged}
+  rrf:                  {kind: engine, engine: configs/engines/rrf.yaml,                      arm: rrf}
+  # Direct state output by the answering LLM over the whole dialogue (E001 full-cached, T028).
+  # Its serving condition is recorded in resolved-config.yaml (model.serving), as grace.cli.pilot
+  # records E001's: a server started by scripts/serve-model.sh, which enables prefix caching and
+  # reports cached prompt tokens (the cost record; the answers do not depend on it).
+  direct-state:
+    kind: engine
+    engine: configs/engines/full-history-cached.yaml
+    budget: full
+    serving:
+      server: vLLM (envs/serve, scripts/serve-model.sh)
+      prefix_caching: true
+      prompt_tokens_details: true
+      chat_args: [--enable-prefix-caching, --enable-prompt-tokens-details]
+  # ReacTOD reproduced (prompt reactod, src/grace/eval/engines/baselines/multiwoz_reactod.py).
+  reactod:              {kind: reactod}
+  # The slot rows of T028 (one extraction call per message, prompt extract-slots), the ingest
+  # behind the two rule baselines below.
+  slot-rows:            {kind: rows}
+  # Rule baselines: projections of the slot rows of the same setting (no model call).
+  overwrite:            {kind: projection, rows: slot-rows, policy: overwrite}   # deterministic overwrite
+  never-write:          {kind: projection, rows: slot-rows, policy: user-only}   # system values are not written
+  # The attribution guard as a projection over the same rows (D010: mechanism evidence on
+  # structured state). OPEN POINT 5: not in the E017 row of protocol section 8; no model cost.
+  guard-projection:     {kind: projection, rows: slot-rows, policy: guard, open: true}
+
+# Operational (no effect on what is computed; accepted by the integration owner s01-integration
+# on 2026-12-02 in the review of PR #272): engine systems read the dialogues of one shard
+# sequentially, so a cell is split into shards (k of n holds the sorted dialogue IDs at positions
+# k-1, k-1+n, ...) and scored as one cell; ReacTOD and the slot rows run dialogues in parallel
+# threads inside one run.
+shards: 20
+workers: 16
+
+# Scoring: `grace.cli.multiwoz score` (T028) on the predictions of one cell, unchanged. It writes
+# the registered metrics of configs/common/scorers.yaml#multiwoz (jga and slot-f1 per annotation;
+# retained, choice_correct, paired_correct, paired_correct_conflict on 2.4-current-choice, with
+# the T006 values_match rule as primary and exact match as sensitivity) and the derived gold.
+# The paired comparisons, stale-value use and the per-turn over-marking need reporting code that
+# does not exist yet (experiment file, "Coverage of the reporting code").
+analysis:
+  resamples: 10000
+  bootstrap_seed: null         # OPEN POINT 7
