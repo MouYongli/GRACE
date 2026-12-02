@@ -1684,6 +1684,64 @@ class ReportTest(unittest.TestCase):
                                     longmemeval_sessions={**same, "h4": ["s3"]})
         joined = got["components"]["longmemeval-s"]["session_clusters"]
         self.assertEqual((joined["clusters"], joined["largest_cluster_histories"]), (2, 2))
+        # 2 of 4 histories is not most of them: no label
+        self.assertFalse(joined["most_histories_in_one_cluster"])
+        self.assertNotIn("interval_label", got["components"]["longmemeval-s"])
+
+    def test_h2c_single_session_cluster(self) -> None:
+        """D012 reading (27). Every history has 4 events, 3 of them answer-stale (C2, C3, C4)
+        and 1 not (C1): the share is 12/16 = 0.75 in every history and in every cluster."""
+        run = {"longmemeval-s": self.h2c_runs()["longmemeval-s"]}
+
+        def analyse(sessions: dict) -> tuple[dict, str]:
+            got, _ = report.analyse_h2c(run, "development", longmemeval_sessions=sessions)
+            table = report.render_table({"label": "x", "runs": {}, "table": [], "hypotheses": {
+                "H2a": {"verdict": "v"}, "H2b": {"verdict": "v"}, "H2c": got,
+                "H1a": {"settings": {}}, "H1b": {"settings": {}}}})
+            return got["components"]["longmemeval-s"], table
+
+        # one cluster: h1-h2-h3 share s1, h3-h4 share s2
+        entry, table = analyse({"h1": ["s1"], "h2": ["s1"], "h3": ["s1", "s2"], "h4": ["s2"]})
+        joined = entry["session_clusters"]
+        self.assertEqual(joined["status"], "not available: all 4 histories form one cluster")
+        self.assertNotIn("bootstrap", joined)
+        self.assertNotIn("mixed_model", joined)
+        self.assertEqual((joined["clusters"], joined["largest_cluster_histories"],
+                          joined["most_histories_in_one_cluster"]), (1, 4, True))
+        label = ("interval by instance: a lower bound on the uncertainty; histories joined by "
+                 "shared sessions form one cluster of 4 (of 4)")
+        self.assertEqual(entry["interval_label"], label)
+        # the interval by instance and the verdict are unchanged
+        self.assertEqual((entry["clusters"], entry["bootstrap"]["value"],
+                          entry["bootstrap"]["ci95"]), (4, 0.75, [0.75, 0.75]))
+        self.assertEqual(entry["verdict"], rules.SUPPORTED)
+        self.assertIn("H2c, LongMemEval-S, clusters of histories that share a session: "
+                      "not available: all 4 histories form one cluster.", table)
+        self.assertIn(f"H2c, LongMemEval-S, share: {label}.", table)
+
+        # two clusters, 3 of 4 histories in one: bootstrap reported and the label
+        entry, table = analyse({"h1": ["s1"], "h2": ["s1"], "h3": ["s1"], "h4": ["s4"]})
+        joined = entry["session_clusters"]
+        self.assertEqual(joined["status"], "analysed")
+        self.assertEqual((joined["clusters"], joined["largest_cluster_histories"],
+                          joined["most_histories_in_one_cluster"]), (2, 3, True))
+        self.assertEqual((joined["bootstrap"]["value"], joined["bootstrap"]["ci95"]),
+                         (0.75, [0.75, 0.75]))
+        self.assertNotIn("mixed_model", joined)
+        self.assertEqual(entry["interval_label"],
+                         "interval by instance: a lower bound on the uncertainty; histories "
+                         "joined by shared sessions form one cluster of 3 (of 4)")
+        self.assertIn("share: interval by instance: a lower bound", table)
+        self.assertIn("2 clusters, share 0.7500 [0.7500, 0.7500].", table)
+
+        # clusters not dominant (h1-h2, h3, h4): no label
+        entry, table = analyse({"h1": ["s1"], "h2": ["s1"], "h3": ["s3"], "h4": ["s4"]})
+        self.assertEqual((entry["session_clusters"]["clusters"],
+                          entry["session_clusters"]["most_histories_in_one_cluster"]),
+                         (3, False))
+        self.assertIn("bootstrap", entry["session_clusters"])
+        self.assertNotIn("interval_label", entry)
+        self.assertNotIn("lower bound on the uncertainty", table)
 
     def test_registered_h2c_populations(self) -> None:
         runs = self.h2c_runs(registered=True)
