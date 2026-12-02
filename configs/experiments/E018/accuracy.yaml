@@ -20,7 +20,8 @@ run_worker: m01-E018          # run directories: runs/E018/artifacts/m01-E018/E0
 
 # The data of a formal run: the held-out split of the frozen benchmark binding. The driver
 # refuses any other binding or split in formal mode and reads the development split `dev` of the
-# same binding in smoke mode. The counts are those of the binding (checked again by the loader).
+# same binding in smoke mode. `expected`: the counts of the split in the binding; the driver
+# refuses the config when they differ (the loader checks the data against the binding).
 benchmark:
   name: locomo
   config: configs/benchmarks/locomo.yaml
@@ -31,7 +32,6 @@ benchmark:
 # Memory budgets of the answer prompt (configs/common/budgets.yaml, `answer.memory_levels`).
 # Hypotheses on accuracy are tested at 1,024 (protocol section 4); the other levels are reported.
 budgets: [256, 512, 1024, full]
-hypothesis_budget: 1024
 
 # Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
 # The reader is the run's model: planning and answering of GRACE, the answering model and the
@@ -47,14 +47,16 @@ readers:
 servers:
   writer: http://localhost:8253/v1          # GRACE writer_model (Qwen3-32B) on change-seq
   embed: http://localhost:8251/v1           # Qwen3-Embedding-0.6B
-settings: {a: qwen3-32b, b: qwen3-8b}
 
-# Histories processed in parallel by the ingest and read stages: the value of the development
-# runs (E007, E014, T037: `--workers 2`).
+# Histories processed in parallel by the ingest and read stages: fixed at the value of every
+# development ingest and read run (E007, E014, E022, T037: `--workers 2`). No command-line
+# option changes it.
 workers: 2
 
 judge:
   config: configs/judges/blind.yaml         # blind judge, config version 2 (protocol section 5)
+  workers: 16                               # parallel judge calls: fixed at the value of the 17
+                                            # judge runs of E022 and T037
 
 # Systems: GRACE and the baselines of protocol section 4. `stage`:
 #   read    end-of-history reads from the snapshot of one ingest run (one read run per reader and

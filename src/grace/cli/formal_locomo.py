@@ -52,14 +52,24 @@ command
 - checks the run a command builds on (the ingest run of a `read` or `staleness`, the read or
   system run of a score or judge command, the judge run of `judge-score`): experiment E018,
   completed, committed code, the bound held-out data, a formal run of this entry point (its
-  `formal-run.json`), not a smoke run. For a `read`: the ingest run is of the engine config the
+  `formal-run.json`), not a smoke run, lying in the run root and the first completed run of
+  its cell there (so nothing is built on an additional attempt, and the reads of both model
+  settings and the staleness probe sit on the same ingest run). For a `read`: the ingest run is of the engine config the
   system reads from (its own; `accuracy.yaml` names the one exception), with a `write_side`
   identical to the one the read run will record; an ingest that calls the run's model
   (`ingest: per-reader`) was made with the reader of the read; a shared ingest made no call on
   the run's model. For `staleness`: the ingest run of the main configuration;
 - lists the earlier runs of the same cell in the run root and refuses when there is one, unless
   `--another-attempt "<reason>"` is given. A run is repeated only after an infrastructure
-  failure (protocol section 7); the first completed run is the registered one.
+  failure (protocol section 7); the first completed run is the registered one. A directory
+  that holds a `formal-run.json` and no records counts as an attempt of the cell it names;
+- for a command that calls a server (also in smoke mode, unless `--fake-backend`): asks every
+  endpoint it will use (the run's model, the writer, the embedding server, the judge) for its
+  model list (`GET <base_url>/models`, no model call) and refuses unless each answers and
+  serves the expected name.
+
+The number of histories processed in parallel (`workers`) and of parallel judge calls
+(`judge.workers`) are fixed in `accuracy.yaml`; there is no command-line option for them.
 
 Every formal run directory gets a file `formal-run.json` when it is created: the command, the
 cell, the compute reservation, the earlier attempts found and the reason of another attempt.
@@ -67,8 +77,8 @@ The harness records are not altered.
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the same binding, the run is written under `DIR`, which must lie outside
-`runs/E018/` (the score commands of the development drivers also require it under the runs
-root), and a file `SMOKE.txt`, written when the run directory is created, says so. With
+the run directories of every node (under the runs root only `runs/scratch/` is accepted; the
+score commands of the development drivers require it under the runs root), and a file `SMOKE.txt`, written when the run directory is created, says so. With
 `--fake-backend` the model stages run on the harness's fake backend (no server, no model call;
 record shapes only). A smoke run is not a formal run and no result of it is reported. Without
 `--smoke-root` a split that is not held-out is refused, and with it a held-out run is.
@@ -81,6 +91,8 @@ import contextlib
 import json
 import shlex
 import sys
+import urllib.error
+import urllib.request
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -115,7 +127,9 @@ SMOKE_NOTE = ("Smoke run of grace.cli.formal_locomo on development data (dry run
 CPU = "none (CPU only)"
 MODEL_COMMANDS = ("ingest", "read", "run", "judge")   # they call a model server
 ACCURACY_KEYS = ("experiment", "seed", "run_worker", "benchmark", "budgets", "readers",
-                 "servers", "settings", "workers", "judge", "shared_ingest_reader", "systems")
+                 "servers", "workers", "judge", "shared_ingest_reader", "systems")
+SCRATCH = "scratch"                                   # the area of the runs root for dry runs
+NO_RECORDS = "no records"                             # an attempt that left only its sidecar
 SCORE_KINDS = {"score": "f1", "evidence-score": "evidence", "judge-score": "judge-accuracy"}
 
 
@@ -156,6 +170,10 @@ def load_accuracy(path: Path = CONFIGS["accuracy"]) -> dict[str, Any]:
     bench = config["benchmark"]
     if bench["name"] != BENCHMARK or bench["config"] != BOUND_CONFIG:
         raise FormalRunError(f"{path}: {EXPERIMENT} reads {BENCHMARK} through {BOUND_CONFIG}")
+    counts = ((bound().get("splits") or {}).get(bench["split"]) or {}).get("counts") or {}
+    if bench["expected"] != {k: counts.get(k) for k in bench["expected"]}:
+        raise FormalRunError(f"{path}: the expected counts {bench['expected']} are not those "
+                             f"of the split {bench['split']!r} of {BOUND_CONFIG}")
     levels = drive.budgets()["answer"]["memory_levels"]
     for name, spec in config["systems"].items():
         unknown = [b for b in spec["budgets"] if b not in levels or b not in config["budgets"]]
@@ -299,11 +317,15 @@ def home() -> Path:
 
 def run_root(config: Mapping[str, Any], smoke_root: Path | None) -> Path:
     """Where the run directories go: `runs/E018/artifacts/<run_worker>`, or the smoke root,
-    which must lie outside `runs/E018/`."""
+    which must lie outside the run directories of every node: under the runs root only the
+    scratch area `runs/scratch/` is accepted."""
     if smoke_root is not None:
         root = Path(smoke_root).resolve()
-        if root == home() or home() in root.parents:
-            raise FormalRunError(f"a smoke run is not written under {home()}")
+        runs = shared_dir("runs_root").resolve()
+        if root == runs or (runs in root.parents
+                            and root.relative_to(runs).parts[0] != SCRATCH):
+            raise FormalRunError(f"a smoke run is not written under {runs} outside its scratch "
+                                 f"area {runs / SCRATCH}")
         return root
     root = home() / "artifacts" / config["run_worker"]
     if home() not in root.resolve().parents:
@@ -314,9 +336,14 @@ def run_root(config: Mapping[str, Any], smoke_root: Path | None) -> Path:
 
 def cell_of(run_dir: Path) -> dict[str, Any] | None:
     """What a run directory under the run root is a run of, from its own records: the stage and
-    what identifies the cell. None for a directory without records."""
+    what identifies the cell. A formal run directory that has its `formal-run.json` and not
+    (yet) both records is an attempt of the cell its sidecar names. None for a directory
+    without records and without a sidecar."""
     run = _run_json(run_dir)
     if run is None or not (Path(run_dir) / "resolved-config.yaml").is_file():
+        sidecar = Path(run_dir) / SIDECAR
+        if sidecar.is_file():
+            return json.loads(sidecar.read_text(encoding="utf-8")).get("cell")
         return None
     config = _resolved(run_dir)
     stage = run.get("stage")
@@ -386,9 +413,10 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
         if cell_of(run_dir) != dict(cell):
             continue
         run = _run_json(run_dir) or {}
-        found.append({"run_id": run.get("run_id"), "started_at": run.get("started_at"),
-                      "status": run.get("status"), "failure": run.get("failure")})
-    return sorted(found, key=lambda a: (a["started_at"] or "", a["run_id"] or ""))
+        found.append({"run_id": run.get("run_id") or run_dir.name,
+                      "started_at": run.get("started_at"),
+                      "status": run.get("status") or NO_RECORDS, "failure": run.get("failure")})
+    return sorted(found, key=lambda a: a["run_id"])       # run IDs start with their timestamp
 
 
 def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
@@ -409,10 +437,13 @@ def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
 # Upstream checks
 
 
-def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool) -> dict[str, Any]:
+def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool,
+                   root: Path | None = None) -> dict[str, Any]:
     """The run a command builds on. Formal: a completed formal E018 run of one of the stages
-    `wanted`, of committed code, on the bound held-out data. Smoke: a completed run of one of
-    these stages on a development split (never a held-out run)."""
+    `wanted`, of committed code, on the bound held-out data, lying in the run root `root` and
+    the first completed run of its cell there (the registered one: nothing is built on an
+    additional attempt, and all runs that read from a cell read from the same run). Smoke: a
+    completed run of one of these stages on a development split (never a held-out run)."""
     run_dir = Path(run_dir)
     run = _run_json(run_dir)
     if run is None:
@@ -435,6 +466,16 @@ def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool) -> di
             ("a smoke run", not (run_dir / SMOKE_FILE).exists()),
             (f"no {SIDECAR}: not a formal run of this entry point",
              (run_dir / SIDECAR).is_file())]
+        if root is None:
+            raise ValueError("a formal upstream check needs the run root")
+        inside = run_dir.resolve().parent == (Path(root) / EXPERIMENT).resolve()
+        checks.append((f"not a run directory of the run root {Path(root) / EXPERIMENT}", inside))
+        if inside:
+            done = [a["run_id"] for a in attempts(root, cell_of(run_dir) or {})
+                    if a["status"] == "completed"]
+            checks.append((f"not the first completed run of its cell, which is {done[:1]}: "
+                           "the first completed run is the registered one",
+                           done[:1] == [run.get("run_id")]))
     problems = [name for name, ok in checks if not ok]
     if problems:
         raise FormalRunError(f"{run_dir}: " + "; ".join(problems))
@@ -454,9 +495,9 @@ def calls_on_run_model(ingest_dir: Path) -> int:
 
 
 def check_ingest(ingest_dir: Path, config: Mapping[str, Any], system: str, reader: str, *,
-                 smoke: bool, fake: bool = False) -> None:
+                 smoke: bool, fake: bool = False, root: Path | None = None) -> None:
     """The ingest run a read run of `system` with `reader` sits on (module docstring)."""
-    check_upstream(ingest_dir, ("ingest",), smoke=smoke)
+    check_upstream(ingest_dir, ("ingest",), smoke=smoke, root=root)
     plan = ingest_plan(config, system, reader)
     resolved = _resolved(ingest_dir)
     problems = []
@@ -482,8 +523,9 @@ def check_ingest(ingest_dir: Path, config: Mapping[str, Any], system: str, reade
         raise FormalRunError(f"{ingest_dir}: " + "; ".join(problems))
 
 
-def check_judge_run(judge_dir: Path, run_dir: Path, *, smoke: bool) -> None:
-    check_upstream(judge_dir, ("judge",), smoke=smoke)
+def check_judge_run(judge_dir: Path, run_dir: Path, *, smoke: bool,
+                    root: Path | None = None) -> None:
+    check_upstream(judge_dir, ("judge",), smoke=smoke, root=root)
     named = [(u.get("run_id"), u.get("run_json_sha256"))
              for u in (_run_json(judge_dir) or {}).get("upstream") or []]
     run = _run_json(run_dir) or {}
@@ -492,13 +534,66 @@ def check_judge_run(judge_dir: Path, run_dir: Path, *, smoke: bool) -> None:
                              "now")
 
 
-def check_main_ingest(ingest_dir: Path, *, smoke: bool) -> None:
+def check_main_ingest(ingest_dir: Path, *, smoke: bool, root: Path | None = None) -> None:
     """H2c is measured on the graphs of the frozen writer in the main configuration."""
-    check_upstream(ingest_dir, ("ingest",), smoke=smoke)
+    check_upstream(ingest_dir, ("ingest",), smoke=smoke, root=root)
     engine = _resolved(ingest_dir).get("engine_config")
     if engine != GRACE_ENGINE:
         raise FormalRunError(f"{ingest_dir}: its engine config is {engine!r}; the staleness "
                              f"probe takes the ingest run of {GRACE_ENGINE}")
+
+
+# ---------------------------------------------------------------------------------------------
+# Servers
+
+
+def served_models(base_url: str, timeout: float = 10.0) -> list[str]:
+    """The model IDs an OpenAI-compatible server lists at `GET <base_url>/models`. Not a model
+    call: nothing is generated."""
+    with urllib.request.urlopen(base_url.rstrip("/") + "/models", timeout=timeout) as reply:
+        return [m.get("id") for m in json.loads(reply.read().decode("utf-8")).get("data") or []]
+
+
+def endpoints(args: argparse.Namespace, config: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """(role, base URL, served name) of every server the command will use: the run's model, the
+    writer of an engine that has one (not for a read, which never calls it), the embedding
+    server of an engine that embeds, or the judge."""
+    if args.command == "judge":
+        spec = _yaml(REPO_ROOT / config["judge"]["config"])["model"]
+        return [("judge", args.judge_url, spec["served_name"])]
+    if args.command == "ingest":
+        plan = ingest_plan(config, args.system, args.reader)
+        reader, engine_path = plan["reader"], plan["engine"]
+    else:
+        reader, engine_path = args.reader, system_spec(config, args.system)["engine"]
+    client = client_for(config, reader, {"reader": args.reader_url, "writer": args.writer_url,
+                                         "embed": args.embed_url})
+    engine = drive.load_engine_config(REPO_ROOT / engine_path)
+    out = [("reader", client.base_url, _yaml(client.model_config)["served_name"])]
+    if "writer_model" in engine and args.command != "read":
+        writer = client.writer_info(engine)
+        out.append(("writer", writer["base_url"], writer["served_name"]))
+    if "embedding" in engine:
+        out.append(("embedding", client.embed_url, engine["embedding"]["served_name"]))
+    return out
+
+
+def check_servers(wanted: list[tuple[str, str, str]]) -> list[dict[str, Any]]:
+    """Every endpoint answers `GET /models` and serves the expected name; otherwise the command
+    is refused before a run directory exists. Returns what was found, for the sidecar."""
+    found, problems = [], []
+    for role, url, name in wanted:
+        try:
+            models = served_models(url)
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            problems.append(f"the {role} server at {url} does not answer ({error})")
+            continue
+        if name not in models:
+            problems.append(f"the {role} server at {url} serves {models}, not {name!r}")
+        found.append({"role": role, "base_url": url, "served_name": name, "models": models})
+    if problems:
+        raise FormalRunError("; ".join(problems))
+    return found
 
 
 # ---------------------------------------------------------------------------------------------
@@ -601,7 +696,7 @@ def execute(args: argparse.Namespace, config: Mapping[str, Any], root: Path, lin
         judge_stage.main([str(args.run), "--base-url", args.judge_url, "--gpus", args.gpus,
                           "--run-root", str(root), "--experiment", EXPERIMENT,
                           "--judge-config", str(REPO_ROOT / config["judge"]["config"]),
-                          "--workers", str(args.workers),
+                          "--workers", str(int(config["judge"]["workers"])),
                           *(["--server-args", args.server_args] if args.server_args else [])])
     if not created:
         return None, None, "no run directory was created"
@@ -655,7 +750,6 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--run", type=Path, required=True, help="the completed E018 read or system run")
     j.add_argument("--judge-url", required=True, help="the blind-judge server")
     j.add_argument("--gpus", required=True, help="GPUs of the judge server (recorded)")
-    j.add_argument("--workers", type=int, default=16)
     j.add_argument("--server-args", default=None)
     js = command("judge-score")
     js.add_argument("--run", type=Path, required=True)
@@ -698,18 +792,23 @@ def main(argv: list[str] | None = None) -> int:
                                  + "; ".join(str(p) for p in problems[:5]))
     cell = wanted_cell(args, config)
     if command_name == "read":
-        check_ingest(args.ingest, config, args.system, args.reader, smoke=smoke, fake=fake)
+        check_ingest(args.ingest, config, args.system, args.reader, smoke=smoke, fake=fake,
+                     root=root)
     elif command_name == "staleness":
-        check_main_ingest(args.ingest, smoke=smoke)
+        check_main_ingest(args.ingest, smoke=smoke, root=root)
     elif command_name in ("score", "evidence-score", "judge", "judge-score"):
-        check_upstream(args.run, ("read", "system"), smoke=smoke)
+        check_upstream(args.run, ("read", "system"), smoke=smoke, root=root)
         if command_name == "judge-score":
-            check_judge_run(args.judge_run, args.run, smoke=smoke)
+            check_judge_run(args.judge_run, args.run, smoke=smoke, root=root)
+    earlier = []
     if not smoke:
         earlier = attempts(root, cell)
         check_attempts(earlier, args.another_attempt)
+    servers = (check_servers(endpoints(args, config))
+               if command_name in MODEL_COMMANDS and not fake else [])
+    if not smoke:
         sidecar = {"experiment": EXPERIMENT, "command": line, "cell": cell, "compute": compute,
-                   "code_sha": code.sha, "earlier_attempts": earlier,
+                   "code_sha": code.sha, "servers": servers, "earlier_attempts": earlier,
                    "another_attempt_reason": args.another_attempt}
     with marked_run_dirs(smoke, sidecar) as created, recorded_command(line):
         run_dir, status, failure = execute(args, config, root, line, smoke=smoke,

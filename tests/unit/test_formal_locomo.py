@@ -1,6 +1,7 @@
 """E018 driver (`grace.cli.formal_locomo`): the configs it reads, the cells it runs and what it
 refuses. No data file is opened, no model is called and no run is made."""
 
+import argparse
 import contextlib
 import io
 import json
@@ -42,14 +43,15 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
         frozen = load(T037)
         for key in ("seed", "readers", "servers"):
             self.assertEqual(self.config[key], frozen[key], key)
-        self.assertEqual(self.config["settings"], {"a": "qwen3-32b", "b": "qwen3-8b"})
-        for setting, reader in self.config["settings"].items():
-            self.assertEqual(self.config["readers"][reader]["model"],
-                             provenance.SETTINGS[setting])
+        self.assertEqual(sorted(r["model"] for r in self.config["readers"].values()),
+                         sorted(provenance.SETTINGS.values()))
 
     def test_budgets_are_the_frozen_memory_levels(self):
         self.assertEqual(self.config["budgets"], drive.budgets()["answer"]["memory_levels"])
-        self.assertEqual(self.config["hypothesis_budget"], provenance.BUDGET_TOKENS)
+        self.assertIn(provenance.BUDGET_TOKENS, self.config["budgets"])
+
+    def test_worker_counts_are_fixed_in_the_config(self):
+        self.assertEqual((self.config["workers"], self.config["judge"]["workers"]), (2, 16))
 
     def test_the_data_is_the_frozen_held_out_split(self):
         bound = load(fl.BOUND_CONFIG)
@@ -113,6 +115,8 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
     def test_a_config_of_another_shape_is_refused(self):
         for change in ({"experiment": "E014"},
                        {"benchmark": {**self.config["benchmark"], "config": "x.yaml"}},
+                       {"benchmark": {**self.config["benchmark"],
+                                      "expected": {"read_tasks": 1231}}},
                        {"shared_ingest_reader": "nobody"}):
             with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "c.yaml"
@@ -186,19 +190,23 @@ class Cells(unittest.TestCase):
     def test_runs_go_under_runs_e018_and_smoke_runs_never(self):
         root = fl.run_root(self.config, None)
         self.assertEqual(root, fl.home() / "artifacts" / "m01-E018")
-        for inside in (fl.home(), fl.home() / "artifacts" / "smoke"):
-            with self.assertRaises(fl.FormalRunError):
+        runs = fl.home().parent
+        for inside in (runs, fl.home(), fl.home() / "artifacts" / "smoke",
+                       runs / "E016" / "artifacts" / "smoke", runs / "T037" / "x"):
+            with self.assertRaises(fl.FormalRunError, msg=inside):
                 fl.run_root(self.config, inside)
+        scratch = runs / fl.SCRATCH / "E018-smoke"
+        self.assertEqual(fl.run_root(self.config, scratch), scratch)
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(fl.run_root(self.config, Path(tmp)), Path(tmp).resolve())
 
     def test_the_staleness_driver_is_restored(self):
         before = (dict(staleness.EXPERIMENTS), staleness.load_experiment, staleness.run_root)
-        with self.assertRaises(RuntimeError), fl.staleness_as_e018({"experiment": "E018"},
-                                                                  Path("/tmp/x")):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RuntimeError), \
+                fl.staleness_as_e018({"experiment": "E018"}, Path(tmp)):
             self.assertEqual(staleness.EXPERIMENTS["E018"], staleness.EXPERIMENTS["E009"])
             self.assertEqual(staleness.load_experiment(Path("any")), {"experiment": "E018"})
-            self.assertEqual(staleness.run_root({"experiment": "E018"}), Path("/tmp/x"))
+            self.assertEqual(staleness.run_root({"experiment": "E018"}), Path(tmp))
             raise RuntimeError("inside")
         self.assertEqual(before, (dict(staleness.EXPERIMENTS), staleness.load_experiment,
                                   staleness.run_root))
@@ -231,6 +239,9 @@ class Cells(unittest.TestCase):
         cases += [("score", *pair) for pair in scores]
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(fl.cell_of(Path(tmp)))
+            (Path(tmp) / fl.SIDECAR).write_text(json.dumps({"cell": {"stage": "ingest"}}))
+            self.assertEqual(fl.cell_of(Path(tmp)), {"stage": "ingest"})    # sidecar only
+            (Path(tmp) / fl.SIDECAR).unlink()
             for index, (stage, resolved, cell) in enumerate(cases):
                 run_dir = Path(tmp) / str(index)
                 run_dir.mkdir()
@@ -240,15 +251,19 @@ class Cells(unittest.TestCase):
 
 
 def write_run(parent: Path, name: str, *, stage: str, resolved: dict | None = None,
-              formal: bool = True, calls: list[dict] | None = None, **changes) -> Path:
+              formal: bool = True, calls: list[dict] | None = None, shared: bool = False,
+              **changes) -> Path:
+    """A run directory `<run root>/E018/<name>`. Each run gets a run root of its own
+    (`<parent>/<name>.root`), so that it is the only run of its cell there, unless `shared`:
+    then the run root is `parent`. `root_of` gives the run root back."""
     bound = load(fl.BOUND_CONFIG)
     run = {"run_id": name, "experiment": "E018", "stage": stage, "status": "completed",
            "code_dirty": False, "upstream": [],
            "data": [{"benchmark": "locomo", "split": "held-out",
                      "manifest_sha256": bound["manifest_sha256"]}]}
     run.update(changes)
-    path = Path(parent) / name
-    path.mkdir(exist_ok=True)
+    path = (Path(parent) if shared else Path(parent) / f"{name}.root") / "E018" / name
+    path.mkdir(parents=True, exist_ok=True)
     (path / "run.json").write_text(json.dumps(run))
     (path / "resolved-config.yaml").write_text(yaml.safe_dump(resolved or {}))
     if formal:
@@ -256,6 +271,14 @@ def write_run(parent: Path, name: str, *, stage: str, resolved: dict | None = No
     if calls is not None:
         (path / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
     return path
+
+
+def root_of(run_dir: Path) -> Path:
+    return Path(run_dir).parents[1]
+
+
+def upstream(run_dir: Path, wanted=("read", "system")) -> dict:
+    return fl.check_upstream(run_dir, wanted, smoke=False, root=root_of(run_dir))
 
 
 DEV = [{"benchmark": "locomo", "split": "dev", "manifest_sha256": "x"}]
@@ -268,22 +291,58 @@ class UpstreamChecks(unittest.TestCase):
     def test_a_formal_command_builds_on_a_formal_run_of_e018(self):
         with tempfile.TemporaryDirectory() as tmp:
             good = write_run(tmp, "r", stage="read")
-            self.assertEqual(fl.check_upstream(good, ("read", "system"), smoke=False)["run_id"],
-                             "r")
+            self.assertEqual(upstream(good)["run_id"], "r")
             for changes in ({"experiment": "T037"}, {"status": "failed"}, {"code_dirty": True},
                             {"stage": "ingest"}, {"data": DEV}, {"data": []}):
                 with self.assertRaises(fl.FormalRunError, msg=changes):
-                    fl.check_upstream(write_run(tmp, "bad", **{"stage": "read", **changes}),
-                                      ("read", "system"), smoke=False)
+                    upstream(write_run(tmp, "bad", **{"stage": "read", **changes}))
             with self.assertRaises(fl.FormalRunError):                 # not made by the driver
-                fl.check_upstream(write_run(tmp, "plain", stage="read", formal=False),
-                                  ("read",), smoke=False)
+                upstream(write_run(tmp, "plain", stage="read", formal=False))
             smoke = write_run(tmp, "smoke", stage="read")
             (smoke / fl.SMOKE_FILE).write_text("smoke")
             with self.assertRaises(fl.FormalRunError):
-                fl.check_upstream(smoke, ("read",), smoke=False)
+                upstream(smoke)
             with self.assertRaises(fl.FormalRunError):
-                fl.check_upstream(Path(tmp) / "missing", ("read",), smoke=False)
+                fl.check_upstream(Path(tmp) / "missing", ("read",), smoke=False, root=Path(tmp))
+
+    def test_a_formal_command_builds_on_the_first_completed_run_of_a_cell_in_the_run_root(self):
+        cell = {"engine_config": "e.yaml", "model": {"model_config": "m.yaml"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            failed = write_run(root, "E018-1", stage="ingest", resolved=cell, shared=True,
+                               status="failed")
+            first = write_run(root, "E018-2", stage="ingest", resolved=cell, shared=True)
+            again = write_run(root, "E018-3", stage="ingest", resolved=cell, shared=True)
+            other = write_run(root, "E018-4", stage="ingest", shared=True,
+                              resolved={**cell, "engine_config": "other.yaml"})
+            for run_dir in (first, other):
+                fl.check_upstream(run_dir, ("ingest",), smoke=False, root=root)
+            with self.assertRaisesRegex(fl.FormalRunError, "not completed"):
+                fl.check_upstream(failed, ("ingest",), smoke=False, root=root)
+            with self.assertRaisesRegex(fl.FormalRunError, r"first completed run .*E018-2"):
+                fl.check_upstream(again, ("ingest",), smoke=False, root=root)
+            # a completed formal run somewhere else is not a run of this run root
+            elsewhere = write_run(tmp, "E018-2", stage="ingest", resolved=cell)
+            with self.assertRaisesRegex(fl.FormalRunError, "not a run directory of the run"):
+                fl.check_upstream(elsewhere, ("ingest",), smoke=False, root=root)
+            with self.assertRaises(ValueError):
+                fl.check_upstream(first, ("ingest",), smoke=False)
+
+    def test_a_directory_with_a_sidecar_and_no_records_is_an_attempt(self):
+        cell = {"stage": "ingest", "engine_config": "e.yaml", "model_config": "m.yaml"}
+        with tempfile.TemporaryDirectory() as tmp:
+            crashed = Path(tmp) / "E018" / "E018-1"
+            crashed.mkdir(parents=True)
+            (crashed / fl.SIDECAR).write_text(json.dumps({"cell": cell}))
+            (Path(tmp) / "E018" / "E018-0-empty").mkdir()        # no sidecar: not an attempt
+            found = fl.attempts(Path(tmp), cell)
+            self.assertEqual(found, [{"run_id": "E018-1", "started_at": None,
+                                      "status": fl.NO_RECORDS, "failure": None}])
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(fl.FormalRunError, "none completed"):
+                fl.check_attempts(found, None)
+            with contextlib.redirect_stdout(io.StringIO()):
+                fl.check_attempts(found, "the process was killed")
 
     def test_a_smoke_command_never_builds_on_a_held_out_run(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -305,7 +364,7 @@ class UpstreamChecks(unittest.TestCase):
         return write_run(tmp, name, stage="ingest", resolved=resolved, calls=rows)
 
     def check(self, path, system, reader):
-        fl.check_ingest(path, self.config, system, reader, smoke=False)
+        fl.check_ingest(path, self.config, system, reader, smoke=False, root=root_of(path))
 
     def test_a_read_sits_on_an_ingest_of_its_own_engine_config_and_write_side(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -343,20 +402,21 @@ class UpstreamChecks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             run = write_run(tmp, "r", stage="read")
             entry = {"run_id": "r", "run_json_sha256": rundir.file_sha256(run / "run.json")}
-            fl.check_judge_run(write_run(tmp, "j", stage="judge", upstream=[entry]), run,
-                               smoke=False)
+            judged = write_run(tmp, "j", stage="judge", upstream=[entry])
+            fl.check_judge_run(judged, run, smoke=False, root=root_of(judged))
             for upstream in ([], [{**entry, "run_id": "other"}],
                              [{**entry, "run_json_sha256": "0"}]):
+                other = write_run(tmp, "k", stage="judge", upstream=upstream)
                 with self.assertRaises(fl.FormalRunError):
-                    fl.check_judge_run(write_run(tmp, "k", stage="judge", upstream=upstream),
-                                       run, smoke=False)
+                    fl.check_judge_run(other, run, smoke=False, root=root_of(other))
 
     def test_the_staleness_probe_takes_the_ingest_of_the_main_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
-            fl.check_main_ingest(self.ingest(tmp, "grace", "qwen3-8b"), smoke=False)
+            main = self.ingest(tmp, "grace", "qwen3-8b")
+            fl.check_main_ingest(main, smoke=False, root=root_of(main))
+            slots = self.ingest(tmp, "grace-slots", "qwen3-8b", name="s")
             with self.assertRaises(fl.FormalRunError):
-                fl.check_main_ingest(self.ingest(tmp, "grace-slots", "qwen3-8b", name="s"),
-                                     smoke=False)
+                fl.check_main_ingest(slots, smoke=False, root=root_of(slots))
         self.assertEqual(fl.GRACE_ENGINE, provenance.GRACE_ENGINE)
 
 
@@ -409,9 +469,21 @@ class Main(unittest.TestCase):
                          (None, fl.fake_backend, ["conv-26"]))
         self.assertIs(rundir.create, ORIGINAL_CREATE)
 
-    def formal(self, tmp, argv, *, dirty=False, status="completed", problems=()):
+    SERVED = {"http://localhost:8252/v1": ["Qwen/Qwen3-8B"],
+              "http://localhost:8253/v1": ["Qwen/Qwen3-32B"],
+              "http://localhost:8251/v1": ["Qwen/Qwen3-Embedding-0.6B"]}
+
+    def formal(self, tmp, argv, *, dirty=False, status="completed", problems=(), served=None):
         run_ingest, calls = fake_ingest(status)
+        served = self.SERVED if served is None else served
+
+        def models(url):
+            if url not in served:
+                raise OSError("connection refused")
+            return served[url]
+
         with mock.patch.object(stages, "run_ingest", run_ingest), \
+                mock.patch.object(fl, "served_models", models), \
                 mock.patch.object(fl, "run_root", lambda *a: Path(tmp)), \
                 mock.patch.object(preregistration, "check_repo", lambda: list(problems)), \
                 mock.patch.object(rundir, "code_state", lambda: CodeState("c" * 40, dirty)):
@@ -438,6 +510,12 @@ class Main(unittest.TestCase):
                               sidecar["another_attempt_reason"], sidecar["code_sha"]),
                              (self.COMPUTE[1], [], None, "c" * 40))
             self.assertIn("formal_locomo ingest --system grace", sidecar["command"])
+            self.assertEqual([(s["role"], s["base_url"], s["served_name"])
+                              for s in sidecar["servers"]],
+                             [("reader", "http://localhost:8252/v1", "Qwen/Qwen3-8B"),
+                              ("writer", "http://localhost:8253/v1", "Qwen/Qwen3-32B"),
+                              ("embedding", "http://localhost:8251/v1",
+                               "Qwen/Qwen3-Embedding-0.6B")])
             with self.assertRaises(fl.FormalRunError):               # a completed run exists
                 self.formal(tmp, argv)
             self.assertEqual(len(list((Path(tmp) / "E018").iterdir())), 1)
@@ -496,6 +574,44 @@ class Main(unittest.TestCase):
                 with self.assertRaisesRegex(fl.FormalRunError, message, msg=argv):
                     self.formal(tmp, argv)
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_every_server_must_answer_with_the_expected_model_before_a_run_exists(self):
+        base = ["ingest", "--system", "grace", *self.COMPUTE]
+        second = "http://127.0.0.1:8255/v1"
+        with tempfile.TemporaryDirectory() as tmp:
+            down = {k: v for k, v in self.SERVED.items() if "8253" not in k}
+            with self.assertRaisesRegex(fl.FormalRunError, "writer server .* does not answer"):
+                self.formal(tmp, base, served=down)
+            wrong = {**self.SERVED, "http://localhost:8253/v1": ["Qwen/Qwen3-8B"]}
+            with self.assertRaisesRegex(fl.FormalRunError, "writer server .* serves"):
+                self.formal(tmp, base, served=wrong)
+            with self.assertRaisesRegex(fl.FormalRunError, "does not answer"):
+                self.formal(tmp, [*base, "--writer-url", second])
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            code, _, calls = self.formal(tmp, [*base, "--writer-url", second],
+                                         served={**down, second: ["Qwen/Qwen3-32B"]})
+            self.assertEqual((code, calls[0]["client"].writer_url), (0, second))
+
+    def test_the_endpoints_of_each_command(self):
+        config = fl.load_accuracy()
+
+        def roles(argv):
+            args = argparse.Namespace(reader=None, reader_url=None, writer_url=None,
+                                      embed_url=None, **argv)
+            return [(role, url.rsplit(":", 1)[1][:4]) for role, url, _ in
+                    fl.endpoints(args, config)]
+
+        self.assertEqual(roles({"command": "ingest", "system": "slot-table",
+                                "reader": "qwen3-32b"}), [("reader", "8253")])
+        self.assertEqual(roles({"command": "read", "system": "grace", "reader": "qwen3-8b"}),
+                         [("reader", "8252"), ("embedding", "8251")])      # no writer in a read
+        self.assertEqual(roles({"command": "run", "system": "rrf", "reader": "qwen3-32b"}),
+                         [("reader", "8253"), ("embedding", "8251")])
+        self.assertEqual(roles({"command": "run", "system": "full-history",
+                                "reader": "qwen3-8b"}), [("reader", "8252")])
+        judge = argparse.Namespace(command="judge", judge_url="http://127.0.0.1:8254/v1")
+        self.assertEqual(fl.endpoints(judge, config), [
+            ("judge", "http://127.0.0.1:8254/v1", "deepseek-ai/DeepSeek-V4-Flash-0731")])
 
     def test_a_smoke_run_is_not_written_under_runs_e018(self):
         with self.assertRaises(fl.FormalRunError):
