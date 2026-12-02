@@ -76,6 +76,24 @@ Every formal run directory gets a file `formal-run.json` when it is created: the
 cell, the compute reservation, the earlier attempts found and the reason of another attempt.
 The harness records are not altered.
 
+After a command that writes or reads with a model (`ingest`, `read`, `run`) returns, the driver
+counts from the run's own records what D012 reading (26) needs and writes the counts to
+`formal-postrun.json` next to the sidecar (also in a smoke run), and prints them: the write-side
+calls (ledger category `W`, and embedding calls triggered by a write) whose every transport
+attempt failed, the failed attempts, the invalid outputs, and the units the GRACE writer gave up
+(`snapshot/<history>/writer/writer.json`, `failures` at or above the writer's
+`max_unit_failures`). A run with a write-side call that failed all its transport attempts, or a
+unit given up, is an infrastructure failure under reading (26): it is not registered and is
+rerun with the attempt listed. Invalid outputs are part of the registered procedure and never
+ground a rerun. The baselines keep no record of a given-up message (the harness model stops
+after a transport failure and the engine skips the message); for them the exhausted calls of the
+ledger are that record. A `read` run gives up no writer work: the harness fails a read run in
+which a read or the final `finish()` commits write-side work (`stages`, read stage), and every
+ingest ends with `finish()`, which retries or gives up every pending unit; its counts are
+written all the same and show no write-side call. A system run (`run`) writes inside the run
+(the embeddings of `rrf`) and is counted the same way. The read-side calls are counted alongside
+and are not covered by reading (26). No result is read.
+
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the same binding, the run is written under `DIR`, which must lie outside
 the run directories of every node (under the runs root only `runs/scratch/` is accepted; the
@@ -123,11 +141,14 @@ GRACE_ENGINE = "configs/engines/grace.yaml"           # the main configuration (
 STALENESS_SOURCE = "E009"                             # whose procedure `staleness` repeats
 STALENESS_CONFIG = "configs/experiments/E009-natural-staleness-distribution.yaml"
 SIDECAR = "formal-run.json"
+POSTRUN = "formal-postrun.json"
 SMOKE_FILE = "SMOKE.txt"
 SMOKE_NOTE = ("Smoke run of grace.cli.formal_locomo on development data (dry run of the E018 "
               "code path). Not a formal run; no result of it is reported.\n")
 CPU = "none (CPU only)"
 MODEL_COMMANDS = ("ingest", "read", "run", "judge")   # they call a model server
+COUNTED_COMMANDS = ("ingest", "read", "run")          # post-run counts of reading (26)
+WRITER_STATE = "writer.json"                          # the GRACE writer state per history
 ACCURACY_KEYS = ("experiment", "seed", "run_worker", "benchmark", "budgets", "readers",
                  "servers", "workers", "judge", "shared_ingest_reader", "systems")
 SCRATCH = "scratch"                                   # the area of the runs root for dry runs
@@ -415,10 +436,24 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
         if cell_of(run_dir) != dict(cell):
             continue
         run = _run_json(run_dir) or {}
+        sidecar = run_dir / SIDECAR
         found.append({"run_id": run.get("run_id") or run_dir.name,
                       "started_at": run.get("started_at"),
-                      "status": run.get("status") or NO_RECORDS, "failure": run.get("failure")})
-    return sorted(found, key=lambda a: a["run_id"])       # run IDs start with their timestamp
+                      "status": run.get("status") or NO_RECORDS, "failure": run.get("failure"),
+                      "_created": sidecar.stat().st_mtime_ns if sidecar.is_file() else 0})
+    # Run IDs start with their creation second; two attempts of the same second are ordered by
+    # `started_at` of run.json and then by the time the sidecar was written (ns).
+    found.sort(key=lambda a: (_stamp(a["run_id"]), a["started_at"] or "", a["_created"],
+                              a["run_id"]))
+    for a in found:
+        del a["_created"]
+    return found
+
+
+def _stamp(run_id: str) -> str:
+    """The creation second of a run ID `<experiment>-<YYYYmmddTHHMMSSZ>-<hex>`."""
+    parts = run_id.split("-")
+    return parts[1] if len(parts) == 3 else run_id
 
 
 def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
@@ -596,6 +631,126 @@ def check_servers(wanted: list[tuple[str, str, str]]) -> list[dict[str, Any]]:
     if problems:
         raise FormalRunError("; ".join(problems))
     return found
+
+
+# ---------------------------------------------------------------------------------------------
+# Post-run counts (D012 reading 26)
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    if not Path(path).is_file():
+        return []
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+
+
+def write_side(row: Mapping[str, Any]) -> bool:
+    """A call of the write side: ledger category `W` (extraction, vocabulary, rendering,
+    summaries, external write calls) or an embedding call triggered by a write."""
+    return row.get("category") == "W" or (row.get("call_type") == "embed"
+                                          and row.get("trigger") == "write")
+
+
+def logical_calls(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The ledger rows grouped into client calls: the attempts 1, 2, ... of one call follow each
+    other in the stream of its history, read, call type and model, and a call ends with its first
+    attempt that is not `failed` (an answer, valid or not) or when the next call starts."""
+    open_calls: dict[tuple, list[dict[str, Any]]] = {}
+    calls: list[list[dict[str, Any]]] = []
+    for row in rows:
+        key = (row.get("history_id"), row.get("read_id"), row.get("call_type"), row.get("model"))
+        current = open_calls.get(key)
+        if current is None or int(row.get("attempt") or 1) == 1:
+            current = []
+            calls.append(current)
+        current.append(row)
+        open_calls[key] = current
+        if row.get("status") != "failed":
+            open_calls.pop(key)
+    return calls
+
+
+def _side(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    calls = logical_calls(rows)
+    exhausted = [c for c in calls if all(r.get("status") == "failed" for r in c)]
+    by_kind: dict[str, int] = {}
+    for c in exhausted:
+        kind = f"{c[0].get('call_type')} {c[0].get('model')}"
+        by_kind[kind] = by_kind.get(kind, 0) + 1
+    return {"calls": len(calls), "attempts": len(rows),
+            "failed_attempts": sum(1 for r in rows if r.get("status") == "failed"),
+            "transport_failed_calls": len(exhausted),
+            "transport_failed_by_kind": dict(sorted(by_kind.items())),
+            "invalid_outputs": sum(1 for r in rows if r.get("status") == "invalid_output")}
+
+
+def writer_limit(run_dir: Path) -> int | None:
+    """`max_unit_failures` of the GRACE writer the run used (None for an engine without one)."""
+    params = ((_resolved(run_dir).get("engine") or {}).get("params") or {})
+    if not params.get("writer"):
+        return None
+    return int((_yaml(REPO_ROOT / params["writer"]) or {}).get("max_unit_failures", 2))
+
+
+def units_given_up(run_dir: Path) -> dict[str, Any] | None:
+    """Units the GRACE writer committed empty after `max_unit_failures` failed calls, from the
+    writer state of every history in the run's snapshot; None when the run has no writer
+    state (a baseline, or a run that saves no snapshot)."""
+    states = sorted(Path(run_dir).glob(f"snapshot/*/writer/{WRITER_STATE}"))
+    if not states:
+        return None
+    limit = writer_limit(run_dir)
+    limit = 2 if limit is None else limit
+    by_history = {}
+    for path in states:
+        failures = json.loads(path.read_text(encoding="utf-8")).get("failures") or {}
+        by_history[path.parents[1].name] = {
+            "units_with_failed_calls": len(failures),
+            "given_up": sum(1 for n in failures.values() if int(n) >= limit)}
+    return {"max_unit_failures": limit, "histories": len(by_history),
+            "given_up": sum(h["given_up"] for h in by_history.values()),
+            "units_with_failed_calls": sum(h["units_with_failed_calls"]
+                                           for h in by_history.values()),
+            "by_history": by_history}
+
+
+def postrun_counts(run_dir: Path) -> dict[str, Any]:
+    """What reading (26) asks of a run that writes, from its own records (module docstring)."""
+    rows = _jsonl(Path(run_dir) / "calls.jsonl")
+    write = _side([r for r in rows if write_side(r)])
+    read = _side([r for r in rows if not write_side(r)])
+    write["at_read"] = sum(1 for r in rows if write_side(r) and r.get("trigger") == "read")
+    given_up = units_given_up(run_dir)
+    reasons = []
+    if write["transport_failed_calls"]:
+        reasons.append(f"{write['transport_failed_calls']} write-side call(s) failed all their "
+                       "transport attempts")
+    if given_up and given_up["given_up"]:
+        reasons.append(f"{given_up['given_up']} unit(s) given up by the writer")
+    run = _run_json(run_dir) or {}
+    return {"reading": "D012 (26)", "run_id": run.get("run_id"), "status": run.get("status"),
+            "write_side": write, "units_given_up": given_up, "read_side": read,
+            "infrastructure_failure": bool(reasons), "reasons": reasons}
+
+
+def report_postrun(run_dir: Path) -> dict[str, Any]:
+    """Write `formal-postrun.json` into the run directory and print the counts."""
+    counts = postrun_counts(run_dir)
+    (Path(run_dir) / POSTRUN).write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+    w, g = counts["write_side"], counts["units_given_up"]
+    print(f"write side: {w['calls']} calls, {w['failed_attempts']} failed attempts, "
+          f"{w['transport_failed_calls']} calls failed in transport, {w['invalid_outputs']} "
+          f"invalid outputs, {w['at_read']} at read; units given up: "
+          + ("no writer state" if g is None else f"{g['given_up']} (limit "
+             f"{g['max_unit_failures']})"))
+    r = counts["read_side"]
+    print(f"read side (not covered by reading 26): {r['calls']} calls, "
+          f"{r['transport_failed_calls']} failed in transport, {r['invalid_outputs']} invalid "
+          "outputs")
+    print("infrastructure failure under D012 reading (26): "
+          + ("yes: " + "; ".join(counts["reasons"]) + " (not registered; rerun with "
+             "--another-attempt)" if counts["infrastructure_failure"] else "no"))
+    return counts
 
 
 # ---------------------------------------------------------------------------------------------
@@ -815,6 +970,8 @@ def main(argv: list[str] | None = None) -> int:
     with marked_run_dirs(smoke, sidecar) as created, recorded_command(line):
         run_dir, status, failure = execute(args, config, root, line, smoke=smoke,
                                            created=created)
+    if command_name in COUNTED_COMMANDS and run_dir is not None:
+        report_postrun(run_dir)
     print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
           + (" (smoke run, not a formal run)" if smoke else ""))
     return 0 if status == "completed" else 1

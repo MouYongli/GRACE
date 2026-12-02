@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -282,6 +283,23 @@ def upstream(run_dir: Path, wanted=("read", "system")) -> dict:
 
 
 DEV = [{"benchmark": "locomo", "split": "dev", "manifest_sha256": "x"}]
+WRITER, EMBED, READER = "Qwen/Qwen3-32B@r", "Qwen/Qwen3-Embedding-0.6B@r", "Qwen/Qwen3-8B@r"
+CATEGORY = {"extract": "W", "embed": "embedding", "plan": "U", "answer": "A"}
+
+
+def row(call_type, model, status="ok", attempt=1, history="conv-1", trigger="write", read=None):
+    """One ledger row with the fields the counts read (shape of `calls.jsonl`)."""
+    return {"history_id": history, "read_id": read, "call_type": call_type, "trigger": trigger,
+            "category": CATEGORY[call_type], "model": model, "attempt": attempt,
+            "status": status}
+
+
+ROWS_CLEAN = [row("embed", EMBED), row("extract", WRITER),
+              row("extract", WRITER, "invalid_output"),            # an answer, rejected: no rerun
+              row("extract", WRITER, "failed"), row("extract", WRITER, "ok", 2)]   # recovered
+ROWS_EXHAUSTED = [row("extract", WRITER, "failed", 1), row("embed", EMBED, history="conv-2"),
+                  row("extract", WRITER, "failed", 2), row("extract", WRITER, "failed", 3),
+                  row("extract", WRITER, "ok", 1)]                 # the next call of the unit
 
 
 class UpstreamChecks(unittest.TestCase):
@@ -343,6 +361,23 @@ class UpstreamChecks(unittest.TestCase):
                 fl.check_attempts(found, None)
             with contextlib.redirect_stdout(io.StringIO()):
                 fl.check_attempts(found, "the process was killed")
+
+    def test_attempts_of_the_same_second_are_ordered_by_start_and_creation(self):
+        cell = {"stage": "ingest", "engine_config": "e.yaml", "model_config": "m.yaml"}
+        with tempfile.TemporaryDirectory() as tmp:
+            made = []
+            for name, started in (("E018-20261202T100000Z-ffff", "2026-12-02T10:00:00Z"),
+                                  ("E018-20261202T100000Z-0000", "2026-12-02T10:00:00Z"),
+                                  ("E018-20261202T095959Z-9999", None)):
+                run_dir = Path(tmp) / "E018" / name
+                run_dir.mkdir(parents=True)
+                (run_dir / fl.SIDECAR).write_text(json.dumps({"cell": cell}))
+                made.append((run_dir, started))
+            for i, (run_dir, _) in enumerate(made):     # sidecars written in this order
+                os.utime(run_dir / fl.SIDECAR, ns=(10**18 + i, 10**18 + i))
+            self.assertEqual([a["run_id"] for a in fl.attempts(Path(tmp), cell)],
+                             ["E018-20261202T095959Z-9999", "E018-20261202T100000Z-ffff",
+                              "E018-20261202T100000Z-0000"])
 
     def test_a_smoke_command_never_builds_on_a_held_out_run(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -420,9 +455,9 @@ class UpstreamChecks(unittest.TestCase):
         self.assertEqual(fl.GRACE_ENGINE, provenance.GRACE_ENGINE)
 
 
-def fake_ingest(status: str = "completed"):
+def fake_ingest(status: str = "completed", ledger: list[dict] | None = None):
     """Stands in for `stages.run_ingest`: creates the run directory as the harness does and
-    writes the two records the driver reads back."""
+    writes the two records the driver reads back (and `calls.jsonl`, if `ledger` is given)."""
     calls = []
 
     def run_ingest(*, engine_config, experiment, run_root, **kwargs):
@@ -438,6 +473,8 @@ def fake_ingest(status: str = "completed"):
             "run_id": run_dir.name, "experiment": experiment, "stage": "ingest", "upstream": [],
             "status": status, "started_at": f"2026-12-02T00:00:0{len(calls)}Z",
             "failure": failure}))
+        if ledger is not None:
+            (run_dir / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ledger))
         return stages.StageRun(run_dir, run_dir.name, status, failure, 0)
 
     return run_ingest, calls
@@ -447,6 +484,87 @@ def quiet_main(argv):
     with contextlib.redirect_stdout(io.StringIO()) as out:
         code = fl.main(argv)
     return code, out.getvalue()
+
+
+class PostRunCounts(unittest.TestCase):
+    """D012 reading (26): transport failures of the write side and units given up make a run an
+    infrastructure failure; invalid outputs never do."""
+
+    def run_dir(self, tmp, rows, *, failures=None, writer="configs/common/writer.yaml"):
+        run_dir = Path(tmp) / "E018" / "E018-20261202T000000Z-abcd"
+        run_dir.mkdir(parents=True)
+        (run_dir / "run.json").write_text(json.dumps({"run_id": run_dir.name,
+                                                      "status": "completed"}))
+        (run_dir / "resolved-config.yaml").write_text(yaml.safe_dump(
+            {"engine": {"params": {"writer": writer}}} if writer else {"engine": {}}))
+        (run_dir / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        for history, record in (failures or {}).items():
+            state = run_dir / "snapshot" / history / "writer"
+            state.mkdir(parents=True)
+            (state / fl.WRITER_STATE).write_text(json.dumps({"failures": record}))
+        return run_dir
+
+    def test_invalid_outputs_and_recovered_attempts_are_no_infrastructure_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            counts = fl.postrun_counts(self.run_dir(tmp, ROWS_CLEAN, failures={"conv-1": {}}))
+        write = counts["write_side"]
+        self.assertEqual((write["calls"], write["attempts"], write["failed_attempts"],
+                          write["transport_failed_calls"], write["invalid_outputs"]),
+                         (4, 5, 1, 0, 1))
+        self.assertEqual((counts["units_given_up"]["given_up"],
+                          counts["units_given_up"]["max_unit_failures"]), (0, 2))
+        self.assertEqual((counts["infrastructure_failure"], counts["reasons"]), (False, []))
+
+    def test_a_call_that_fails_every_transport_attempt_is_an_infrastructure_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            counts = fl.postrun_counts(self.run_dir(tmp, ROWS_EXHAUSTED))
+            # a call cut off by the end of the ledger counts as failed in transport too
+            cut = fl.postrun_counts(self.run_dir(Path(tmp) / "b", [row("embed", EMBED,
+                                                                       "failed")]))
+        self.assertEqual((counts["write_side"]["calls"],
+                          counts["write_side"]["transport_failed_calls"],
+                          counts["write_side"]["transport_failed_by_kind"]),
+                         (3, 1, {f"extract {WRITER}": 1}))
+        self.assertIsNone(counts["units_given_up"])                # no writer state
+        self.assertTrue(counts["infrastructure_failure"])
+        self.assertEqual(cut["write_side"]["transport_failed_by_kind"], {f"embed {EMBED}": 1})
+        self.assertTrue(cut["infrastructure_failure"])
+
+    def test_a_unit_at_the_failure_limit_is_given_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            counts = fl.postrun_counts(self.run_dir(
+                tmp, [], failures={"conv-1": {"5": 1, "9": 2}, "conv-2": {}}))
+        given = counts["units_given_up"]
+        self.assertEqual((given["given_up"], given["units_with_failed_calls"],
+                          given["by_history"]["conv-1"]["given_up"]), (1, 2, 1))
+        self.assertTrue(counts["infrastructure_failure"])
+        self.assertIn("1 unit(s) given up by the writer", counts["reasons"])
+        self.assertEqual(given["max_unit_failures"],
+                         load("configs/common/writer.yaml")["max_unit_failures"])
+
+    def test_read_side_calls_are_counted_apart_and_writer_work_at_read_is_write_side(self):
+        rows = [row("plan", READER, trigger="read", read="q1"),
+                row("answer", READER, "failed", trigger="read", read="q1"),
+                row("embed", EMBED, trigger="read", read="q1"),
+                row("extract", WRITER, "failed", trigger="read", read="q2"),
+                row("extract", WRITER, "failed", 2, trigger="read", read="q2")]
+        with tempfile.TemporaryDirectory() as tmp:
+            counts = fl.postrun_counts(self.run_dir(tmp, rows, writer=None))
+        self.assertEqual((counts["read_side"]["calls"],
+                          counts["read_side"]["transport_failed_calls"]), (3, 1))
+        self.assertEqual((counts["write_side"]["calls"], counts["write_side"]["at_read"],
+                          counts["write_side"]["transport_failed_calls"]), (1, 2, 1))
+        self.assertTrue(counts["infrastructure_failure"])
+
+    def test_the_counts_are_written_next_to_the_sidecar_and_printed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, ROWS_CLEAN)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                fl.report_postrun(run_dir)
+            self.assertEqual(json.loads((run_dir / fl.POSTRUN).read_text()),
+                             fl.postrun_counts(run_dir))
+        self.assertIn("1 invalid outputs", out.getvalue())
+        self.assertIn("units given up: no writer state", out.getvalue())
 
 
 class Main(unittest.TestCase):
@@ -473,8 +591,9 @@ class Main(unittest.TestCase):
               "http://localhost:8253/v1": ["Qwen/Qwen3-32B"],
               "http://localhost:8251/v1": ["Qwen/Qwen3-Embedding-0.6B"]}
 
-    def formal(self, tmp, argv, *, dirty=False, status="completed", problems=(), served=None):
-        run_ingest, calls = fake_ingest(status)
+    def formal(self, tmp, argv, *, dirty=False, status="completed", problems=(), served=None,
+               ledger=None):
+        run_ingest, calls = fake_ingest(status, ledger)
         served = self.SERVED if served is None else served
 
         def models(url):
@@ -574,6 +693,20 @@ class Main(unittest.TestCase):
                 with self.assertRaisesRegex(fl.FormalRunError, message, msg=argv):
                     self.formal(tmp, argv)
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_an_ingest_records_and_prints_the_counts_of_reading_26(self):
+        argv = ["ingest", "--system", "grace", *self.COMPUTE]
+        for ledger, failure in ((ROWS_CLEAN, "no"), (ROWS_EXHAUSTED, "yes")):
+            with tempfile.TemporaryDirectory() as tmp:
+                code, out, _ = self.formal(tmp, argv, ledger=ledger)
+                (run_dir,) = (Path(tmp) / "E018").iterdir()
+                counts = json.loads((run_dir / fl.POSTRUN).read_text())
+                self.assertEqual(code, 0)
+                self.assertEqual(counts["infrastructure_failure"], failure == "yes")
+                self.assertIn(f"infrastructure failure under D012 reading (26): {failure}", out)
+                self.assertEqual(sorted(p.name for p in run_dir.iterdir()),
+                                 sorted([fl.SIDECAR, fl.POSTRUN, "calls.jsonl", "run.json",
+                                         "resolved-config.yaml"]))
 
     def test_every_server_must_answer_with_the_expected_model_before_a_run_exists(self):
         base = ["ingest", "--system", "grace", *self.COMPUTE]
