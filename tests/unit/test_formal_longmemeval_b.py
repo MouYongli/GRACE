@@ -334,9 +334,13 @@ class UpstreamChecks(unittest.TestCase):
                                   histories=self.histories)
             entry = {"run_id": "E019-1", "run_json_sha256": rundir.file_sha256(run / "run.json")}
             judged = write_run(root, "E019-4", stage="judge", upstream=[entry],
-                               resolved={"judge": "longmemeval-official",
-                                         "upstream_run": "E019-1"})
+                               resolved={"judge": "blind", "upstream_run": "E019-1"})
             fb.check_judge_run(judged, run, smoke=False, root=root)
+            official = write_run(root, "E019-5", stage="judge", upstream=[entry],
+                                 resolved={"judge": "longmemeval-official",
+                                           "upstream_run": "E019-1"})
+            with self.assertRaisesRegex(fb.FormalRunError, "pre-flight"):
+                fb.check_judge_run(official, run, smoke=False, root=root)
 
 
 class Servers(unittest.TestCase):
@@ -394,11 +398,22 @@ class OfficialJudge(unittest.TestCase):
                          ["AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_DEPLOYMENT",
                           "AZURE_OPENAI_API_KEY"])
 
-    def test_prices(self):
+    def test_prices_and_cap_are_finite(self):
         self.assertEqual(fb.parse_prices("0.484,0.121,1.936"), PRICES)
-        for bad in ("1,2", "1,-2,3"):
-            with self.assertRaises(fb.FormalRunError):
+        for bad in ("1,2", "1,-2,3", "nan,1,1", "1,inf,1", "x,1,1"):
+            with self.assertRaises(fb.FormalRunError, msg=bad):
                 fb.parse_prices(bad)
+        self.assertEqual(fb.check_max_usd(10.0), 10.0)
+        for bad in (float("nan"), float("inf"), 0.0, -1.0):
+            with self.assertRaises(fb.FormalRunError):
+                fb.check_max_usd(bad)
+
+    def test_the_expected_model_is_matched_as_azure_reports_it(self):
+        jc, _ = fb.official_config(self.config)
+        self.assertEqual(fb.expected_model(jc), "gpt-4.1-mini-2025-04-14")
+        self.assertTrue(fb.model_matches("gpt-4.1-mini-2025-04-14", fb.expected_model(jc)))
+        for other in ("gpt-4.1-mini", "gpt-4o-2024-08-06", None, "gpt-4.1-2025-04-14"):
+            self.assertFalse(fb.model_matches(other, fb.expected_model(jc)), other)
 
     def upstream(self, tmp: Path) -> tuple[Path, dict, dict]:
         run = write_run(tmp, "E019-20261203T000000Z-aaaa", stage="read",
@@ -419,71 +434,206 @@ class OfficialJudge(unittest.TestCase):
                                                        for p in predictions))
         return run, tasks, gold
 
-    def test_one_run_judges_each_answer_with_its_template_and_records_spend(self):
+    @contextlib.contextmanager
+    def patched(self, tasks, gold, data):
+        with mock.patch.dict(os.environ, ENV), \
+                mock.patch.object(judge_stage, "upstream_inputs",
+                                  lambda d, a: (tasks, gold, data, "longmemeval-s")), \
+                mock.patch("grace.llm.tokens.HFTokenCounter.from_model_config",
+                           lambda path: WordCounter()), \
+                mock.patch.object(rundir, "code_state", lambda: CodeState("c" * 40, False)):
+            yield
+
+    def judge(self, tmp: Path, post, *, cap=1.0):
+        run, tasks, gold = self.upstream(tmp)
+        data = json.loads((run / "run.json").read_text())["data"]
+        with self.patched(tasks, gold, data):
+            checked = fb.preflight(self.config, ENV, post)
+            (result, guard), _ = quiet(
+                fb.run_official_judge, run, self.config, tmp / "root", prices=PRICES,
+                cap_usd=cap, price_source="Azure retail page, 2026-12-03", max_usd=10.0,
+                spent_before=0.25, command="test", environ=ENV, post=post, checked=checked)
+        return run, result, guard, checked
+
+    @staticmethod
+    def reply(model="gpt-4.1-mini-2025-04-14", prompt_tokens=300):
         posted = []
 
         def post(url, payload, headers, timeout):
             posted.append((url, payload, headers))
-            return dict(completion("Yes.", 2, prompt_tokens=300, cached=0),
-                        model="gpt-4.1-mini-2025-04-14")
+            m = model(len(posted)) if callable(model) else model
+            return dict(completion("Yes.", 2, prompt_tokens=prompt_tokens, cached=0), model=m)
 
+        return post, posted
+
+    def test_one_run_judges_each_answer_with_its_template_and_records_spend(self):
+        post, posted = self.reply()
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            run, tasks, gold = self.upstream(tmp)
-            data = json.loads((run / "run.json").read_text())["data"]
-            with mock.patch.dict(os.environ, ENV), \
-                    mock.patch.object(judge_stage, "upstream_inputs",
-                                      lambda d, a: (tasks, gold, data, "longmemeval-s")), \
-                    mock.patch("grace.llm.tokens.HFTokenCounter.from_model_config",
-                               lambda path: WordCounter()), \
-                    mock.patch.object(rundir, "code_state", lambda: CodeState("c" * 40, False)):
-                (result, guard), _ = quiet(
-                    fb.run_official_judge, run, self.config, tmp / "root", prices=PRICES,
-                    cap_usd=1.0, price_source="Azure retail page, 2026-12-03", max_usd=5.0,
-                    spent_before=0.25, command="test", environ=ENV, post=post)
+            run, result, guard, checked = self.judge(tmp, post)
             self.assertEqual(result.status, "completed", result.failure)
+            self.assertEqual(checked["server_model"], "gpt-4.1-mini-2025-04-14")
             judgements = judge_stage.read_jsonl(result.run_dir / "judgements.jsonl")
             self.assertEqual([(j["read_id"], j["verdict"], j["judge"]) for j in judgements],
                              [(f"r-{h}", "correct", "longmemeval-official")
                               for h in ("h1", "h2", "h3_abs")])
-            texts = [p["messages"][-1]["content"] for _, p, _ in posted]
+            texts = [p["messages"][-1]["content"] for _, p, _ in posted[1:]]
             self.assertTrue(any("abstention" in t.lower() or "unanswerable" in t.lower()
                                 for t in texts))
             self.assertEqual({p["model"] for _, p, _ in posted}, {"judge-deployment"})
             self.assertEqual({h["api-key"] for _, _, h in posted}, {"not-a-key"})
             resolved = yaml.safe_load((result.run_dir / "resolved-config.yaml").read_text())
             self.assertEqual((resolved["judge"], resolved["annotation"], resolved["cap_usd"],
-                              resolved["price_usd_per_mtok"]),
-                             ("longmemeval-official", "98d7416", 1.0, PRICES))
+                              resolved["price_usd_per_mtok"],
+                              resolved["preflight"]["server_model"]),
+                             ("longmemeval-official", "98d7416", 1.0, PRICES,
+                              "gpt-4.1-mini-2025-04-14"))
+            self.assertTrue((result.run_dir / fb.PREFLIGHT_FILE).is_file())
+            self.assertEqual(len(judge_stage.read_jsonl(result.run_dir / fb.ATTEMPTS_FILE)), 3)
             for path in result.run_dir.rglob("*"):
                 if path.is_file():
                     self.assertNotIn("not-a-key", path.read_text(encoding="utf-8"))
-            self.assertAlmostEqual(guard.spent, 3 * (300 * 0.484 + 2 * 1.936) / 1e6)
-            self.assertAlmostEqual(fb.official_spend(tmp / "root"), guard.spent)
+            per_call = (300 * 0.484 + 2 * 1.936) / 1e6
+            self.assertAlmostEqual(guard.spent, 3 * per_call)
+            with mock.patch.object(fb, "spend_roots", lambda c, r: [tmp / "root"]):
+                self.assertAlmostEqual(fb.official_spend(self.config, tmp / "root"),
+                                       4 * per_call)                # with the pre-flight
+            fb.check_official_models(result.run_dir)
             self.assertEqual(fb.cell_of(result.run_dir),
                              {"stage": "judge", "judge": "longmemeval-official",
                               "system_run": run.name})
 
+    def test_another_model_refuses_the_preflight_and_fails_the_run(self):
+        post, _ = self.reply(model="gpt-4o-2024-08-06")
+        with mock.patch("grace.llm.tokens.HFTokenCounter.from_model_config",
+                        lambda path: WordCounter()), mock.patch.dict(os.environ, ENV), \
+                self.assertRaisesRegex(fb.FormalRunError, "gpt-4o-2024-08-06"):
+            fb.preflight(self.config, ENV, post)
+        # the pre-flight passes, a later reply reports another model: the run fails
+        post, _ = self.reply(model=lambda n: "gpt-4.1-mini-2025-04-14" if n < 3 else "gpt-4o")
+        with tempfile.TemporaryDirectory() as tmp:
+            _, result, _, _ = self.judge(Path(tmp), post)
+            self.assertEqual(result.status, "failed")
+            self.assertIn("gpt-4o", result.failure)
+            with self.assertRaisesRegex(fb.FormalRunError, "gpt-4o"):
+                fb.check_official_models(result.run_dir)
+
     def test_the_spend_cap_stops_the_run(self):
-        def post(url, payload, headers, timeout):
-            return completion("yes", 2, prompt_tokens=10**6, cached=0)
+        post, _ = self.reply(prompt_tokens=10**6)
+        with tempfile.TemporaryDirectory() as tmp:
+            _, result, _, _ = self.judge(Path(tmp), post, cap=1.0)
+            self.assertEqual(result.status, "failed")
+            self.assertIn("spend", result.failure)
+
+    def test_spend_of_a_killed_run_and_of_every_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prices = {"input": 1.0, "cached_input": 0.5, "output": 2.0}
+            killed = write_run(root, "E019-1", stage="judge", resolved={
+                "stage": "judge", "judge": "longmemeval-official",
+                "price_usd_per_mtok": prices})
+            (killed / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (
+                {"input_tokens": 100, "output_tokens": 2, "status": "failed"},
+                {"input_tokens": 100, "output_tokens": 2, "status": "ok"})))
+            self.assertAlmostEqual(fb.run_spend(killed), 2 * (100 + 4) / 1e6)
+            logged = write_run(root, "E019-2", stage="judge", resolved={
+                "stage": "judge", "judge": "longmemeval-official",
+                "price_usd_per_mtok": prices, "preflight": {"prompt_tokens": 10,
+                                                            "completion_tokens": 1}})
+            (logged / "calls.jsonl").write_text(json.dumps({"input_tokens": 90}) + "\n")
+            (logged / fb.ATTEMPTS_FILE).write_text("".join(json.dumps(r) + "\n" for r in (
+                {"replied": True, "prompt_tokens": 100, "cached_tokens": 40,
+                 "completion_tokens": 2},
+                {"replied": True, "prompt_tokens": 100, "completion_tokens": 2},  # a retry
+                {"replied": False, "error": "timeout"})))
+            expected = (10 + 2) + (60 + 40 * 0.5 + 4) + (100 + 4) + 90
+            self.assertAlmostEqual(fb.run_spend(logged), expected / 1e6)
+            write_run(root, "E019-3", stage="judge", resolved={"stage": "judge",
+                                                                "judge": "blind"})
+            with mock.patch.object(fb, "spend_roots", lambda c, r: [root]):
+                self.assertAlmostEqual(fb.official_spend(self.config, root),
+                                       (2 * 104 + expected) / 1e6)
+        runs = fb.shared_dir("runs_root").resolve()
+        roots = fb.spend_roots(self.config, Path(tempfile.gettempdir()) / "x")
+        self.assertIn(runs / "E019" / "artifacts" / "m02-E019", roots)
+        self.assertIn(runs / "scratch" / "m02-E019", roots)
+
+    def test_an_interrupted_judge_run_writes_its_records(self):
+        post, _ = self.reply()
+        calls = {"n": 0}
+
+        def interrupting(url, payload, headers, timeout):
+            calls["n"] += 1
+            if calls["n"] == 3:
+                raise KeyboardInterrupt
+            return post(url, payload, headers, timeout)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             run, tasks, gold = self.upstream(tmp)
             data = json.loads((run / "run.json").read_text())["data"]
-            with mock.patch.dict(os.environ, ENV), \
-                    mock.patch.object(judge_stage, "upstream_inputs",
-                                      lambda d, a: (tasks, gold, data, "longmemeval-s")), \
-                    mock.patch("grace.llm.tokens.HFTokenCounter.from_model_config",
-                               lambda path: WordCounter()), \
-                    mock.patch.object(rundir, "code_state", lambda: CodeState("c" * 40, False)):
-                (result, _), _ = quiet(
-                    fb.run_official_judge, run, self.config, tmp / "root", prices=PRICES,
-                    cap_usd=0.1, price_source="test", max_usd=0.1, spent_before=0.0,
-                    command="test", environ=ENV, post=post)
-            self.assertEqual(result.status, "failed")
-            self.assertIn("spend", result.failure)
+            with self.patched(tasks, gold, data):
+                checked = fb.preflight(self.config, ENV, post)
+                with self.assertRaises(KeyboardInterrupt):
+                    quiet(fb.run_official_judge, run, self.config, tmp / "root",
+                          prices=PRICES, cap_usd=1.0, price_source="x", max_usd=10.0,
+                          spent_before=0.0, command="test", environ=ENV, post=interrupting,
+                          checked=checked)
+            (judge_dir,) = (tmp / "root" / "E019").iterdir()
+            run_json = json.loads((judge_dir / "run.json").read_text())
+            self.assertEqual(run_json["status"], "failed")
+            self.assertTrue((judge_dir / judge_stage.USAGE_FILE).is_file())
+            self.assertGreaterEqual(len(judge_stage.read_jsonl(judge_dir / fb.ATTEMPTS_FILE)),
+                                    1)
+
+
+class ReadSideFailures(unittest.TestCase):
+    """D012 reading (32): a read-side call that fails all its transport attempts makes a read or
+    system run an infrastructure failure; invalid outputs do not."""
+
+    def run_dir(self, tmp, rows):
+        run_dir = Path(tmp) / "E019" / "E019-20261203T000000Z-abcd"
+        run_dir.mkdir(parents=True)
+        (run_dir / "run.json").write_text(json.dumps({"run_id": run_dir.name,
+                                                      "status": "completed"}))
+        (run_dir / "resolved-config.yaml").write_text(yaml.safe_dump({"engine": {}}))
+        (run_dir / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return run_dir
+
+    @staticmethod
+    def row(call_type, status, attempt=1, trigger="read"):
+        return {"history_id": "h", "read_id": "q", "call_type": call_type, "trigger": trigger,
+                "category": {"answer": "A", "plan": "U", "embed": "embedding"}[call_type],
+                "model": "m", "attempt": attempt, "status": status}
+
+    def test_read_side_transport_failures(self):
+        failed = [self.row("answer", "failed", a) for a in (1, 2, 3)]
+        invalid = [self.row("plan", "invalid_output"), self.row("answer", "ok")]
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, failed)
+            for stage in ("read", "system"):
+                counts = fb.postrun_counts(run_dir, stage)
+                self.assertTrue(counts["infrastructure_failure"], stage)
+                self.assertIn("reading 32", counts["reasons"][-1])
+            self.assertFalse(fb.postrun_counts(run_dir, "ingest")["infrastructure_failure"])
+            self.assertFalse(fb.formal_locomo.postrun_counts(run_dir)["infrastructure_failure"])
+            clean = self.run_dir(Path(tmp) / "b", invalid)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                counts = fb.report_postrun(clean, "read")
+            self.assertFalse(counts["infrastructure_failure"])
+            self.assertIn("readings (26) and (32): no", out.getvalue())
+            self.assertEqual(json.loads((clean / fb.POSTRUN).read_text()), counts)
+
+    def test_a_completed_attempt_without_counts_is_refused(self):
+        attempt = {"run_id": "E019-1", "started_at": None, "status": "completed",
+                   "failure": None, "stage": "read", "path": "/x",
+                   "infrastructure_failure": None}
+        with contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(fb.FormalRunError, "postrun --run"):
+            fb.check_attempts([attempt], "server fault")
+        with contextlib.redirect_stdout(io.StringIO()):
+            fb.check_attempts([{**attempt, "infrastructure_failure": True}], "server fault")
+            fb.check_attempts([{**attempt, "stage": "judge"}], "again")
 
 
 class Main(unittest.TestCase):
@@ -523,6 +673,12 @@ class Main(unittest.TestCase):
                       "--max-usd", "5"], "not a run directory")):
                 with self.assertRaisesRegex(fb.FormalRunError, message, msg=argv):
                     self.formal(tmp, argv)
+            copy = Path(tmp) / "accuracy-copy.yaml"
+            copy.write_text(fb.CONFIG.read_text())
+            with self.assertRaisesRegex(fb.FormalRunError, "committed config"):
+                self.formal(tmp, ["ingest", "--system", "grace-slots", *self.COMPUTE,
+                                  "--config", str(copy)])
+            copy.unlink()
             self.assertEqual(list(Path(tmp).iterdir()), [])
         self.assertIs(rundir.create, ORIGINAL_CREATE)
 
@@ -536,14 +692,14 @@ class Main(unittest.TestCase):
                 "histories": hist}, data=[{"benchmark": "longmemeval-s", "split": "held-out",
                                            "manifest_sha256": bound["manifest_sha256"]}])
             argv = ["official-judge", "--run", str(run), "--price", "1,1,1",
-                    "--price-source", "x", "--max-usd", "5"]
+                    "--price-source", "x", "--max-usd", "10"]
             with mock.patch.dict(os.environ, {}, clear=False):
                 for key in ENV:
                     os.environ.pop(key, None)
                 with self.assertRaisesRegex(fb.FormalRunError, "AZURE_OPENAI_API_KEY"):
                     self.formal(tmp, argv)
             with mock.patch.dict(os.environ, ENV), \
-                    mock.patch.object(fb, "official_spend", lambda root: 5.0), \
+                    mock.patch.object(fb, "official_spend", lambda config, root: 10.0), \
                     self.assertRaisesRegex(fb.FormalRunError, "cap"):
                 self.formal(tmp, argv)
 

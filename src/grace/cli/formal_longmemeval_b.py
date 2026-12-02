@@ -81,16 +81,33 @@ the 277 histories of the committed list (the population of part A), and is writt
   (`max_model_len`) of at least 32,768 tokens and a long-context reader at least the
   `window_tokens` the run uses.
 
-After `ingest`, `read` and `run`, the post-run counts of D012 reading (26) are written to
-`formal-postrun.json` and printed, with the code of the E018 driver (`formal_locomo.
-postrun_counts`): a run is an infrastructure failure if and only if a write-side call (writer or
-embedding) failed all its transport attempts; such a run is not registered and is rerun with the
-attempt listed. Read-side calls are counted apart. No result is read.
+After `ingest`, `read` and `run`, the post-run counts are written to `formal-postrun.json` and
+printed (`postrun_counts`, on the counts of the E018 driver `formal_locomo.postrun_counts`): a
+run is an infrastructure failure if a write-side call (writer or embedding) failed all its
+transport attempts (D012 reading 26) or, in a read or system run, a read-side call (plan,
+repair, answer, embedding) did (D012 reading 32); such a run is not registered and is rerun
+with the attempt listed. Invalid outputs are part of the procedure. No result is read. A new
+run of a cell is refused while a completed earlier attempt has no counts (`postrun --run`
+writes them).
 
-`official-judge` sums the spend of the earlier official judge runs in the run root (from their
-`judge-usage.jsonl` and the prices they recorded) and caps this run at `--max-usd` minus that
-sum; the run stops when the cap is reached or projected (`SpendGuard`). The price is given on
-the command line because it must be read again before the run (D012 decision 30).
+`official-judge` (D012 decision 30):
+
+- before the run directory exists, makes one pre-flight call through `grace.llm` and refuses
+  unless the server reports the configured model (`gpt-4.1-mini-2025-04-14`, the model and
+  version of the judge config, matched as a prefix); every reply of the run must report it too,
+  otherwise the run stops and fails, and `judge-score` refuses an official judge run whose
+  pre-flight or any answered attempt reported another model;
+- appends every attempt (answered or not, with the server's usage) to `judge-attempts.jsonl` as
+  it happens, so that a killed run still accounts for its spend;
+- `--max-usd` is the cap in USD of all official judge runs of E019 together (the user set
+  USD 10): the spend of every earlier official judge run of E019 in the formal root, the scratch
+  area of the run worker and the development areas is summed (every answered attempt at the
+  server's usage; an unanswered attempt at its proxy input tokens; a run without
+  `judge-attempts.jsonl` from `calls.jsonl` with proxy counts) and the new run is capped at the
+  rest; every answered attempt is added to the spend guard, which stops the run when the cap is
+  reached or projected. The project's earlier spend (E001 comparison judge) is accounted
+  separately against D006;
+- the price is given on the command line because it must be read again before the run.
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the same binding, the run is written under `DIR`, which must lie outside
@@ -107,9 +124,12 @@ import argparse
 import contextlib
 import copy
 import json
+import math
 import os
 import shlex
 import sys
+import tempfile
+import threading
 import urllib.request
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -119,18 +139,13 @@ import yaml
 
 from grace.cli import (
     evidence_score,
+    formal_locomo,
     formal_longmemeval,
     judge_score,
     preregistration,
     reader_scale,
 )
-from grace.cli.formal_locomo import (
-    POSTRUN,
-    _stamp,
-    fake_backend,
-    recorded_command,
-    report_postrun,
-)
+from grace.cli.formal_locomo import POSTRUN, _stamp, fake_backend, recorded_command
 from grace.cli.run import judge as judge_stage
 from grace.config.paths import REPO_ROOT, shared_dir
 from grace.eval.runner.harness import drive, rundir, stages
@@ -481,9 +496,51 @@ def _postrun(run_dir: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
+COUNTED_STAGES = ("ingest", "read", "system")
+
+
+def postrun_counts(run_dir: Path, stage: str) -> dict[str, Any]:
+    """The post-run counts of a part B run: those of D012 reading (26) (`formal_locomo.
+    postrun_counts`: a write-side call that failed all its transport attempts) and, for a read or
+    system run, D012 reading (32): a read-side call (plan, repair, answer, embedding at read)
+    that failed all its transport attempts also makes the run an infrastructure failure. No
+    part B run exists before reading (32), so it applies to every read and system run of this
+    driver. Invalid outputs stay part of the procedure. (In the harness a planner or answering
+    call that fails all its attempts does not stop the read: `ClientModel.generate` catches
+    `LLMCallFailed`, the planner then takes its fallback demand and an answer becomes an
+    `invalid` prediction; an embedding call at read that fails all its attempts raises and
+    fails the run. Without this rule such a read would complete and be registered.)"""
+    counts = formal_locomo.postrun_counts(run_dir)
+    counts["reading"] = "D012 (26) and (32)"
+    read = counts["read_side"]["transport_failed_calls"]
+    if stage in ("read", "system") and read:
+        counts["reasons"].append(f"{read} read-side call(s) failed all their transport "
+                                 "attempts (D012 reading 32)")
+        counts["infrastructure_failure"] = True
+    return counts
+
+
+def report_postrun(run_dir: Path, stage: str) -> dict[str, Any]:
+    """Write `formal-postrun.json` and print the counts and the verdict."""
+    counts = postrun_counts(run_dir, stage)
+    (Path(run_dir) / POSTRUN).write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+    w, r, g = counts["write_side"], counts["read_side"], counts["units_given_up"]
+    print(f"write side: {w['calls']} calls, {w['failed_attempts']} failed attempts, "
+          f"{w['transport_failed_calls']} calls failed in transport, {w['invalid_outputs']} "
+          f"invalid outputs; units given up: "
+          + ("no writer state" if g is None else f"{g['given_up']} (information only)"))
+    print(f"read side: {r['calls']} calls, {r['failed_attempts']} failed attempts, "
+          f"{r['transport_failed_calls']} calls failed in transport, {r['invalid_outputs']} "
+          "invalid outputs")
+    print("infrastructure failure under D012 readings (26) and (32): "
+          + ("yes: " + "; ".join(counts["reasons"]) + " (not registered; rerun with "
+             "--another-attempt)" if counts["infrastructure_failure"] else "no"))
+    return counts
+
+
 def registered(attempt: Mapping[str, Any]) -> bool:
     """A completed run; a run that writes or reads with a model also needs its post-run counts
-    without an infrastructure failure (D012 reading 26)."""
+    without an infrastructure failure (D012 readings 26 and 32)."""
     if attempt["status"] != "completed":
         return False
     if attempt["stage"] in ("ingest", "read", "system"):
@@ -504,7 +561,7 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
         found.append({"run_id": run.get("run_id") or run_dir.name,
                       "started_at": run.get("started_at"),
                       "status": run.get("status") or NO_RECORDS, "failure": run.get("failure"),
-                      "stage": cell.get("stage"),
+                      "stage": cell.get("stage"), "path": run_dir.as_posix(),
                       "infrastructure_failure": (counts or {}).get("infrastructure_failure"),
                       "_created": sidecar.stat().st_mtime_ns if sidecar.is_file() else 0})
     found.sort(key=lambda a: (_stamp(a["run_id"]), a["started_at"] or "", a["_created"],
@@ -520,6 +577,13 @@ def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
                  if a.get("infrastructure_failure") else "")
         print(f"earlier attempt: {a['run_id']} started {a['started_at']} status {a['status']}"
               + (f" ({a['failure']})" if a.get("failure") else "") + infra)
+    uncounted = [a for a in earlier if a["stage"] in COUNTED_STAGES
+                 and a["status"] == "completed" and a.get("infrastructure_failure") is None]
+    if uncounted:
+        raise FormalRunError(
+            f"completed attempts of this cell without {POSTRUN}: "
+            + ", ".join(a["run_id"] for a in uncounted) + ". Write their post-run counts "
+            "first: python -m grace.cli.formal_longmemeval_b postrun --run <run dir>")
     if any(registered(a) for a in earlier) and not reason:
         raise FormalRunError("a registered run of this cell exists; the first registered run "
                              "is the one reported. A further run needs --another-attempt "
@@ -650,6 +714,8 @@ def check_judge_run(judge_dir: Path, run_dir: Path, *, smoke: bool,
                              "now")
     if _resolved(judge_dir).get("judge") not in (BLIND, OFFICIAL):
         raise FormalRunError(f"{judge_dir}: not a run of the blind or the official judge")
+    if _resolved(judge_dir).get("judge") == OFFICIAL:
+        check_official_models(judge_dir)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -720,11 +786,26 @@ def check_servers(wanted: list[tuple[str, str, str, int | None]]) -> list[dict[s
 # Official judge (D012 decision 30)
 
 
+ATTEMPTS_FILE = "judge-attempts.jsonl"     # every attempt of the official judge, as it happens
+PREFLIGHT_FILE = "judge-preflight.json"     # the one-call model check before the run
+PREFLIGHT_PROMPT = "Reply with the single word: yes"
+
+
 def parse_prices(text: str) -> dict[str, float]:
-    values = [float(x) for x in text.split(",")]
-    if len(values) != 3 or min(values) < 0:
-        raise FormalRunError("--price takes input,cached_input,output in USD per million tokens")
+    try:
+        values = [float(x) for x in text.split(",")]
+    except ValueError as error:
+        raise FormalRunError(f"--price: {error}") from error
+    if len(values) != 3 or not all(math.isfinite(v) and v >= 0 for v in values):
+        raise FormalRunError("--price takes input,cached_input,output in USD per million tokens "
+                             "(three finite numbers, not negative)")
     return dict(zip(("input", "cached_input", "output"), values, strict=True))
+
+
+def check_max_usd(value: float) -> float:
+    if not (math.isfinite(value) and value > 0):
+        raise FormalRunError(f"--max-usd {value!r}: a finite positive number is required")
+    return value
 
 
 def official_config(config: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -748,6 +829,16 @@ def official_config(config: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str
     return jc, prompts
 
 
+def expected_model(jc: Mapping[str, Any]) -> str:
+    """The model the server must report: `<model>-<version>` of the judge config's model block
+    (Azure reports e.g. `gpt-4.1-mini-2025-04-14`); matched as a prefix."""
+    return f"{jc['model']['model']}-{jc['model']['version']}"
+
+
+def model_matches(reported: Any, expected: str) -> bool:
+    return isinstance(reported, str) and reported.startswith(expected)
+
+
 def credentials_present(jc: Mapping[str, Any], environ: Mapping[str, str] = os.environ
                         ) -> list[str]:
     """The names of the environment variables of the judge's model block that are not set.
@@ -757,30 +848,154 @@ def credentials_present(jc: Mapping[str, Any], environ: Mapping[str, str] = os.e
             if not environ.get(spec[k])]
 
 
-def official_spend(root: Path) -> float:
-    """Spend of the earlier official judge runs under the run root, from their server usage and
-    the prices they recorded."""
-    total = 0.0
-    where = Path(root) / EXPERIMENT
-    for run_dir in sorted(p for p in where.iterdir() if p.is_dir()) if where.is_dir() else []:
-        resolved = _resolved(run_dir)
-        if resolved.get("stage") != "judge" or resolved.get("judge") != OFFICIAL:
-            continue
-        prices = resolved.get("price_usd_per_mtok") or {}
-        usage = run_dir / judge_stage.USAGE_FILE
-        if not usage.is_file():
-            continue
-        for row in judge_stage.read_jsonl(usage):
-            total += judge_stage.usd(row, prices)
+class OfficialTransport(judge_stage.UsageTransport):
+    """The usage transport of the official judge, with three additions: every attempt (billed
+    or not) is appended to `judge-attempts.jsonl` of the run as it happens (so that a killed run
+    still accounts for its spend); every reply must report the configured model, otherwise the
+    run stops (`JudgeAbort`, which the client does not retry); and every billed attempt is added
+    to the spend guard, not only the last attempt of a call."""
+
+    def __init__(self, expected: str, post, guard: judge_stage.SpendGuard | None = None):
+        super().__init__(post)
+        self.expected, self.guard = expected, guard
+        self.log_path: Path | None = None
+        self._lock = threading.Lock()
+
+    def _log(self, row: Mapping[str, Any]) -> None:
+        if self.log_path is None:
+            return
+        with self._lock, self.log_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+            handle.flush()
+
+    def __call__(self, url: str, payload: dict, headers: dict, timeout: float) -> dict:
+        try:
+            body = super().__call__(url, payload, headers, timeout)
+        except OSError as error:
+            self._log({**(self._local.last or {}), "replied": False,
+                       "error": f"{type(error).__name__}: {error}"})
+            raise
+        row = {**self._local.last, "replied": True}
+        self._log(row)
+        if not model_matches(row.get("server_model"), self.expected):
+            raise judge_stage.JudgeAbort(f"the judge server reports the model "
+                                         f"{row.get('server_model')!r}, not {self.expected}")
+        if self.guard is not None:
+            self.guard.add(row)
+        return body
+
+
+def preflight(config: Mapping[str, Any], environ: Mapping[str, str] = os.environ, post=None
+              ) -> dict[str, Any]:
+    """One call to the official judge before the run directory exists, through `grace.llm`: the
+    server must answer and report the configured model. Returns the reply's model, usage and
+    call record (written into the run as `judge-preflight.json` and its resolved config)."""
+    from grace.llm.client import ChatClient, LLMCallFailed, http_post
+    from grace.llm.records import CallContext, CallLedger
+    from grace.llm.tokens import HFTokenCounter
+
+    jc, _ = official_config(config)
+    endpoint = judge_stage.remote_endpoint(jc["model"], environ)
+    usage = judge_stage.UsageTransport(post or http_post)
+    counter = HFTokenCounter.from_model_config(REPO_ROOT / config["official_judge"]
+                                               ["proxy_counter"])
+    with tempfile.TemporaryDirectory() as tmp:
+        ledger = CallLedger(Path(tmp) / "calls.jsonl", "preflight")
+        client = ChatClient(endpoint, ledger, counter, max_attempts=1, transport=usage)
+        try:
+            client.chat([{"role": "user", "content": PREFLIGHT_PROMPT}],
+                        CallContext(call_type="judge", trigger="evaluation"),
+                        prompt_sha256=None, decoding=dict(jc["decoding"]))
+        except LLMCallFailed as error:
+            raise FormalRunError(f"official judge pre-flight: the server did not answer "
+                                 f"({error})") from error
+        record = json.loads(ledger.path.read_text(encoding="utf-8").splitlines()[-1])
+    row = usage.take() or {}
+    found = {"expected_model": expected_model(jc), **row, "call_record": record}
+    if not model_matches(row.get("server_model"), expected_model(jc)):
+        raise FormalRunError(f"official judge pre-flight: the server reports the model "
+                             f"{row.get('server_model')!r}, not {expected_model(jc)}")
+    return found
+
+
+def spend_roots(config: Mapping[str, Any], root: Path) -> list[Path]:
+    """Every run root of E019 that can hold official judge runs: the formal root, the scratch
+    area of this run worker, the development areas `runs/E019/artifacts/*-dev` and the root of
+    the command."""
+    runs = shared_dir("runs_root").resolve()
+    roots = [home() / "artifacts" / config["run_worker"], runs / SCRATCH / config["run_worker"],
+             *sorted((home() / "artifacts").glob(f"*{DEV_SUFFIX}")), Path(root)]
+    out: list[Path] = []
+    for r in roots:
+        if r.resolve() not in out:
+            out.append(r.resolve())
+    return out
+
+
+def run_spend(run_dir: Path) -> float:
+    """USD of one official judge run. From `judge-attempts.jsonl` (every attempt): the server's
+    usage of every answered attempt; an attempt without a reply is charged its proxy input
+    tokens at the input price (an upper bound; the largest proxy count of the run). Without that
+    file (a run cut off before it existed): every record of `calls.jsonl`, proxy input tokens at
+    the input price and output tokens at the output price. Plus the pre-flight call."""
+    resolved = _resolved(run_dir)
+    prices = resolved.get("price_usd_per_mtok") or {}
+    if not prices:
+        raise FormalRunError(f"{run_dir}: an official judge run without recorded prices")
+    calls = judge_stage.read_jsonl(Path(run_dir) / "calls.jsonl") \
+        if (Path(run_dir) / "calls.jsonl").is_file() else []
+    total = judge_stage.usd(resolved.get("preflight") or {}, prices)
+    attempts_log = Path(run_dir) / ATTEMPTS_FILE
+    if attempts_log.is_file():
+        largest = max((c.get("input_tokens") or 0 for c in calls), default=0)
+        for row in judge_stage.read_jsonl(attempts_log):
+            if row.get("replied"):
+                total += judge_stage.usd(row, prices)
+            else:
+                total += largest * prices["input"] / 1e6
+        return total
+    for c in calls:
+        total += ((c.get("input_tokens") or 0) * prices["input"]
+                  + (c.get("output_tokens") or 0) * prices["output"]) / 1e6
     return total
+
+
+def official_spend(config: Mapping[str, Any], root: Path) -> float:
+    """Spend of every earlier official judge run of E019 (formal, smoke and development roots;
+    `spend_roots`). The E001 comparison-judge spend of the project is accounted separately
+    against D006."""
+    total = 0.0
+    for where in (r / EXPERIMENT for r in spend_roots(config, root)):
+        for run_dir in sorted(p for p in where.iterdir() if p.is_dir()) if where.is_dir() else []:
+            resolved = _resolved(run_dir)
+            if resolved.get("stage") == "judge" and resolved.get("judge") == OFFICIAL:
+                total += run_spend(run_dir)
+    return total
+
+
+def check_official_models(judge_dir: Path) -> None:
+    """An official judge run is scored only if its pre-flight and every answered attempt
+    reported the configured model."""
+    resolved = _resolved(judge_dir)
+    expected = (resolved.get("preflight") or {}).get("expected_model")
+    log = Path(judge_dir) / ATTEMPTS_FILE
+    if not expected or not log.is_file():
+        raise FormalRunError(f"{judge_dir}: an official judge run without its pre-flight or "
+                             f"{ATTEMPTS_FILE}")
+    reported = [(resolved.get("preflight") or {}).get("server_model")] + [
+        r.get("server_model") for r in judge_stage.read_jsonl(log) if r.get("replied")]
+    wrong = sorted({str(m) for m in reported if not model_matches(m, expected)})
+    if wrong:
+        raise FormalRunError(f"{judge_dir}: the judge server reported {wrong}, not {expected}")
 
 
 def run_official_judge(run_dir: Path, config: Mapping[str, Any], root: Path, *,
                        prices: Mapping[str, float], cap_usd: float, price_source: str,
                        max_usd: float, spent_before: float, command: str,
-                       environ: Mapping[str, str] = os.environ, post=None,
-                       limit: int | None = None):
-    """One judge run of the official judge over one read or system run."""
+                       checked: Mapping[str, Any], environ: Mapping[str, str] = os.environ,
+                       post=None, limit: int | None = None):
+    """One judge run of the official judge over one read or system run; `checked` is the
+    result of the pre-flight."""
     from grace.eval.analysis.judging.official import longmemeval_judge
     from grace.llm.client import ChatClient, http_post
     from grace.llm.tokens import HFTokenCounter
@@ -791,34 +1006,43 @@ def run_official_judge(run_dir: Path, config: Mapping[str, Any], root: Path, *,
     proxy = REPO_ROOT / config["official_judge"]["proxy_counter"]
     counter = judge_stage.LockedCounter(HFTokenCounter.from_model_config(proxy))
     attempts_ = int(drive.budgets()["pipeline"]["transport_attempts"])
-    usage = judge_stage.UsageTransport(post or http_post)
     resolved = _resolved(run_dir)
     annotation = judge_stage.judged_annotation(resolved["benchmark"], jc["judge"])
     tasks, gold, data, slug = judge_stage.upstream_inputs(Path(run_dir), annotation)
     predictions = judge_stage.read_jsonl(Path(run_dir) / "predictions.jsonl")
     planned = len(judge_stage.judgeable(predictions, tasks))
     planned = planned if limit is None else min(planned, limit)
-    guard = judge_stage.SpendGuard(cap_usd, planned, prices)
+    preflight_usd = judge_stage.usd(checked, prices)
+    guard = judge_stage.SpendGuard(cap_usd - preflight_usd, planned, prices)
+    usage = OfficialTransport(expected_model(jc), post or http_post, guard)
     base = {"judge_config": config["official_judge"]["config"],
             "judge_config_sha256": rundir.file_sha256(REPO_ROOT / config["official_judge"]
                                                       ["config"]),
             "judge_model": "model", "model": dict(jc["model"]),
+            "expected_server_model": expected_model(jc),
             "prompts": {t: {"prompt": p.name, "sha256": p.sha256} for t, p in prompts.items()},
             "parse": jc["parse"], "decoding": decoding, "max_attempts": attempts_,
             "input_token_counter": f"{counter.name} (proxy; the remote judge's own count is in "
-                                   f"{judge_stage.USAGE_FILE})",
+                                   f"{judge_stage.USAGE_FILE} and {ATTEMPTS_FILE})",
             "price_usd_per_mtok": dict(prices), "price_source": price_source,
             "max_usd_total": max_usd, "spent_before_usd": round(spent_before, 6),
-            "cap_usd": round(cap_usd, 6), "benchmark": slug, "annotation": annotation}
+            "cap_usd": round(cap_usd, 6), "benchmark": slug, "annotation": annotation,
+            "preflight": {k: v for k, v in checked.items() if k != "call_record"},
+            "spend_guard": "every answered attempt (judge-attempts.jsonl)"}
+
+    def make_client(ledger):
+        usage.log_path = Path(ledger.path).parent / ATTEMPTS_FILE
+        (usage.log_path.parent / PREFLIGHT_FILE).write_text(
+            json.dumps(dict(checked), indent=2) + "\n", encoding="utf-8")
+        return ChatClient(endpoint, ledger, counter, max_attempts=attempts_, transport=usage)
+
     return judge_stage.run_judge(
         Path(run_dir), run_root=root, experiment=EXPERIMENT, judge_name=jc["judge"],
         make_judge=lambda client: longmemeval_judge(jc["judge"], client, prompts, decoding),
-        make_client=lambda ledger: ChatClient(endpoint, ledger, counter, max_attempts=attempts_,
-                                              transport=usage),
-        usage=usage, tasks=tasks, gold=gold, data=data, resolved=base,
-        config_path=config["official_judge"]["config"], seed=int(decoding.get("seed", 0)),
-        workers=int(config["official_judge"]["workers"]), guard=guard, limit=limit,
-        command=command), guard
+        make_client=make_client, usage=usage, tasks=tasks, gold=gold, data=data,
+        resolved=base, config_path=config["official_judge"]["config"],
+        seed=int(decoding.get("seed", 0)), workers=int(config["official_judge"]["workers"]),
+        guard=None, limit=limit, command=command), guard
 
 
 # ---------------------------------------------------------------------------------------------
@@ -883,7 +1107,8 @@ def execute(args: argparse.Namespace, config: Mapping[str, Any], root: Path, lin
         result, guard = run_official_judge(
             args.run, config, root, prices=official["prices"], cap_usd=official["cap_usd"],
             price_source=args.price_source, max_usd=args.max_usd,
-            spent_before=official["spent_before"], command=line, limit=args.limit)
+            spent_before=official["spent_before"], command=line, limit=args.limit,
+            checked=official["preflight"])
         if result is None:
             return None, None, "nothing to judge"
         print(f"official judge: spend of this run USD {guard.spent:.4f}; of E019 so far USD "
@@ -958,15 +1183,26 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--price-source", required=True,
                    help="where and when the price was read (recorded)")
     o.add_argument("--max-usd", type=float, required=True,
-                   help="the cap of all official judge runs of E019 together (USD)")
+                   help="the cap in USD of all official judge runs of E019 together (formal, "
+                        "smoke and development roots; the user set USD 10). The project's "
+                        "earlier spend (E001 comparison judge) is accounted separately against "
+                        "D006")
     o.add_argument("--limit", type=int, default=None,
                    help="smoke runs only: judge at most this many predictions")
+    pr = sub.add_parser("postrun", help="write the post-run counts of an existing run")
+    pr.add_argument("--run", type=Path, required=True)
     js = command("judge-score")
     js.add_argument("--run", type=Path, required=True)
     js.add_argument("--judge-run", type=Path, required=True)
     args = parser.parse_args(argv)
     line = " ".join(["python", "-m", "grace.cli.formal_longmemeval_b",
                      *(shlex.quote(a) for a in (argv if argv is not None else sys.argv[1:]))])
+    if args.command == "postrun":
+        stage = (_run_json(args.run) or {}).get("stage")
+        if stage not in COUNTED_STAGES:
+            raise FormalRunError(f"{args.run}: not an ingest, read or system run")
+        counts = report_postrun(args.run, stage)
+        return 1 if counts["infrastructure_failure"] else 0
     smoke = args.smoke_root is not None
     name = args.command
     fake = getattr(args, "fake_backend", False)
@@ -981,9 +1217,9 @@ def main(argv: list[str] | None = None) -> int:
         if code.dirty:
             raise FormalRunError("the worktree has uncommitted or untracked files; a formal "
                                  "run is made from committed code")
-        if REPO_ROOT.resolve() not in Path(args.config).resolve().parents:
-            raise FormalRunError(f"{args.config}: a formal run reads a config committed in "
-                                 "the repository")
+        if Path(args.config).resolve() != CONFIG.resolve():
+            raise FormalRunError(f"{args.config}: a formal run reads the committed config "
+                                 f"{drive.repo_relative(CONFIG)} only")
         if fake or getattr(args, "history", None) or getattr(args, "limit", None) is not None:
             raise FormalRunError("--fake-backend, --history and --limit are for smoke runs; a "
                                  "formal run covers the 277 histories on the servers")
@@ -1008,13 +1244,15 @@ def main(argv: list[str] | None = None) -> int:
     if name == "official-judge":
         jc, _ = official_config(config)
         if missing := credentials_present(jc):
-            raise FormalRunError(f"environment variables not set: {', '.join(missing)} (the "
-                                 "user sets them; they are never read from a file)")
+            raise FormalRunError(f"environment variables not set: {', '.join(missing)} (set by "
+                                 "the launcher from a file the user keeps outside the repository; "
+                                 "this driver never reads a file for them)")
         prices = parse_prices(args.price)
-        spent = official_spend(root)
+        check_max_usd(args.max_usd)
+        spent = official_spend(config, root)
         if spent >= args.max_usd:
-            raise FormalRunError(f"the official judge runs under {root} spent USD {spent:.4f}; "
-                                 f"the cap --max-usd {args.max_usd} is reached")
+            raise FormalRunError(f"the official judge runs of E019 spent USD {spent:.4f}; the "
+                                 f"E019 cap --max-usd {args.max_usd} is reached")
         official = {"prices": prices, "spent_before": spent, "cap_usd": args.max_usd - spent}
     earlier = []
     if not smoke:
@@ -1022,6 +1260,10 @@ def main(argv: list[str] | None = None) -> int:
         check_attempts(earlier, args.another_attempt)
     servers = (check_servers(endpoints(args, config))
                if name in MODEL_COMMANDS and not fake else [])
+    if official is not None:
+        official["preflight"] = preflight(config)
+        print(f"official judge pre-flight: the server reports "
+              f"{official['preflight'].get('server_model')!r}")
     history_ids = getattr(args, "history", None)
     if not smoke and name in ("ingest", "run"):
         history_ids = histories
@@ -1043,7 +1285,10 @@ def main(argv: list[str] | None = None) -> int:
                    "official_judge": ({"price_usd_per_mtok": official["prices"],
                                        "price_source": args.price_source,
                                        "max_usd_total": args.max_usd,
-                                       "spent_before_usd": official["spent_before"]}
+                                       "spent_before_usd": official["spent_before"],
+                                       "preflight": {k: v for k, v in
+                                                     official["preflight"].items()
+                                                     if k != "call_record"}}
                                       if official else None),
                    "earlier_attempts": earlier, "another_attempt_reason": args.another_attempt}
     with marked_run_dirs(smoke, sidecar, copies) as created, recorded_command(line):
@@ -1052,7 +1297,8 @@ def main(argv: list[str] | None = None) -> int:
                                            official=official)
     infrastructure = False
     if name in COUNTED_COMMANDS and run_dir is not None:
-        infrastructure = report_postrun(run_dir)["infrastructure_failure"]
+        stage = {"run": "system"}.get(name, name)
+        infrastructure = report_postrun(run_dir, stage)["infrastructure_failure"]
     print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
           + (" (infrastructure failure: not registered)" if infrastructure else "")
           + (" (smoke run, not a formal run)" if smoke else ""))
