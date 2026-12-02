@@ -82,12 +82,17 @@ counts from the run's own records what D012 reading (26) needs and writes the co
 calls (ledger category `W`, and embedding calls triggered by a write) whose every transport
 attempt failed, the failed attempts, the invalid outputs, and the units the GRACE writer gave up
 (`snapshot/<history>/writer/writer.json`, `failures` at or above the writer's
-`max_unit_failures`). A run with a write-side call that failed all its transport attempts, or a
-unit given up, is an infrastructure failure under reading (26): it is not registered and is
-rerun with the attempt listed. Invalid outputs are part of the registered procedure and never
-ground a rerun. The baselines keep no record of a given-up message (the harness model stops
-after a transport failure and the engine skips the message); for them the exhausted calls of the
-ledger are that record. A `read` run gives up no writer work: the harness fails a read run in
+`max_unit_failures`). A run is an infrastructure failure under reading (26) if and only if a
+write-side call (writer or embedding) failed all its transport attempts (a call cut off by the
+end of the ledger included); a failed server check refuses the command before the run exists.
+Such a run is not registered and is rerun with the attempt listed. Invalid outputs are part of
+the registered procedure and never ground a rerun; the units given up are recorded as
+information, with how many of them had a call that failed in transport (the writer adds to a
+unit's `failures` only when a call failed all its transport attempts; an invalid output splits
+the unit and a single message that stays invalid is committed empty without touching
+`failures`). The baselines keep no record of a given-up message (the harness model stops after
+a transport failure and the engine skips the message); for them the transport-failed calls of
+the ledger are that record. A `read` run gives up no writer work: the harness fails a read run in
 which a read or the final `finish()` commits write-side work (`stages`, read stage), and every
 ingest ends with `finish()`, which retries or gives up every pending unit; its counts are
 written all the same and show no write-side call. A system run (`run`) writes inside the run
@@ -670,9 +675,15 @@ def logical_calls(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return calls
 
 
+def _exhausted(calls: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+    """The calls whose every attempt failed in transport (a call cut off by the end of the
+    ledger included)."""
+    return [c for c in calls if all(r.get("status") == "failed" for r in c)]
+
+
 def _side(rows: list[dict[str, Any]]) -> dict[str, Any]:
     calls = logical_calls(rows)
-    exhausted = [c for c in calls if all(r.get("status") == "failed" for r in c)]
+    exhausted = _exhausted(calls)
     by_kind: dict[str, int] = {}
     for c in exhausted:
         kind = f"{c[0].get('call_type')} {c[0].get('model')}"
@@ -692,43 +703,72 @@ def writer_limit(run_dir: Path) -> int | None:
     return int((_yaml(REPO_ROOT / params["writer"]) or {}).get("max_unit_failures", 2))
 
 
-def units_given_up(run_dir: Path) -> dict[str, Any] | None:
-    """Units the GRACE writer committed empty after `max_unit_failures` failed calls, from the
-    writer state of every history in the run's snapshot; None when the run has no writer
-    state (a baseline, or a run that saves no snapshot)."""
+def units_given_up(run_dir: Path, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Information, not a verdict: the units the GRACE writer committed empty after
+    `max_unit_failures` failed calls, from the writer state of every history in the run's
+    snapshot, and how many of them had at least one call that failed in transport. None when
+    the run has no writer state (a baseline, or a run that saves no snapshot).
+
+    Attribution: `writer.json` keys a unit's failures by the unit's first version; an extraction
+    call records the unit's last version (`extract.WriterInput.version`). A transport-failed
+    extraction call of history h at version v belongs to the unit of h whose first version is
+    the largest key of `failures` at or below v, because every such call adds to the failures
+    of its unit. A call that has no key at or below its version is counted as not attributed."""
     states = sorted(Path(run_dir).glob(f"snapshot/*/writer/{WRITER_STATE}"))
     if not states:
         return None
     limit = writer_limit(run_dir)
     limit = 2 if limit is None else limit
-    by_history = {}
+    failed: dict[str, list[int]] = {}
+    for call in _exhausted(logical_calls([r for r in rows if r.get("call_type") == "extract"])):
+        failed.setdefault(call[0].get("history_id"), []).append(int(call[0].get("version") or 0))
+    by_history, unattributed = {}, 0
     for path in states:
-        failures = json.loads(path.read_text(encoding="utf-8")).get("failures") or {}
-        by_history[path.parents[1].name] = {
-            "units_with_failed_calls": len(failures),
-            "given_up": sum(1 for n in failures.values() if int(n) >= limit)}
+        history = path.parents[1].name
+        failures = {int(k): int(n) for k, n in
+                    (json.loads(path.read_text(encoding="utf-8")).get("failures") or {}).items()}
+        calls_of: dict[int, int] = {}
+        for version in failed.get(history, []):
+            keys = [k for k in failures if k <= version]
+            if keys:
+                calls_of[max(keys)] = calls_of.get(max(keys), 0) + 1
+            else:
+                unattributed += 1
+        units = [{"first_version": k, "failures": n,
+                  "transport_failed_calls": calls_of.get(k, 0)}
+                 for k, n in sorted(failures.items()) if n >= limit]
+        by_history[history] = {"units_with_failed_calls": len(failures), "given_up": units}
+    unattributed += sum(len(v) for h, v in failed.items() if h not in by_history)
+    given = [u for h in by_history.values() for u in h["given_up"]]
     return {"max_unit_failures": limit, "histories": len(by_history),
-            "given_up": sum(h["given_up"] for h in by_history.values()),
+            "given_up": len(given),
+            "given_up_with_transport_failure": sum(1 for u in given
+                                                   if u["transport_failed_calls"]),
             "units_with_failed_calls": sum(h["units_with_failed_calls"]
                                            for h in by_history.values()),
+            "transport_failed_extract_calls_not_attributed": unattributed,
+            "attribution": "history and unit first version (writer.json failures key); the "
+                           "extraction call records the unit's last version",
             "by_history": by_history}
 
 
 def postrun_counts(run_dir: Path) -> dict[str, Any]:
-    """What reading (26) asks of a run that writes, from its own records (module docstring)."""
+    """What reading (26) asks of a run that writes, from its own records (module docstring).
+    The verdict rests on the transport failures of write-side calls only; units given up and
+    invalid outputs are information (an invalid output is part of the procedure)."""
     rows = _jsonl(Path(run_dir) / "calls.jsonl")
     write = _side([r for r in rows if write_side(r)])
     read = _side([r for r in rows if not write_side(r)])
     write["at_read"] = sum(1 for r in rows if write_side(r) and r.get("trigger") == "read")
-    given_up = units_given_up(run_dir)
+    given_up = units_given_up(run_dir, rows)
     reasons = []
     if write["transport_failed_calls"]:
         reasons.append(f"{write['transport_failed_calls']} write-side call(s) failed all their "
                        "transport attempts")
-    if given_up and given_up["given_up"]:
-        reasons.append(f"{given_up['given_up']} unit(s) given up by the writer")
     run = _run_json(run_dir) or {}
     return {"reading": "D012 (26)", "run_id": run.get("run_id"), "status": run.get("status"),
+            "server_check": "passed before the run directory was created (servers in "
+                            f"{SIDECAR}; a failed check refuses the command)",
             "write_side": write, "units_given_up": given_up, "read_side": read,
             "infrastructure_failure": bool(reasons), "reasons": reasons}
 
@@ -742,7 +782,8 @@ def report_postrun(run_dir: Path) -> dict[str, Any]:
           f"{w['transport_failed_calls']} calls failed in transport, {w['invalid_outputs']} "
           f"invalid outputs, {w['at_read']} at read; units given up: "
           + ("no writer state" if g is None else f"{g['given_up']} (limit "
-             f"{g['max_unit_failures']})"))
+             f"{g['max_unit_failures']}; {g['given_up_with_transport_failure']} with a call "
+             f"failed in transport; information only)"))
     r = counts["read_side"]
     print(f"read side (not covered by reading 26): {r['calls']} calls, "
           f"{r['transport_failed_calls']} failed in transport, {r['invalid_outputs']} invalid "

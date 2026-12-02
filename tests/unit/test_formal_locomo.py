@@ -530,17 +530,46 @@ class PostRunCounts(unittest.TestCase):
         self.assertEqual(cut["write_side"]["transport_failed_by_kind"], {f"embed {EMBED}": 1})
         self.assertTrue(cut["infrastructure_failure"])
 
-    def test_a_unit_at_the_failure_limit_is_given_up(self):
+    def test_a_unit_given_up_without_a_transport_failure_is_no_infrastructure_failure(self):
+        rows = [row("extract", WRITER, "invalid_output"),
+                row("extract", WRITER, "invalid_output", history="conv-1")]
         with tempfile.TemporaryDirectory() as tmp:
             counts = fl.postrun_counts(self.run_dir(
-                tmp, [], failures={"conv-1": {"5": 1, "9": 2}, "conv-2": {}}))
+                tmp, rows, failures={"conv-1": {"5": 1, "9": 2}, "conv-2": {}}))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                fl.report_postrun(Path(tmp) / "E018" / "E018-20261202T000000Z-abcd")
         given = counts["units_given_up"]
-        self.assertEqual((given["given_up"], given["units_with_failed_calls"],
-                          given["by_history"]["conv-1"]["given_up"]), (1, 2, 1))
-        self.assertTrue(counts["infrastructure_failure"])
-        self.assertIn("1 unit(s) given up by the writer", counts["reasons"])
+        self.assertEqual((given["given_up"], given["given_up_with_transport_failure"],
+                          given["units_with_failed_calls"]), (1, 0, 2))
+        self.assertEqual(given["by_history"]["conv-1"]["given_up"],
+                         [{"first_version": 9, "failures": 2, "transport_failed_calls": 0}])
         self.assertEqual(given["max_unit_failures"],
                          load("configs/common/writer.yaml")["max_unit_failures"])
+        self.assertEqual(counts["write_side"]["invalid_outputs"], 2)
+        self.assertEqual((counts["infrastructure_failure"], counts["reasons"]), (False, []))
+        self.assertIn("infrastructure failure under D012 reading (26): no", out.getvalue())
+
+    def test_transport_failed_calls_are_attributed_to_the_units_given_up(self):
+        def exhausted(history, version):
+            return [row("extract", WRITER, "failed", a, history=history) | {"version": version}
+                    for a in (1, 2, 3)]
+
+        rows = [*exhausted("conv-1", 7),                  # unit 5 (last version 7)
+                *exhausted("conv-1", 12), *exhausted("conv-1", 12),     # unit 9, twice
+                *exhausted("conv-1", 3),                  # before every unit with failures
+                *exhausted("conv-3", 4)]                  # a history without writer state
+        with tempfile.TemporaryDirectory() as tmp:
+            counts = fl.postrun_counts(self.run_dir(
+                tmp, rows, failures={"conv-1": {"5": 1, "9": 2}}))
+        given = counts["units_given_up"]
+        self.assertEqual(given["by_history"]["conv-1"]["given_up"],
+                         [{"first_version": 9, "failures": 2, "transport_failed_calls": 2}])
+        self.assertEqual((given["given_up"], given["given_up_with_transport_failure"],
+                          given["transport_failed_extract_calls_not_attributed"]), (1, 1, 2))
+        self.assertEqual(counts["write_side"]["transport_failed_calls"], 5)
+        self.assertTrue(counts["infrastructure_failure"])
+        self.assertEqual(counts["reasons"],
+                         ["5 write-side call(s) failed all their transport attempts"])
 
     def test_read_side_calls_are_counted_apart_and_writer_work_at_read_is_write_side(self):
         rows = [row("plan", READER, trigger="read", read="q1"),
