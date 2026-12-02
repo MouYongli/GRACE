@@ -1,0 +1,181 @@
+# E019 · Formal run on LongMemEval-S, part B: the accuracy comparison (no hypothesis; protocol
+# docs/research/preregistration.md, sections 3, 4, 5, 6, 7, 8 and 11; experiment file
+# docs/work/experiments/E019-formal-longmemeval.md; scope of D012 Log decisions (29)-(31)).
+# Driver: `uv run python -m grace.cli.formal_longmemeval_b <command>`; it calls the development
+# drivers that produced the LongMemEval-S development evidence, unchanged:
+#   ingest          grace.eval.runner.harness.stages.run_ingest      (E007, E014: `drive.py --stage ingest`)
+#   read, run       grace.cli.reader_scale.run                       (E022, T037: stages `read` and `system`)
+#   judge           grace.cli.run.judge                              (blind judge, configs/judges/blind.yaml)
+#   official-judge  grace.cli.run.judge.run_judge with grace.eval.analysis.judging.official
+#                   (official LongMemEval judge, configs/judges/longmemeval-official.yaml; new
+#                   reporting code, D012 decision 30)
+#   judge-score     grace.cli.judge_score                            (registered judged metrics of
+#                   either judge: `judge-accuracy` or `official-judge-accuracy`)
+#   evidence-score  grace.cli.evidence_score                         (E013 evidence metrics)
+# Built from frozen files only (engine, model, judge configs, configs/common/budgets.yaml, the
+# benchmark binding configs/benchmarks/longmemeval-s.yaml, the readers and servers of the frozen
+# procedure config configs/experiments/T037-date-rendering.yaml), the planned additions of part A
+# (the list of the 277 histories) and the user decisions (29)-(31). One run per system, budget and
+# model setting, temperature 0, seed 0 (protocol section 7). Nothing here is chosen from a
+# held-out result.
+experiment: E019
+seed: 0
+run_worker: m02-E019          # run directories: runs/E019/artifacts/m02-E019/E019/<run-id>
+
+# The data of a formal run: the held-out split of the frozen benchmark binding, restricted to the
+# tested population of part A (the 277 histories of the three main-text strata; the same list
+# file and SHA-256 as configs/experiments/E019/natural-staleness.yaml). Every ingest and system
+# run covers exactly these histories, every read run sits on an ingest that holds exactly them.
+# Smoke runs read the development split `dev` of the same binding (never under runs/E019 except
+# `runs/E019/artifacts/<name>-dev`, which holds development runs only).
+benchmark:
+  name: longmemeval-s
+  config: configs/benchmarks/longmemeval-s.yaml
+  split: held-out
+  smoke_split: dev
+population:
+  histories: configs/experiments/E019/main-strata-histories.txt
+  histories_sha256: fa23af82c936dc4eec6ac307b67bdd4d874a1b60716b8ef4fb5779f983a31f33
+  expected: 277
+
+# Memory budgets of the answer prompt (configs/common/budgets.yaml, `answer.memory_levels`).
+# D012 decision (31): budget `full` is not run for the budgeted systems ("exceeds the window of
+# the run's model, not run"); full history is run at `full` only.
+budgets: [256, 512, 1024, full]
+
+# Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
+# The reader is the run's model: planning and answering of GRACE, the answering model and the
+# internal LLM of every baseline. The writer of GRACE is Qwen3-32B in both settings. Values of
+# configs/experiments/T037-date-rendering.yaml (`readers`, `servers`). The two long-context
+# models answer the full-history rows only (D012 decision 21); their servers are placed by the
+# integration owner, so they have no default URL: give --reader-url.
+readers:
+  qwen3-8b:
+    model: configs/models/qwen3-8b.yaml
+    base_url: http://localhost:8252/v1      # shared server (s00-super), no cached-token report
+  qwen3-32b:
+    model: configs/models/qwen3-32b.yaml
+    base_url: http://localhost:8253/v1      # shared server (s00-super), reports cached tokens
+  qwen3.5-27b:
+    model: configs/models/qwen3.5-27b.yaml
+    base_url: null
+  gemma-4-31b-it:
+    model: configs/models/gemma-4-31b-it.yaml
+    base_url: null
+servers:
+  writer: http://localhost:8253/v1          # GRACE writer_model (Qwen3-32B)
+  embed: http://localhost:8251/v1           # Qwen3-Embedding-0.6B
+
+# Histories processed in parallel. `read`: the value of every development read run (E014, E022,
+# T037: `--workers 2`). `ingest`: 8, the value of the part A ingest A-1 (natural-staleness.yaml)
+# and the larger value of the development ingests of LongMemEval-S (E007 ac51: 8, 8bf2: 6). The
+# workers have no effect on any history's inputs (each history has its own engine); server-side
+# batching and load can change outputs and failure rates. No command-line option changes them.
+workers:
+  ingest: 8
+  read: 2
+
+judge:
+  config: configs/judges/blind.yaml         # blind judge, config version 2 (protocol section 5)
+  workers: 16                               # the value of the judge runs of E022, T037 and E018
+official_judge:
+  config: configs/judges/longmemeval-official.yaml   # D012 decision (30): Azure OpenAI gpt-4.1-mini
+  workers: 8                                # parallel calls; the E001 comparison judge runs used 8
+  # Proxy counter for `input_tokens` of calls.jsonl (the remote model has no local tokenizer); the
+  # server's own counts are kept in judge-usage.jsonl and the spend is computed from them. The
+  # E001 comparison-judge runs used the same proxy.
+  proxy_counter: configs/models/qwen3-8b.yaml
+
+# Systems: GRACE and the baselines of protocol section 4, in the scope of D012 decision (31).
+# `readers`: the model settings the system is run in. `stage`:
+#   read    end-of-history reads from the snapshot of one ingest run (one read run per reader and
+#           budget). `ingest` says which ingest run a read sits on:
+#             part-a      the registered ingest A-1 of part A (`part_a` below): the writer pass of
+#                         the main configuration over the 277 histories. `grace` reads it, and so
+#                         does `grace-template` (its read-side variant; it changes only the read
+#                         side, as in E014 and E018; D012 decision 31).
+#             shared      one ingest run of this engine config for both model settings: the write
+#                         side calls only the writer (Qwen3-32B) and the embedding server. The
+#                         run's model is `shared_ingest_reader` (recorded, never called; the
+#                         driver checks the calls of the ingest run before a read uses it).
+#             per-reader  one ingest run per model setting: the write side calls the run's
+#                         model (the baseline's internal LLM, protocol section 3).
+#   system  ingestion and reading in one run (one run per reader and budget).
+# `engine_params` (full history only): D012 decision (29). The long-context runs use the window
+# of the long-context model; the frozen engine config keeps `window_tokens: 32768` (the window
+# of Qwen3-8B), which would cut each history to 31,744 tokens. The values below replace the two
+# keys of `params` for the run (recorded in resolved-config.yaml `engine` and in
+# formal-run.json); the frozen file is unchanged. Disclosed deviation from the frozen engine
+# block. window_tokens: the default window of both servers (262,144 = config_max_position_
+# embeddings of both model configs; the driver refuses a server whose max_model_len is smaller).
+# prompt_reserve_tokens: the value of the frozen file (1,024), kept. Checked with the E001 rule
+# (output reserve 256 + largest fixed prompt part + 64, rounded up to a multiple of 128) and each
+# model's own tokenizer on the 98 development reads of LongMemEval-S (E019 Log, 2026-12-02):
+# largest fixed part 544 (Qwen3.5-27B) and 546 (Gemma 4 31B IT) tokens against 525 (Qwen3-8B),
+# rule value 896 for all three; the frozen 1,024 (the rule over the development reads of every
+# benchmark, largest fixed part 592) covers both. Largest development answer prompt: 128,108
+# tokens (Qwen3.5-27B), far below the window.
+shared_ingest_reader: qwen3-8b
+part_a:
+  run: E019/artifacts/m01-E019/E019/E019-20261202T012058Z-66b4    # A-1, under runs_root
+  config: configs/experiments/E019/natural-staleness.yaml
+systems:
+  grace:                      # main configuration, on the ingest A-1
+    engine: configs/engines/grace.yaml
+    stage: read
+    ingest: part-a
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  grace-slots:
+    engine: configs/engines/grace-slots.yaml
+    stage: read
+    ingest: shared
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  grace-append-only:
+    engine: configs/engines/grace-append-only.yaml
+    stage: read
+    ingest: shared
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  grace-template:             # template serialisation at every read, on the ingest A-1
+    engine: configs/engines/grace-template.yaml
+    stage: read
+    ingest: part-a
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  rrf:
+    engine: configs/engines/rrf.yaml
+    stage: system
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  slot-table:
+    engine: configs/engines/slot-table.yaml
+    stage: read
+    ingest: per-reader
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  summary-reuse:
+    engine: configs/engines/summary-reuse.yaml
+    stage: read
+    ingest: per-reader
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  summary-rewrite:            # setting (b) only (D012 decision 31)
+    engine: configs/engines/summary-rewrite.yaml
+    stage: read
+    ingest: per-reader
+    readers: [qwen3-8b]
+    budgets: [256, 512, 1024]
+  mem0:
+    engine: configs/engines/mem0.yaml
+    stage: read
+    ingest: per-reader
+    readers: [qwen3-8b, qwen3-32b]
+    budgets: [256, 512, 1024]
+  full-history-cached:        # one run per long-context model (D012 decision 29)
+    engine: configs/engines/full-history-cached.yaml
+    stage: system
+    readers: [qwen3.5-27b, gemma-4-31b-it]
+    budgets: [full]
+    engine_params: {window_tokens: 262144, prompt_reserve_tokens: 1024}
