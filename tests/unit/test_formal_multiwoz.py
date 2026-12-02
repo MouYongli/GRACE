@@ -73,10 +73,16 @@ class ConfigIsBuiltFromFrozenFiles(unittest.TestCase):
         self.assertEqual(systems["overwrite"]["policy"], "overwrite")
         self.assertEqual(systems["never-write"]["policy"], "user-only")
 
-    def test_open_points_are_left_open(self):
-        self.assertIsNone(self.config["budgets"])
-        self.assertIsNone(self.config["analysis"]["bootstrap_seed"])
-        self.assertTrue(self.config["systems"]["guard-projection"]["open"])
+    def test_open_points_are_decided(self):
+        # Decided by the user 2026-12-02 (experiment file Log; D012 Log (33)).
+        self.assertEqual(self.config["budgets"], [1024])
+        self.assertEqual(self.config["analysis"]["bootstrap"], "ratio_bootstrap")
+        self.assertEqual(self.config["analysis"]["bootstrap_seed"], 20261129)
+        self.assertEqual(self.config["analysis"]["over_marking"], "not-run")
+        guard = self.config["systems"]["guard-projection"]
+        self.assertTrue(guard["supplement"])
+        self.assertNotIn("open", guard)
+        self.assertFalse([n for n, s in self.config["systems"].items() if s.get("open")])
 
     def test_the_data_is_the_frozen_held_out_split(self):
         bound = load(fm.BOUND_CONFIG)
@@ -108,14 +114,23 @@ class Pieces(unittest.TestCase):
         with self.assertRaises(fm.FormalRunError):
             fm.budget_for(self.config, direct, "256", smoke=True)
         self.assertEqual(fm.budget_for(self.config, grace, "512", smoke=True), "512")
-        with self.assertRaisesRegex(fm.FormalRunError, "open point"):
-            fm.budget_for(self.config, grace, "256", smoke=False)
         with self.assertRaises(fm.FormalRunError):
             fm.budget_for(self.config, grace, "300", smoke=True)
-        decided = {**self.config, "budgets": [256]}
-        self.assertEqual(fm.budget_for(decided, grace, "256", smoke=False), "256")
-        with self.assertRaises(fm.FormalRunError):
-            fm.budget_for(decided, grace, "1024", smoke=False)
+        self.assertEqual(fm.budget_for(self.config, grace, "1024", smoke=False), "1024")
+        for level in ("256", "512", "full"):
+            with self.assertRaisesRegex(fm.FormalRunError, "not one of the config"):
+                fm.budget_for(self.config, grace, level, smoke=False)
+        undecided = {**self.config, "budgets": None}
+        with self.assertRaisesRegex(fm.FormalRunError, "open point"):
+            fm.budget_for(undecided, grace, "1024", smoke=False)
+
+    def test_a_system_marked_open_is_refused(self):
+        fm.check_open(self.config, {"system": "guard-projection"})
+        systems = {**self.config["systems"],
+                   "guard-projection": {**self.config["systems"]["guard-projection"],
+                                        "open": True}}
+        with self.assertRaisesRegex(fm.FormalRunError, "open point"):
+            fm.check_open({**self.config, "systems": systems}, {"system": "guard-projection"})
 
     def test_smoke_root_is_outside_every_node(self):
         with tempfile.TemporaryDirectory() as tmp, \
@@ -461,8 +476,10 @@ class Driver(unittest.TestCase):
         self.assertEqual((ns.policy, Path(ns.upstream)), ("overwrite", rows))
         cell = json.loads((self.formal_dirs()[-1] / fm.SIDECAR).read_text())["cell"]
         self.assertEqual(cell, {"stage": "read", "system": "overwrite", "setting": "b"})
-        with self.assertRaisesRegex(fm.FormalRunError, "open point"):
-            self.main("project", "--system", "guard-projection", "--rows", str(rows))
+        code, out = self.main("project", "--system", "guard-projection", "--rows", str(rows))
+        self.assertEqual(code, 0, out)
+        _, ns, _ = self.calls[-1]
+        self.assertEqual((ns.policy, Path(ns.upstream)), ("guard", rows))
         with self.assertRaisesRegex(fm.FormalRunError, "kind"):
             self.main("project", "--system", "reactod", "--rows", str(rows))
 

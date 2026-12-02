@@ -14,9 +14,10 @@
 # - ReacTOD, the slot rows and their projections, and the score: `grace.cli.multiwoz` (T028)
 #   `reactod`, `rows`, `project` and `score`.
 #
-# Only values fixed by the protocol, the frozen files or the development procedure are set here.
-# What the protocol leaves open is `null` and listed under "Open points" of the experiment file;
-# a formal command that needs such a value refuses to run until it is set by a recorded decision.
+# Only values fixed by the protocol, the frozen files or the development procedure are set here,
+# and the values of the open points of the experiment file, decided by the user 2026-12-02 (E017
+# Log; D012 Log (33)). A formal command still refuses a value left `null` or a system marked
+# `open: true`; none is left.
 experiment: E017
 seed: 0                        # decoding seed of every call; temperature 0 (protocol section 3)
 run_worker: m01-E017           # formal run root: runs/E017/artifacts/m01-E017/E017/<run-id>
@@ -41,12 +42,17 @@ settings:
   b: {model: configs/models/qwen3-8b.yaml}
 writer: configs/models/qwen3-32b.yaml
 
-# Memory budgets of the budgeted engine systems. OPEN POINT 1 (experiment file): the protocol
-# lists 256, 512, 1,024 and full (configs/common/budgets.yaml) and tests no hypothesis on
-# MultiWOZ; E011 used 256 because at 1,024 the whole dialogue fits at every offer turn.
-budgets: null
+# Memory budgets of the budgeted engine systems (C1-C10). Open point 1, decided by the user
+# 2026-12-02: 1,024 only (the level at which the protocol tests accuracy hypotheses). The protocol
+# lists 256, 512, 1,024 and full (configs/common/budgets.yaml); 256, 512 and full are not run for
+# these systems and are reported as not run (a disclosed deviation, D012 Log (33)). Direct state
+# output keeps its own budget `full`.
+budgets: [1024]
 
-# Systems of the E017 row of protocol section 8.
+# Systems of the E017 row of protocol section 8. Decided by the user 2026-12-02: every system in
+# both model settings (open point 3); the state of every engine system is read out by the frozen
+# answer step, and no projection of the claim graph is run (open point 2); one run per cell, no
+# second labelled GRACE run as a writer-variance reference (open point 4).
 systems:
   # GRACE (main configuration) and the other seven arms of the 2 x 2 x 2 design of ablation B
   # (attribution guard x representation x time; plan 7.3 B), as in E011.
@@ -84,8 +90,10 @@ systems:
   overwrite:            {kind: projection, rows: slot-rows, policy: overwrite}   # deterministic overwrite
   never-write:          {kind: projection, rows: slot-rows, policy: user-only}   # system values are not written
   # The attribution guard as a projection over the same rows (D010: mechanism evidence on
-  # structured state). OPEN POINT 5: not in the E017 row of protocol section 8; no model cost.
-  guard-projection:     {kind: projection, rows: slot-rows, policy: guard, open: true}
+  # structured state); no model cost. Not in the E017 row of protocol section 8. Open point 5,
+  # decided by the user 2026-12-02: run in both settings as a supplement, labelled as such and
+  # reported with no verdict.
+  guard-projection:     {kind: projection, rows: slot-rows, policy: guard, supplement: true}
 
 # Operational (no effect on what is computed; accepted by the integration owner s01-integration
 # on 2026-12-02 in the review of PR #272): engine systems read the dialogues of one shard
@@ -99,8 +107,19 @@ workers: 16
 # the registered metrics of configs/common/scorers.yaml#multiwoz (jga and slot-f1 per annotation;
 # retained, choice_correct, paired_correct, paired_correct_conflict on 2.4-current-choice, with
 # the T006 values_match rule as primary and exact match as sensitivity) and the derived gold.
-# The paired comparisons, stale-value use and the per-turn over-marking need reporting code that
-# does not exist yet (experiment file, "Coverage of the reporting code").
+# The paired comparisons and stale-value use need reporting code that does not exist yet
+# (experiment file, "Coverage of the reporting code"). Decided by the user 2026-12-02:
 analysis:
   resamples: 10000
-  bootstrap_seed: null         # OPEN POINT 7
+  # Open point 7: the registered routine of protocol section 7 (`ratio_bootstrap` and `_quantile`
+  # of grace.eval.analysis.metrics.ablation_a: paired cluster bootstrap over dialogues,
+  # interpolated percentiles) with the registered seed, for every paired difference.
+  bootstrap: ratio_bootstrap
+  bootstrap_seed: 20261129
+  # Open point 6: stale-value use as defined in E011 (`ablation_b.mw_values`,
+  # `offer_overwrite|conflict=true`): on retention items whose original value conflicts with the
+  # offer, the predicted slot holds the offered value. Descriptive, not registered.
+  stale_value: e011-offer-overwrite-conflict
+  # Open point 8: over-marking on per-turn reads is not run and is reported as "not run" (a
+  # disclosed deviation from the E017 row of protocol section 8, D012 Log (33)).
+  over_marking: not-run
