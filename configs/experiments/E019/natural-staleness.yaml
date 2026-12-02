@@ -48,16 +48,18 @@ population:
 # `shards`: the sorted list is split into this many ingest runs (shard k holds the IDs at the
 # positions k-1, k-1+n, ...). 1: one ingest run holds all 277 histories, as the ingest of E016
 # holds all its sequences; a read run of part B takes one ingest run as its upstream. `workers`:
-# histories written side by side; the development ingest ran 8 + 6 workers on the shared writer
-# server. Shards and workers change the wall-clock only: every history is written by its own
-# engine.
+# histories written side by side, 8, the larger value of the two development ingests
+# (E007-20261128T174321Z-ac51: 8, -8bf2: 6, side by side on the shared writer server); a formal
+# ingest takes this value (the driver refuses --workers). Shards and workers have no effect on
+# any history's inputs: every history is written by its own engine. Server-side batching and
+# load can still change outputs and failure rates. Neither value is covered by any frozen file.
 ingest:
   engine: configs/engines/grace.yaml
   models:
     answer: configs/models/qwen3-8b.yaml
     writer: configs/models/qwen3-32b.yaml
   shards: 1
-  workers: 14
+  workers: 8
 
 # The template views as the main configuration keeps them (configs/views/default.yaml, frozen):
 # all six families, instantiation threshold 1, entity families admit any speaker

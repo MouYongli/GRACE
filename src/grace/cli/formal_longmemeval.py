@@ -52,7 +52,9 @@ committed files and with the SHA-256 the config records; `--write` writes the fi
 A formal run reads the held-out split of `configs/benchmarks/longmemeval-s.yaml` and is written
 under `runs/E019/`. Before anything is created, a formal command
 
-- refuses a worktree with uncommitted or untracked files;
+- refuses a worktree with uncommitted or untracked files, and a `--config` other than the
+  committed `configs/experiments/E019/natural-staleness.yaml` (its SHA-256 goes into
+  `formal-run.json`); a formal ingest takes the workers of the config (`--workers` is refused);
 - checks the two list files against the SHA-256 of the config, the list against the held-out
   IDs of the benchmark config, and the mapping against the list;
 - requires `--compute` for `ingest` (the reservation of `runs/compute.yaml`; the probe is CPU
@@ -60,17 +62,35 @@ under `runs/E019/`. Before anything is created, a formal command
 - lists the earlier runs of the same cell in the run root (ingest: the shard; probe: the one
   measurement) and refuses when one exists, unless `--another-attempt "<reason>"` is given. A
   run is repeated only after an infrastructure failure (protocol section 7); the first completed
-  run is the registered one. A run directory of the root without `formal-run.json` is an error;
+  run is the registered one, and an ingest that the post-run counts mark as an infrastructure
+  failure (below) is not registered. A run directory of the root without `formal-run.json` is
+  an error;
+- for `ingest`, asks every server the run names for its model list (`GET <url>/models`, no
+  model call): the run's model, the writer and the embedding server must each serve exactly the
+  `served_name` of `configs/models/qwen3-8b.yaml`, `configs/models/qwen3-32b.yaml` and the
+  `embedding` block of `configs/engines/grace.yaml`, and the writer's window (vLLM's
+  `max_model_len`) must be at least 32,768 tokens (D012 Log reading 26); the responses go into
+  `formal-run.json`;
 - for `probe`, checks every ingest run given: experiment E019, stage `ingest`, completed,
   committed code, the held-out data of the benchmark config, engine `configs/engines/grace.yaml`,
-  writer `configs/models/qwen3-32b.yaml`, not a smoke run; together they must hold exactly the
-  histories of the list, each once.
+  writer `configs/models/qwen3-32b.yaml`, not a smoke run, a run directory of the formal run root
+  and the first registered (completed, not an infrastructure failure) run of its cell; together
+  they must hold exactly the histories of the list, each once.
 
 Every formal run directory gets, when it is created, `formal-run.json` (the command, the cell,
-the compute reservation, the earlier attempts found, the reason of another attempt, the paths
-and SHA-256 of the two list files) and copies of the two list files (`longmemeval-histories.txt`,
-`longmemeval-sessions.json`), which are the files handed to the registered analysis. The harness
-records are not altered.
+the compute reservation, the config and its SHA-256, the workers, the earlier attempts found, the
+reason of another attempt, the paths and SHA-256 of the two list files, the server check) and
+copies of the two list files (`longmemeval-histories.txt`, `longmemeval-sessions.json`), which
+are the files handed to the registered analysis. The harness records are not altered.
+
+After an ingest returns, `formal-run-counts.json` is written next to `formal-run.json` and
+printed (D012 Log reading 26): the call records of `calls.jsonl` by model and status, the writer
+and embedding calls that failed all their transport attempts, the extraction units given up
+(`failures` of `snapshot/<history>/writer/writer.json` at or above the writer's
+`max_unit_failures`) and the invalid outputs. Only statuses and failure counts are read, no
+result. A transport-failed call or a unit given up makes the ingest an infrastructure failure:
+it is not registered, and the cell is run again with `--another-attempt`. Invalid outputs are
+part of the registered procedure and never a ground for a rerun.
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the frozen procedure config (E009), the run is written under `DIR`, which
@@ -92,6 +112,7 @@ import re
 import shlex
 import shutil
 import sys
+import urllib.request
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -101,7 +122,7 @@ import yaml
 
 from grace.cli import staleness
 from grace.config.paths import REPO_ROOT, shared_dir
-from grace.eval.runner.harness import rundir, stages
+from grace.eval.runner.harness import drive, rundir, stages
 from grace.eval.runner.harness.drive import ClientSettings
 
 EXPERIMENT = "E019"
@@ -112,6 +133,11 @@ SMOKE_SOURCE = "configs/experiments/E009-natural-staleness-distribution.yaml"
 BOUND_CONFIG = "configs/benchmarks/longmemeval-s.yaml"
 MAIN_STRATA = {"knowledge-update": 63, "temporal-reasoning": 107, "multi-session": 107}
 SIDECAR = "formal-run.json"
+COUNTS = "formal-run-counts.json"       # post-run counts of an ingest (D012 Log reading 26)
+# The writer server's window must hold the largest writer input of the development ingests
+# (12,752 tokens) plus the writer's `max_tokens` (12,288, configs/common/writer.yaml); 32,768 is
+# the native window of Qwen3-32B (configs/models/qwen3-32b.yaml) and the lower bound required.
+WRITER_WINDOW_MIN = 32_768
 SMOKE_FILE = "SMOKE.txt"
 HISTORIES_COPY = "longmemeval-histories.txt"
 SESSIONS_COPY = "longmemeval-sessions.json"
@@ -294,9 +320,25 @@ def run_root(config: Mapping[str, Any], smoke_root: Path | None) -> Path:
     return home / "artifacts" / config["run_worker"]
 
 
+def _counts(run_dir: Path) -> dict[str, Any] | None:
+    path = Path(run_dir) / COUNTS
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _registered(attempt: Mapping[str, Any]) -> bool:
+    """A completed run that the post-run counts do not mark as an infrastructure failure. An
+    ingest without counts is not registered; a probe has none."""
+    if attempt["status"] != "completed":
+        return False
+    if attempt["cell"].get("stage") != "ingest":
+        return True
+    return attempt["infrastructure_failure"] is False
+
+
 def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The runs of `cell` under the run root, oldest first: run ID, start, status, failure. The
-    cell of a run is the one its `formal-run.json` records."""
+    """The runs of `cell` under the run root, oldest first: run ID, start, status, failure and,
+    for an ingest, whether its post-run counts mark it as an infrastructure failure (None when
+    it has none). The cell of a run is the one its `formal-run.json` records."""
     found = []
     home = Path(root) / EXPERIMENT
     for run_dir in sorted(p for p in home.iterdir() if p.is_dir()) if home.is_dir() else []:
@@ -307,32 +349,39 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
         if json.loads(sidecar.read_text(encoding="utf-8")).get("cell") != dict(cell):
             continue
         run = _run_json(run_dir) or {}
+        counts = _counts(run_dir)
         found.append({"run_id": run.get("run_id", run_dir.name),
                       "started_at": run.get("started_at"), "status": run.get("status"),
-                      "failure": run.get("failure")})
+                      "failure": run.get("failure"), "cell": dict(cell),
+                      "infrastructure_failure": (counts or {}).get("infrastructure_failure")})
     return sorted(found, key=lambda a: (a["started_at"] or "", a["run_id"] or ""))
 
 
 def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
     for a in earlier:
+        infra = (" (infrastructure failure, D012 Log reading 26)"
+                 if a.get("infrastructure_failure") else "")
         print(f"earlier attempt: {a['run_id']} started {a['started_at']} status {a['status']}"
-              + (f" ({a['failure']})" if a.get("failure") else ""))
-    if any(a["status"] == "completed" for a in earlier) and not reason:
+              + (f" ({a['failure']})" if a.get("failure") else "") + infra)
+    if any(_registered(a) for a in earlier) and not reason:
         raise FormalRunError("a completed run of this cell exists; the first completed run is "
                              "the registered one. A further run needs --another-attempt "
                              "\"<reason>\" and is reported as additional")
     if earlier and not reason:
-        raise FormalRunError("earlier attempts of this cell exist and none completed; a rerun "
-                             "is allowed only after an infrastructure failure: pass "
+        raise FormalRunError("earlier attempts of this cell exist and none is registered; a "
+                             "rerun is allowed only after an infrastructure failure: pass "
                              "--another-attempt \"<reason>\"")
 
 
 def check_ingest_runs(ingests: Sequence[Path], config: Mapping[str, Any],
-                      histories: Sequence[str]) -> None:
+                      histories: Sequence[str], root: Path) -> None:
     """A formal probe takes formal ingest runs of E019 that together hold exactly the listed
-    histories, each once."""
+    histories, each once; each is a run directory of the formal run root `root` and the first
+    registered run of its cell (completed, not an infrastructure failure by its post-run
+    counts)."""
     bound = _yaml(REPO_ROOT / BOUND_CONFIG)
     expected = [(BENCHMARK, "held-out", bound["manifest_sha256"])]
+    home = (Path(root) / EXPERIMENT).resolve()
     held: list[str] = []
     for ingest in ingests:
         ingest = Path(ingest)
@@ -343,7 +392,26 @@ def check_ingest_runs(ingests: Sequence[Path], config: Mapping[str, Any],
         data = [(d.get("benchmark"), d.get("split"), d.get("manifest_sha256"))
                 for d in run.get("data") or []]
         writer = ((resolved.get("model") or {}).get("writer") or {}).get("model_config")
+        sidecar = (json.loads((ingest / SIDECAR).read_text(encoding="utf-8"))
+                   if (ingest / SIDECAR).is_file() else {})
+        cell = sidecar.get("cell") or {}
+        counts = _counts(ingest)
+        inside = ingest.resolve().parent == home
+        first: list[str] = []
+        if inside and cell.get("stage") == "ingest":
+            first = [a["run_id"] for a in attempts(root, cell) if _registered(a)][:1]
         problems = [name for name, ok in (
+            (f"not a run directory of the formal run root {home}", inside),
+            (f"the cell of its {SIDECAR} is not an ingest cell: {cell}",
+             cell.get("stage") == "ingest"),
+            (f"no {COUNTS}", counts is not None),
+            (f"an infrastructure failure by its {COUNTS} (D012 Log reading 26)",
+             counts is None or counts.get("infrastructure_failure") is False),
+            (f"not the first registered run of its cell, which is {first}: the first completed "
+             "run is the registered one",
+             not (inside and cell.get("stage") == "ingest") or first == [run.get("run_id")]),
+        ) if not ok]
+        problems += [name for name, ok in (
             ("a smoke run", not (ingest / SMOKE_FILE).exists()),
             (f"no {SIDECAR}", (ingest / SIDECAR).is_file()),
             (f"experiment is not {EXPERIMENT}", run.get("experiment") == EXPERIMENT),
@@ -366,6 +434,148 @@ def check_ingest_runs(ingests: Sequence[Path], config: Mapping[str, Any],
             f"the ingest runs hold {len(held)} histories; {len(set(histories) - set(held))} of "
             f"the {len(histories)} listed ones are missing and {len(set(held) - set(histories))} "
             "are not on the list")
+
+
+# ---------------------------------------------------------------------------------------------
+# Servers (before a formal ingest) and post-run counts (after it); D012 Log reading 26
+
+
+def served_models(base_url: str, timeout: float = 10.0) -> Any:
+    """The reply of an OpenAI-compatible server to `GET <base_url>/models`. Not a model call:
+    nothing is generated."""
+    with urllib.request.urlopen(base_url.rstrip("/") + "/models", timeout=timeout) as reply:
+        return json.loads(reply.read().decode("utf-8"))
+
+
+def ingest_endpoints(config: Mapping[str, Any], urls: Mapping[str, str]
+                     ) -> list[tuple[str, str, str]]:
+    """(role, base URL, served name) of every server an ingest names: the run's model (named,
+    no call), the writer and the embedding server of the engine."""
+    models = config["ingest"]["models"]
+    engine = _yaml(REPO_ROOT / config["ingest"]["engine"])
+    return [("run model", urls["base"], _yaml(REPO_ROOT / models["answer"])["served_name"]),
+            ("writer", urls["writer"], _yaml(REPO_ROOT / models["writer"])["served_name"]),
+            ("embedding", urls["embed"], engine["embedding"]["served_name"])]
+
+
+def check_servers(wanted: Sequence[tuple[str, str, str]]) -> list[dict[str, Any]]:
+    """Every server answers `GET /models` and serves exactly the expected name, and the writer's
+    window (`max_model_len`) is at least `WRITER_WINDOW_MIN`; otherwise the command is refused
+    before a run directory exists. Returns the replies, for `formal-run.json`."""
+    found, problems = [], []
+    for role, url, name in wanted:
+        try:
+            reply = served_models(url)
+        except (OSError, ValueError) as error:          # URLError is an OSError
+            problems.append(f"the {role} server at {url} does not answer ({error})")
+            continue
+        data = reply.get("data") if isinstance(reply, dict) else None
+        entries = [m for m in data or [] if isinstance(m, dict)]
+        ids = [m.get("id") for m in entries]
+        windows = [m.get("max_model_len") for m in entries]
+        if ids != [name]:
+            problems.append(f"the {role} server at {url} serves {ids}, not [{name!r}]")
+        elif role == "writer" and not (isinstance(windows[0], int)
+                                       and windows[0] >= WRITER_WINDOW_MIN):
+            problems.append(f"the writer server at {url} has max_model_len {windows[0]!r}; at "
+                            f"least {WRITER_WINDOW_MIN} is required")
+        found.append({"role": role, "base_url": url, "served_name": name, "served": ids,
+                      "max_model_len": windows, "reply": reply})
+    if problems:
+        raise FormalRunError("; ".join(problems))
+    return found
+
+
+def ingest_counts(run_dir: Path, config: Mapping[str, Any]) -> dict[str, Any]:
+    """The post-run counts of an ingest run (D012 Log reading 26), from the statuses of
+    `calls.jsonl` and the `failures` of the writer states only; no result is read.
+
+    A writer or embedding call failed all its transport attempts when a record of it has status
+    `failed` at the last attempt (`pipeline.transport_attempts` of configs/common/budgets.yaml).
+    A unit is given up when its count in `failures` reaches the writer's `max_unit_failures`;
+    the sum of `failures` is the number of writer calls that failed all attempts, as the
+    updater counts them. Either makes the run an infrastructure failure."""
+    run_dir = Path(run_dir)
+    engine = _yaml(REPO_ROOT / config["ingest"]["engine"])
+    writer = _yaml(REPO_ROOT / config["ingest"]["models"]["writer"])
+    labels = {f"{writer['hf_repo']}@{writer['revision']}": "writer",
+              f"{engine['embedding']['hf_repo']}@{engine['embedding']['revision']}":
+                  "embedding"}
+    last = int(drive.budgets()["pipeline"]["transport_attempts"])
+    limit = int(_yaml(REPO_ROOT / engine["params"]["writer"])["max_unit_failures"])
+    statuses: dict[str, Counter] = {}
+    exhausted: Counter = Counter()
+    calls = run_dir / "calls.jsonl"
+    if calls.is_file():
+        with calls.open(encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                record = json.loads(line)
+                model = record.get("model")
+                statuses.setdefault(model, Counter())[record.get("status")] += 1
+                if record.get("status") == "failed" and int(record.get("attempt", 0)) >= last:
+                    exhausted[labels.get(model, "other")] += 1
+    states = sorted(run_dir.glob("snapshot/*/writer/writer.json"))
+    unit_failures = [int(v) for p in states
+                     for v in (json.loads(p.read_text(encoding="utf-8")).get("failures")
+                               or {}).values()]
+    by_role = {role: dict(statuses.get(label, {})) for label, role in labels.items()}
+    other = {m: dict(c) for m, c in statuses.items() if m not in labels}
+    counts = {
+        "calls_jsonl": calls.is_file(), "writer_states": len(states),
+        "transport_attempts": last, "max_unit_failures": limit,
+        "records_by_role_and_status": by_role, "records_of_other_models": other,
+        "writer_transport_failed_records": by_role["writer"].get("failed", 0),
+        "writer_calls_failed_all_attempts": exhausted["writer"],
+        "writer_calls_failed_all_attempts_by_writer_state": sum(unit_failures),
+        "embedding_transport_failed_records": by_role["embedding"].get("failed", 0),
+        "embedding_calls_failed_all_attempts": exhausted["embedding"],
+        "other_calls_failed_all_attempts": exhausted["other"],
+        "units_given_up": sum(1 for v in unit_failures if v >= limit),
+        "writer_invalid_outputs": by_role["writer"].get("invalid_output", 0),
+    }
+    reasons = [f"{n} {text}" for n, text in (
+        (counts["writer_calls_failed_all_attempts"],
+         f"writer calls failed all {last} transport attempts"),
+        (counts["writer_calls_failed_all_attempts_by_writer_state"],
+         "writer calls failed all transport attempts by the writer states"),
+        (counts["embedding_calls_failed_all_attempts"],
+         f"embedding calls failed all {last} transport attempts"),
+        (counts["other_calls_failed_all_attempts"],
+         f"calls of other models failed all {last} transport attempts"),
+        (counts["units_given_up"], f"units given up after {limit} failed calls"),
+    ) if n]
+    status = (_run_json(run_dir) or {}).get("status")
+    counts.update({"run_status": status, "infrastructure_failure": bool(reasons),
+                   "infrastructure_failure_reasons": reasons,
+                   "registered": status == "completed" and not reasons})
+    return counts
+
+
+def print_counts(counts: Mapping[str, Any]) -> None:
+    print(f"post-run counts ({COUNTS}): writer records by status "
+          f"{json.dumps(counts['records_by_role_and_status']['writer'], sort_keys=True)}; "
+          f"embedding records by status "
+          f"{json.dumps(counts['records_by_role_and_status']['embedding'], sort_keys=True)}; "
+          f"records of other models {json.dumps(counts['records_of_other_models'])}")
+    print(f"writer calls failed in transport (records): "
+          f"{counts['writer_transport_failed_records']}; failed all attempts: "
+          f"{counts['writer_calls_failed_all_attempts']} (writer states: "
+          f"{counts['writer_calls_failed_all_attempts_by_writer_state']}); units given up: "
+          f"{counts['units_given_up']}; invalid outputs: {counts['writer_invalid_outputs']}; "
+          f"embedding calls failed all attempts: {counts['embedding_calls_failed_all_attempts']}")
+    if counts["infrastructure_failure"]:
+        print("INFRASTRUCTURE FAILURE under D012 Log reading 26: "
+              + "; ".join(counts["infrastructure_failure_reasons"])
+              + ". This ingest is not registered; remove the cause and run the cell again with "
+              "--another-attempt \"<reason>\".")
+    elif counts["run_status"] != "completed":
+        print(f"the run is {counts['run_status']}, not completed; it is not registered.")
+    else:
+        print("no infrastructure failure under D012 Log reading 26 (no call failed all its "
+              "transport attempts, no unit given up); invalid outputs are part of the "
+              "registered procedure.")
 
 
 @contextlib.contextmanager
@@ -472,6 +682,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.history or args.shard is None or args.backend != "client":
             raise FormalRunError("a formal ingest takes --shard, no --history and the client "
                                  "backend")
+        elif args.workers is not None:
+            raise FormalRunError("a formal ingest takes the workers of the config; --workers "
+                                 "is for smoke runs")
         if args.backend == "client" and not (args.base_url and args.embed_url
                                              and args.writer_url):
             raise FormalRunError("the client backend needs --base-url, --embed-url and "
@@ -482,6 +695,9 @@ def main(argv: list[str] | None = None) -> int:
         if code.dirty:
             raise FormalRunError("the worktree has uncommitted or untracked files; a formal "
                                  "run is made from committed code")
+        if Path(args.config).resolve() != CONFIG.resolve():
+            raise FormalRunError(f"{args.config}: a formal run reads the committed config "
+                                 f"{drive.repo_relative(CONFIG)} only")
         if compute is None:
             raise FormalRunError(f"a formal {args.command} needs --compute, the reservation of "
                                  "runs/compute.yaml it uses")
@@ -495,15 +711,27 @@ def main(argv: list[str] | None = None) -> int:
             cell = {"stage": "ingest", "engine_config": config["ingest"]["engine"],
                     "shard": f"{args.shard}/{shards}"}
         else:
-            check_ingest_runs(args.ingest, config, histories)
+            check_ingest_runs(args.ingest, config, histories, root)
             cell = {"stage": "probe", "measurement": "natural-staleness", "benchmark": BENCHMARK}
         earlier = attempts(root, cell)
         check_attempts(earlier, args.another_attempt)
+        servers = None
+        if args.command == "ingest":
+            servers = check_servers(ingest_endpoints(config, {
+                "base": args.base_url, "writer": args.writer_url, "embed": args.embed_url}))
+            for s in servers:
+                print(f"server check: {s['role']} at {s['base_url']} serves {s['served']}, "
+                      f"max_model_len {s['max_model_len']}")
         sidecar = {"experiment": EXPERIMENT, "command": line, "cell": cell, "compute": compute,
-                   "code_sha": code.sha, "earlier_attempts": earlier,
+                   "code_sha": code.sha,
+                   "config": {"path": drive.repo_relative(args.config),
+                              "sha256": _sha256(args.config)},
+                   "workers": (int(config["ingest"]["workers"]) if args.command == "ingest"
+                               else None),
+                   "servers": servers, "earlier_attempts": earlier,
                    "another_attempt_reason": args.another_attempt, "lists": lists_record,
                    "histories": len(history_ids) if history_ids is not None else len(histories)}
-    failure = None
+    failure, infrastructure = None, False
     with marked_run_dirs(smoke, sidecar, copies) as created:
         if args.command == "ingest":
             models = config["ingest"]["models"]
@@ -524,6 +752,11 @@ def main(argv: list[str] | None = None) -> int:
                 run_dir = created[-1]       # the harness recorded the failure before raising
                 written = _run_json(run_dir) or {}
                 status, failure = written.get("status"), written.get("failure")
+            counts = ingest_counts(run_dir, config)
+            (Path(run_dir) / COUNTS).write_text(json.dumps(counts, indent=2) + "\n",
+                                                encoding="utf-8")
+            print_counts(counts)
+            infrastructure = counts["infrastructure_failure"]
         else:
             with as_e019(config, root):
                 run_dir = staleness.measure(
@@ -534,8 +767,9 @@ def main(argv: list[str] | None = None) -> int:
             written = _run_json(run_dir) or {}
             status, failure = written.get("status"), written.get("failure")
     print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
+          + (" (infrastructure failure: not registered)" if infrastructure else "")
           + (" (smoke run, not a formal run)" if smoke else ""))
-    return 0 if status == "completed" else 1
+    return 0 if status == "completed" and not infrastructure else 1
 
 
 if __name__ == "__main__":

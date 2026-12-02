@@ -5,6 +5,7 @@ no run of a benchmark is made."""
 import contextlib
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +24,19 @@ from grace.eval.runner.harness.rundir import CodeState
 
 CLEAN = CodeState("c" * 40, False)
 URLS = ["--base-url", "http://b/v1", "--embed-url", "http://e/v1", "--writer-url", "http://w/v1"]
+WRITER = "Qwen/Qwen3-32B@9216db5781bf21249d130ec9da846c4624c16137"
+EMBED = "Qwen/Qwen3-Embedding-0.6B@97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+
+
+def models_reply(name: str, window: int) -> dict:
+    """The reply of vLLM to `GET /models` (a stand-in; no server is called)."""
+    return {"object": "list", "data": [{"id": name, "object": "model", "root": name,
+                                        "max_model_len": window, "owned_by": "vllm"}]}
+
+
+SERVED = {"http://b/v1": models_reply("Qwen/Qwen3-8B", 32768),
+          "http://e/v1": models_reply("Qwen/Qwen3-Embedding-0.6B", 32768),
+          "http://w/v1": models_reply("Qwen/Qwen3-32B", 40960)}
 
 
 def load(path: str) -> dict:
@@ -142,7 +156,8 @@ class Resolve(unittest.TestCase):
         for inside in (home, home / "artifacts" / "smoke"):
             with self.assertRaises(fl.FormalRunError):
                 fl.run_root(config(), inside)
-        self.assertEqual(fl.run_root(config(), Path("/tmp/x")), Path("/tmp/x").resolve())
+        outside = Path(self.enterContext(tempfile.TemporaryDirectory())) / "x"
+        self.assertEqual(fl.run_root(config(), outside), outside.resolve())
 
     def test_the_development_driver_is_restored(self):
         before = (staleness.load_experiment, staleness.run_root, dict(staleness.EXPERIMENTS))
@@ -165,6 +180,8 @@ class Driver(unittest.TestCase):
         self.runs = self.tmp / "runs"
         self.calls: list[dict] = []
         self.status = "completed"
+        self.fault: dict = {}                 # failed writer records and unit failures to write
+        self.served = dict(SERVED)
         for target, value in (("shared_dir", lambda name: self.runs),):
             patch = mock.patch.object(fl, target, value)
             patch.start()
@@ -184,6 +201,13 @@ class Driver(unittest.TestCase):
         four["ingest"]["shards"] = 4           # the driver with more than one shard
         self.config = self.tmp / "four-shards.yaml"
         self.config.write_text(yaml.safe_dump(four), encoding="utf-8")
+        self.committed = fl.CONFIG
+        patch = mock.patch.object(fl, "CONFIG", self.config)   # the pinned config of the tests
+        patch.start()
+        self.addCleanup(patch.stop)
+        patch = mock.patch.object(fl, "served_models", self.fake_served)
+        patch.start()
+        self.addCleanup(patch.stop)
         patch = mock.patch.object(staleness, "measure", self.fake_measure)
         patch.start()
         self.addCleanup(patch.stop)
@@ -201,10 +225,39 @@ class Driver(unittest.TestCase):
             "model": {"writer": {"model_config": "configs/models/qwen3-32b.yaml"}}}),
             encoding="utf-8")
 
+    def fake_served(self, url: str, timeout: float = 10.0):
+        reply = self.served[url]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def write_ledger(self, run_dir: Path, histories) -> None:
+        """Call records and writer states of the shape of a development ingest: per history one
+        writer call `ok`, one `invalid_output` and one embedding call; `self.fault` adds failed
+        writer attempts and unit failures."""
+        rows = []
+        for h in histories:
+            rows += [{"model": WRITER, "call_type": "extract", "status": "ok", "attempt": 1},
+                     {"model": WRITER, "call_type": "extract", "status": "invalid_output",
+                      "attempt": 1},
+                     {"model": EMBED, "call_type": "embed", "status": "ok", "attempt": 1}]
+            state = run_dir / "snapshot" / h / "writer" / "writer.json"
+            state.parent.mkdir(parents=True)
+            state.write_text(json.dumps({"history_id": h, "failures": {}}), encoding="utf-8")
+        rows += [{"model": WRITER, "call_type": "extract", "status": "failed", "attempt": a}
+                 for a in self.fault.get("writer_attempts", [])]
+        with (run_dir / "calls.jsonl").open("w", encoding="utf-8") as handle:
+            handle.writelines(json.dumps(r) + "\n" for r in rows)
+        if "unit_failures" in self.fault:
+            state = next(run_dir.glob("snapshot/*/writer/writer.json"))
+            state.write_text(json.dumps({"failures": self.fault["unit_failures"]}),
+                             encoding="utf-8")
+
     def fake_ingest(self, **kwargs):
         self.calls.append(kwargs)
         run_dir = rundir.create(kwargs["run_root"], kwargs["experiment"])
         self.write_run(run_dir, "ingest", kwargs["split"], kwargs["history_ids"])
+        self.write_ledger(run_dir, kwargs["history_ids"])
         return stages.StageRun(run_dir, run_dir.name, self.status, None, 0)
 
     def fake_measure(self, config_path, upstream, **kwargs):
@@ -256,15 +309,121 @@ class Driver(unittest.TestCase):
         self.assertEqual(rundir.file_sha256(run_dir / fl.SESSIONS_COPY),
                          population["sessions_sha256"])
         self.assertFalse((run_dir / fl.SMOKE_FILE).exists())
+        self.assertEqual(sidecar["config"], {"path": fl.drive.repo_relative(self.config),
+                                             "sha256": rundir.file_sha256(self.config)})
+        self.assertEqual(sidecar["workers"], 8)
+        self.assertEqual([(s["role"], s["served"], s["max_model_len"])
+                          for s in sidecar["servers"]],
+                         [("run model", ["Qwen/Qwen3-8B"], [32768]),
+                          ("writer", ["Qwen/Qwen3-32B"], [40960]),
+                          ("embedding", ["Qwen/Qwen3-Embedding-0.6B"], [32768])])
+        self.assertEqual(sidecar["servers"][1]["reply"], SERVED["http://w/v1"])
 
     def test_the_committed_config_is_one_ingest_run_of_all_histories(self):
-        self.config = fl.CONFIG
-        self.assertEqual(self.main("ingest", "--shard", "1", *URLS, "--compute", "x")[0], 0)
+        self.config = self.committed
+        with mock.patch.object(fl, "CONFIG", self.committed):
+            self.assertEqual(self.main("ingest", "--shard", "1", *URLS, "--compute", "x")[0], 0)
+            (run_dir,) = self.formal_dirs()
+            sidecar = json.loads((run_dir / fl.SIDECAR).read_text(encoding="utf-8"))
+            self.assertEqual((sidecar["cell"]["shard"], sidecar["histories"]), ("1/1", 277))
+            self.assertEqual(sidecar["config"], {
+                "path": "configs/experiments/E019/natural-staleness.yaml",
+                "sha256": rundir.file_sha256(self.committed)})
+            self.assertEqual(self.calls[0]["workers"], 8)
+            self.assertEqual(sidecar["workers"], 8)
+            self.assertEqual(self.main("probe", "--ingest", str(run_dir))[0], 0)
+
+    def test_a_formal_run_reads_the_committed_config_only(self):
+        other = self.tmp / "other.yaml"
+        other.write_text(self.config.read_text(encoding="utf-8"), encoding="utf-8")
+        self.config = other
+        for argv in (("ingest", "--shard", "1", *URLS, "--compute", "x"),
+                     ("probe", "--ingest", str(self.tmp))):
+            with self.subTest(argv[0]), self.assertRaisesRegex(fl.FormalRunError,
+                                                               "committed config"):
+                self.main(*argv)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.runs.exists())
+
+    def test_the_servers_are_checked_before_anything_is_created(self):
+        argv = ("ingest", "--shard", "1", *URLS, "--compute", "x")
+        cases = {
+            "the writer server at http://w/v1 serves \\['Qwen/Qwen3-8B'\\]":
+                {"http://w/v1": models_reply("Qwen/Qwen3-8B", 40960)},
+            "the embedding server at http://e/v1 does not answer":
+                {"http://e/v1": OSError("connection refused")},
+            "run model server at http://b/v1 serves \\[\\]": {"http://b/v1": {"data": []}},
+            "max_model_len 16384; at least 32768":
+                {"http://w/v1": models_reply("Qwen/Qwen3-32B", 16384)},
+            "serves \\['Qwen/Qwen3-32B', 'other'\\]": {"http://w/v1": {"data": [
+                {"id": "Qwen/Qwen3-32B", "max_model_len": 40960}, {"id": "other"}]}},
+        }
+        for message, change in cases.items():
+            self.served = {**SERVED, **change}
+            with self.subTest(message), self.assertRaisesRegex(fl.FormalRunError, message):
+                self.main(*argv)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.runs.exists())
+
+    def test_post_run_counts_of_a_clean_ingest(self):
+        code, out = self.main("ingest", "--shard", "1", *URLS, "--compute", "x")
+        self.assertEqual(code, 0)
         (run_dir,) = self.formal_dirs()
-        sidecar = json.loads((run_dir / fl.SIDECAR).read_text(encoding="utf-8"))
-        self.assertEqual((sidecar["cell"]["shard"], sidecar["histories"]), ("1/1", 277))
-        self.assertEqual(self.calls[0]["workers"], 14)
-        self.assertEqual(self.main("probe", "--ingest", str(run_dir))[0], 0)
+        counts = json.loads((run_dir / fl.COUNTS).read_text(encoding="utf-8"))
+        self.assertEqual(counts["records_by_role_and_status"]["writer"],
+                         {"ok": 70, "invalid_output": 70})
+        self.assertEqual(counts["records_by_role_and_status"]["embedding"], {"ok": 70})
+        self.assertEqual((counts["writer_invalid_outputs"], counts["units_given_up"],
+                          counts["writer_calls_failed_all_attempts"],
+                          counts["infrastructure_failure"], counts["registered"]),
+                         (70, 0, 0, False, True))
+        self.assertIn("no infrastructure failure under D012 Log reading 26", out)
+
+    def test_a_retried_transport_failure_is_not_an_infrastructure_failure(self):
+        self.fault = {"writer_attempts": [1, 2]}
+        code, out = self.main("ingest", "--shard", "1", *URLS, "--compute", "x")
+        self.assertEqual(code, 0)
+        counts = json.loads((self.formal_dirs()[0] / fl.COUNTS).read_text(encoding="utf-8"))
+        self.assertEqual((counts["writer_transport_failed_records"],
+                          counts["writer_calls_failed_all_attempts"],
+                          counts["infrastructure_failure"]), (2, 0, False))
+
+    def test_a_unit_given_up_is_an_infrastructure_failure_and_is_not_registered(self):
+        argv = ("ingest", "--shard", "1", *URLS, "--compute", "x")
+        self.fault = {"writer_attempts": [1, 2, 3, 1, 2, 3], "unit_failures": {"5": 2}}
+        code, out = self.main(*argv)
+        self.assertEqual(code, 1)
+        self.assertIn("INFRASTRUCTURE FAILURE under D012 Log reading 26", out)
+        self.assertIn("infrastructure failure: not registered", out)
+        first = self.formal_dirs()[0]
+        counts = json.loads((first / fl.COUNTS).read_text(encoding="utf-8"))
+        self.assertEqual((counts["writer_calls_failed_all_attempts"],
+                          counts["writer_calls_failed_all_attempts_by_writer_state"],
+                          counts["units_given_up"], counts["registered"]), (2, 2, 1, False))
+        with self.assertRaisesRegex(fl.FormalRunError, "none is registered"):
+            self.main(*argv)
+        self.fault = {}
+        self.assertEqual(self.main(*argv, "--another-attempt", "writer server lost")[0], 0)
+        ingests = self.ingest_rest()
+        second = self.formal_dirs()[1]
+        flags = [a for d in [first, *ingests] for a in ("--ingest", str(d))]
+        with self.assertRaisesRegex(fl.FormalRunError, "an infrastructure failure by its"):
+            self.main("probe", *flags)
+        flags = [a for d in [second, *ingests] for a in ("--ingest", str(d))]
+        self.assertEqual(self.main("probe", *flags)[0], 0)
+
+    def ingest_rest(self) -> list[Path]:
+        """Shards 2 to 4, after shard 1 was run by the test."""
+        before = set(self.formal_dirs())
+        for shard in range(2, 5):
+            self.assertEqual(self.main("ingest", "--shard", str(shard), *URLS,
+                                       "--compute", "x")[0], 0)
+        return sorted(set(self.formal_dirs()) - before)
+
+    def test_workers_are_those_of_the_config(self):
+        with self.assertRaisesRegex(fl.FormalRunError, "workers of the config"):
+            self.main("ingest", "--shard", "1", *URLS, "--compute", "x", "--workers", "14")
+        self.assertFalse(self.runs.exists())
 
     def test_formal_refusals_create_nothing(self):
         cases = {
@@ -289,7 +448,7 @@ class Driver(unittest.TestCase):
         argv = ("ingest", "--shard", "1", *URLS, "--compute", "x")
         self.status = "failed"
         self.assertEqual(self.main(*argv)[0], 1)
-        with self.assertRaisesRegex(fl.FormalRunError, "none completed"):
+        with self.assertRaisesRegex(fl.FormalRunError, "none is registered"):
             self.main(*argv)
         self.status = "completed"
         code, out = self.main(*argv, "--another-attempt", "server lost (infrastructure)")
@@ -363,6 +522,30 @@ class Driver(unittest.TestCase):
                 (first / name).write_text(saved, encoding="utf-8")
         (first / fl.SMOKE_FILE).write_text("x", encoding="utf-8")
         with self.assertRaisesRegex(fl.FormalRunError, "a smoke run"):
+            self.main("probe", *flags)
+        (first / fl.SMOKE_FILE).unlink()
+        (first / fl.COUNTS).rename(self.tmp / "counts")
+        with self.assertRaisesRegex(fl.FormalRunError, "no formal-run-counts.json"):
+            self.main("probe", *flags)
+        (self.tmp / "counts").rename(first / fl.COUNTS)
+        elsewhere = self.tmp / "elsewhere" / first.name
+        shutil.copytree(first, elsewhere)
+        with self.assertRaisesRegex(fl.FormalRunError, "not a run directory of the formal run"):
+            self.main("probe", "--ingest", str(elsewhere), *flags[2:])
+        self.assertEqual(self.main("probe", *flags)[0], 0)
+
+    def test_formal_probe_takes_the_first_registered_run_of_a_cell(self):
+        ingests = self.ingest_all()
+        code, _ = self.main("ingest", "--shard", "1", *URLS, "--compute", "x",
+                            "--another-attempt", "additional run")
+        self.assertEqual(code, 0)
+        additional = self.formal_dirs()[-1]
+        sidecar = json.loads((additional / fl.SIDECAR).read_text(encoding="utf-8"))
+        self.assertEqual(sidecar["cell"], json.loads(
+            (ingests[0] / fl.SIDECAR).read_text(encoding="utf-8"))["cell"])
+        flags = [a for d in [additional, *ingests[1:]] for a in ("--ingest", str(d))]
+        with self.assertRaisesRegex(fl.FormalRunError, "not the first registered run of its "
+                                    f"cell, which is \\['{ingests[0].name}'\\]"):
             self.main("probe", *flags)
 
     def test_smoke_runs_are_marked_and_read_development_data(self):
