@@ -61,9 +61,14 @@ class ConfigIsBuiltFromFrozenFiles(unittest.TestCase):
 
     def test_the_systems_of_the_protocol_row(self):
         systems = self.config["systems"]
-        self.assertEqual(systems["direct-state"],
-                         {"kind": "engine", "engine": "configs/engines/full-history-cached.yaml",
-                          "budget": "full"})
+        direct = dict(systems["direct-state"])
+        serving = direct.pop("serving")
+        self.assertEqual(direct, {"kind": "engine", "budget": "full",
+                                  "engine": "configs/engines/full-history-cached.yaml"})
+        self.assertEqual((serving["prefix_caching"], serving["prompt_tokens_details"]),
+                         (True, True))
+        launcher = (REPO_ROOT / "scripts/serve-model.sh").read_text(encoding="utf-8")
+        self.assertTrue(all(a in launcher for a in serving["chat_args"]))
         self.assertEqual(systems["reactod"]["kind"], "reactod")
         self.assertEqual(systems["overwrite"]["policy"], "overwrite")
         self.assertEqual(systems["never-write"]["policy"], "user-only")
@@ -136,11 +141,99 @@ class Pieces(unittest.TestCase):
                          [("run model", "http://run/v1", QWEN8),
                           ("writer", "http://writer/v1", QWEN32),
                           ("embedding", "http://embed/v1", EMBED)])
-        args.system, args.setting = "direct-state", "a"
-        self.assertEqual(fm.endpoints(args, self.config), [("run model", "http://run/v1", QWEN32)])
         args.system, args.writer_url = "slots-guard-bi", None
         with self.assertRaisesRegex(fm.FormalRunError, "writer-url"):
             fm.endpoints(args, self.config)
+        # Setting (a): the writer is the run's model and is called at --base-url.
+        args.setting = "a"
+        self.assertEqual(fm.endpoints(args, self.config),
+                         [("run model", "http://run/v1", QWEN32),
+                          ("writer", "http://run/v1", QWEN32),
+                          ("embedding", "http://embed/v1", EMBED)])
+        args.writer_url = "http://writer/v1"
+        with self.assertRaisesRegex(fm.FormalRunError, "omit --writer-url"):
+            fm.endpoints(args, self.config)
+        args.system = "direct-state"
+        with self.assertRaisesRegex(fm.FormalRunError, "has no writer"):
+            fm.endpoints(args, self.config)
+        args.writer_url = None
+        self.assertEqual(fm.endpoints(args, self.config), [("run model", "http://run/v1", QWEN32)])
+
+    def test_direct_state_records_its_serving_condition(self):
+        args = SimpleNamespace(command="system", system="direct-state", setting="b",
+                               base_url="http://run/v1", writer_url=None, embed_url=None)
+        info = fm.client_settings(args, self.config).model_info()
+        self.assertEqual(info["serving"], self.config["systems"]["direct-state"]["serving"])
+        args.system, args.writer_url = "grace", "http://writer/v1"
+        self.assertNotIn("serving", fm.client_settings(args, self.config).model_info())
+
+
+class PostRunCounts(unittest.TestCase):
+    """D012 readings (26) and (32), as the E019 part B driver counts them."""
+
+    @staticmethod
+    def run_dir(tmp, rows, serving=None) -> Path:
+        run_dir = Path(tmp) / "E017" / "E017-20261203T000000Z-abcd"
+        run_dir.mkdir(parents=True)
+        (run_dir / "run.json").write_text(json.dumps({"run_id": run_dir.name,
+                                                      "status": "completed"}))
+        model = {"serving": serving} if serving else {}
+        (run_dir / "resolved-config.yaml").write_text(yaml.safe_dump({"engine": {},
+                                                                      "model": model}))
+        (run_dir / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return run_dir
+
+    @staticmethod
+    def row(call_type, status, attempt=1, cached=0):
+        return {"history_id": "h", "read_id": "q", "call_type": call_type, "trigger": "read",
+                "category": {"answer": "A", "plan": "U", "reactod": "A"}[call_type],
+                "model": "m", "attempt": attempt, "status": status,
+                "cached_input_tokens": cached}
+
+    def test_an_exhausted_read_side_call_fails_a_system_run_only(self):
+        failed = [self.row("answer", "failed", a) for a in (1, 2, 3)]
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, failed)
+            counts = fm.postrun_counts(run_dir, "system")
+            self.assertTrue(counts["infrastructure_failure"])
+            self.assertIn("reading 32", counts["reasons"][-1])
+            self.assertEqual(counts["reading"], "D012 (26) and (32)")
+            ingest = fm.postrun_counts(run_dir, "ingest")
+            self.assertFalse(ingest["infrastructure_failure"])
+            self.assertEqual(ingest["reading"], "D012 (26)")
+
+    def test_invalid_outputs_and_retried_calls_are_no_failure(self):
+        rows = [self.row("plan", "invalid_output"), self.row("answer", "failed", 1),
+                self.row("answer", "ok", 2, cached=512)]
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, rows)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                counts = fm.report_postrun(run_dir, "system")
+            self.assertFalse(counts["infrastructure_failure"])
+            self.assertEqual(counts["cached_input_tokens"], 512)
+            self.assertIn("(26) and (32): no", out.getvalue())
+            self.assertEqual(json.loads((run_dir / fm.POSTRUN).read_text()), counts)
+
+    def test_a_server_without_cached_token_reports_is_flagged(self):
+        serving = {"prefix_caching": True, "prompt_tokens_details": True}
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, [self.row("answer", "ok")], serving)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                fm.check_serving(run_dir, fm.postrun_counts(run_dir, "system"))
+            self.assertIn("report none", out.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                fm.check_serving(run_dir, {"cached_input_tokens": 10})
+            self.assertEqual(out.getvalue(), "")
+
+    def test_a_completed_attempt_without_counts_is_refused(self):
+        attempt = {"run_id": "E017-1", "started_at": None, "status": "completed",
+                   "failure": None, "cell": {"stage": "system"}, "infrastructure_failure": None}
+        with contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(fm.FormalRunError, "postrun --run"):
+            fm.check_attempts([attempt], "server fault")
+        with contextlib.redirect_stdout(io.StringIO()):
+            fm.check_attempts([{**attempt, "infrastructure_failure": True}], "server fault")
+            fm.check_attempts([{**attempt, "cell": {"stage": "read"}}], "again")
 
 
 class Driver(unittest.TestCase):
@@ -154,6 +247,7 @@ class Driver(unittest.TestCase):
         self.calls: list[tuple[str, object]] = []
         self.status = "completed"
         self.write_failed = 0               # write-side calls that failed every attempt
+        self.read_failed = 0                # read-side calls that failed every attempt
         config = load("configs/experiments/E017/multiwoz.yaml")
         config.update(budgets=[256], shards=2)
         config["benchmark"]["expected"]["histories"] = len(IDS)
@@ -197,6 +291,10 @@ class Driver(unittest.TestCase):
         for i in range(self.write_failed):
             rows += [{"category": "W", "call_type": "extract", "status": "failed", "attempt": a,
                       "model": "w", "history_id": f"h{i}"} for a in (1, 2, 3)]
+        for i in range(self.read_failed if stage == "system" else 0):
+            rows += [{"category": "A", "call_type": "answer", "status": "failed", "attempt": a,
+                      "trigger": "read", "model": "r", "history_id": f"h{i}", "read_id": "q"}
+                     for a in (1, 2, 3)]
         (run_dir / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
                                              encoding="utf-8")
 
@@ -274,6 +372,33 @@ class Driver(unittest.TestCase):
             self.main("system", "--system", "grace", "--setting", "b", "--budget", "256",
                       "--shard", "1", *ENGINE_URLS, "--compute", "gpu 3")
 
+    def test_an_exhausted_read_side_call_is_an_infrastructure_failure(self):
+        self.read_failed = 1
+        code, out = self.main("system", "--system", "grace", "--setting", "b", "--budget", "256",
+                              "--shard", "1", *ENGINE_URLS, "--compute", "gpu 3")
+        self.assertEqual(code, 1)
+        self.assertIn("reading 32", out)
+        (run,) = self.formal_dirs()
+        self.assertTrue(json.loads((run / fm.POSTRUN).read_text())["infrastructure_failure"])
+        # The slot rows (stage ingest) stay under reading (26).
+        code, out = self.main("rows", "--setting", "b", "--base-url", "http://run/v1",
+                              "--compute", "gpu 3")
+        self.assertEqual(code, 0, out)
+
+    def test_postrun_command_and_a_run_without_counts(self):
+        self.run_shards()
+        d1 = self.formal_dirs()[0]
+        (d1 / fm.POSTRUN).unlink()
+        with self.assertRaisesRegex(fm.FormalRunError, "postrun --run"):
+            self.main("system", "--system", "grace", "--setting", "b", "--budget", "256",
+                      "--shard", "1", *ENGINE_URLS, "--compute", "gpu 3",
+                      "--another-attempt", "x")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(fm.main(["postrun", "--run", str(d1)]), 0)
+        self.assertIn("(26) and (32): no", out.getvalue())
+        self.assertTrue((d1 / fm.POSTRUN).is_file())
+
     def test_formal_refusals_create_nothing(self):
         base = ("system", "--system", "grace", "--setting", "b", "--budget", "256", "--shard",
                 "1", *ENGINE_URLS)
@@ -285,8 +410,11 @@ class Driver(unittest.TestCase):
                                       "--compute", "c"),
             "takes --shard": ("system", "--system", "grace", "--setting", "b", "--budget", "256",
                               *ENGINE_URLS, "--compute", "c"),
+            "omit --writer-url": ("system", "--system", "grace", "--setting", "a", "--budget",
+                                  "256", "--shard", "1", *ENGINE_URLS, "--compute", "c"),
             "serves": ("system", "--system", "grace", "--setting", "a", "--budget", "256",
-                       "--shard", "1", *ENGINE_URLS, "--compute", "c"),
+                       "--shard", "1", "--base-url", "http://run/v1", "--embed-url",
+                       "http://embed/v1", "--compute", "c"),
             "base-url": ("reactod", "--setting", "b", "--compute", "c"),
         }
         for message, argv in cases.items():

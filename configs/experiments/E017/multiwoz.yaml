@@ -63,7 +63,18 @@ systems:
   tagged:               {kind: engine, engine: configs/engines/rrf-tagged.yaml,               arm: tagged}
   rrf:                  {kind: engine, engine: configs/engines/rrf.yaml,                      arm: rrf}
   # Direct state output by the answering LLM over the whole dialogue (E001 full-cached, T028).
-  direct-state:         {kind: engine, engine: configs/engines/full-history-cached.yaml, budget: full}
+  # Its serving condition is recorded in resolved-config.yaml (model.serving), as grace.cli.pilot
+  # records E001's: a server started by scripts/serve-model.sh, which enables prefix caching and
+  # reports cached prompt tokens (the cost record; the answers do not depend on it).
+  direct-state:
+    kind: engine
+    engine: configs/engines/full-history-cached.yaml
+    budget: full
+    serving:
+      server: vLLM (envs/serve, scripts/serve-model.sh)
+      prefix_caching: true
+      prompt_tokens_details: true
+      chat_args: [--enable-prefix-caching, --enable-prompt-tokens-details]
   # ReacTOD reproduced (prompt reactod, src/grace/eval/engines/baselines/multiwoz_reactod.py).
   reactod:              {kind: reactod}
   # The slot rows of T028 (one extraction call per message, prompt extract-slots), the ingest
@@ -76,7 +87,8 @@ systems:
   # structured state). OPEN POINT 5: not in the E017 row of protocol section 8; no model cost.
   guard-projection:     {kind: projection, rows: slot-rows, policy: guard, open: true}
 
-# Operational (no effect on what is computed): engine systems read the dialogues of one shard
+# Operational (no effect on what is computed; accepted by the integration owner s01-integration
+# on 2026-12-02 in the review of PR #272): engine systems read the dialogues of one shard
 # sequentially, so a cell is split into shards (k of n holds the sorted dialogue IDs at positions
 # k-1, k-1+n, ...) and scored as one cell; ReacTOD and the slot rows run dialogues in parallel
 # threads inside one run.

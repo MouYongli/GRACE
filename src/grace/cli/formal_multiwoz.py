@@ -2,13 +2,14 @@
 
     uv run python -m grace.cli.formal_multiwoz system --system grace --setting b --budget 256 \\
         --shard 1 --base-url <run's model> --writer-url <Qwen3-32B> --embed-url <embeddings> \\
-        --compute "<reservation>"
+        --compute "<reservation>"           # setting (a): no --writer-url (the run's model)
     uv run python -m grace.cli.formal_multiwoz reactod --setting b --base-url <run's model> \\
         --compute "<reservation>"
     uv run python -m grace.cli.formal_multiwoz rows --setting b --base-url <run's model> \\
         --compute "<reservation>"
     uv run python -m grace.cli.formal_multiwoz project --system overwrite --rows <rows run>
     uv run python -m grace.cli.formal_multiwoz score --run <run> [--run <run> ...]
+    uv run python -m grace.cli.formal_multiwoz postrun --run <run>
 
 An entry point only: it adds no measurement. Every command calls the function that produced the
 MultiWOZ development evidence, with the E017 config `configs/experiments/E017/multiwoz.yaml`:
@@ -57,25 +58,48 @@ loader checks the manifests and the record counts) and is written under
   1,000 dialogues;
 - lists the earlier runs of the same cell in the run root and refuses when there is one, unless
   `--another-attempt "<reason>"` is given. A run is repeated only after an infrastructure
-  failure (protocol section 7; D012 Log reading 26); the first registered run is the one that
-  counts. A run directory of the root without `formal-run.json` is an error;
+  failure (protocol section 7; D012 Log readings 26 and 32); the first registered run is the
+  one that counts. A run directory of the root without `formal-run.json` is an error;
+- refuses a run of a cell while a completed earlier attempt of a command that calls a model
+  has no `formal-postrun.json` (write it with `postrun --run <run dir>`), as the E019 part B
+  driver does;
 - for a command that calls a server (also in smoke mode, unless `--fake-backend`): asks every
   endpoint it will use (the run's model; the writer and the embedding server of an engine that
   has them) for its model list (`GET <base_url>/models`, no model call) and refuses unless each
-  answers and serves the expected name.
+  answers and serves the expected name. The writer endpoint is the one the harness will call
+  (`ClientSettings.writer_info`): in setting (a) the writer Qwen3-32B is the run's model and is
+  reached at `--base-url`, so `--writer-url` is refused there; in setting (b) it is required.
 
 Every formal run directory gets `formal-run.json` when it is created: the command, the cell,
 the config and its SHA-256, the compute reservation, the servers found, the earlier attempts and
 the reason of another attempt. The harness records are not altered.
 
-After a command that calls a model returns, the post-run counts of D012 Log reading (26) are
-written to `formal-postrun.json` next to the sidecar and printed (`grace.cli.formal_locomo.
-postrun_counts`, from the run's own records; no result is read): the write-side calls (the GRACE
-writer, the slot-row extractor, embeddings of a write) whose every transport attempt failed, the
-invalid outputs, the units the GRACE writer gave up, and the read-side calls alongside. A run is
-an infrastructure failure if and only if a write-side call failed all its transport attempts;
-it is not registered and is rerun with the attempt listed. Invalid outputs are part of the
-registered procedure.
+After a command that calls a model returns, the post-run counts are written to
+`formal-postrun.json` next to the sidecar and printed (`postrun_counts`, from the run's own
+records; no result is read). They are the counts of the E019 part B driver
+(`grace.cli.formal_longmemeval_b.postrun_counts`), by stage:
+
+- D012 Log reading (26), every run that calls a model: a write-side call (the GRACE writer, the
+  slot-row extractor, embeddings of a write) that failed all its transport attempts makes the
+  run an infrastructure failure;
+- D012 Log reading (32), every system run (the engine systems, direct state output, ReacTOD; no
+  E017 run exists before that reading): a read-side call (planning, repair, answering, embedding
+  at read, a ReacTOD call) that failed all its transport attempts does too. In the harness such
+  a call does not stop the read (the planner takes its fallback demand, an answer becomes an
+  `invalid` prediction), so without this count the run would complete and be registered. The
+  slot rows (`rows`, stage `ingest`) make write-side calls only and stay under reading (26).
+
+An infrastructure failure is not registered and is rerun with the attempt listed
+(`--another-attempt`). Invalid outputs are part of the registered procedure. The units the
+GRACE writer gave up are information. `postrun --run <run dir>` writes the counts of an existing
+run (for example one whose process ended before they were written).
+
+A direct state output run records the serving condition the config requires (`serving` of the
+system: prefix caching, cached prompt tokens reported; `scripts/serve-model.sh` starts every
+server with both) in `resolved-config.yaml` (`model.serving`), as `grace.cli.pilot` does for
+E001; its post-run counts also give the cached input tokens the server reported, and a run in
+which the server reported none is flagged (the cost record would then be incomplete; the
+answers do not depend on it).
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 config's `smoke_split`, the run is written under `DIR`, which must lie outside the run
@@ -311,12 +335,66 @@ def _postrun(run_dir: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
+COUNTED_STAGES = ("ingest", "system")                  # the stages of a command calling a model
+
+
+def postrun_counts(run_dir: Path, stage: str) -> dict[str, Any]:
+    """The post-run counts of an E017 run (module docstring), as the E019 part B driver
+    (`grace.cli.formal_longmemeval_b.postrun_counts`) takes them: those of D012 reading (26)
+    (`formal_locomo.postrun_counts`) and, for a system run, D012 reading (32): a read-side call
+    that failed all its transport attempts also makes the run an infrastructure failure. No E017
+    run exists before reading (32), so it applies to every system run of this driver. The cached
+    input tokens of the run are given as information."""
+    counts = formal_locomo.postrun_counts(run_dir)
+    counts["reading"] = "D012 (26) and (32)" if stage == "system" else "D012 (26)"
+    read = counts["read_side"]["transport_failed_calls"]
+    if stage == "system" and read:
+        counts["reasons"].append(f"{read} read-side call(s) failed all their transport "
+                                 "attempts (D012 reading 32)")
+        counts["infrastructure_failure"] = True
+    path = Path(run_dir) / "calls.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()] if path.is_file() else []
+    counts["cached_input_tokens"] = sum(int(r.get("cached_input_tokens") or 0) for r in rows)
+    return counts
+
+
+def report_postrun(run_dir: Path, stage: str) -> dict[str, Any]:
+    """Write `formal-postrun.json` and print the counts and the verdict."""
+    counts = postrun_counts(run_dir, stage)
+    (Path(run_dir) / POSTRUN).write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
+    w, r, g = counts["write_side"], counts["read_side"], counts["units_given_up"]
+    print(f"write side: {w['calls']} calls, {w['failed_attempts']} failed attempts, "
+          f"{w['transport_failed_calls']} calls failed in transport, {w['invalid_outputs']} "
+          f"invalid outputs; units given up: "
+          + ("no writer state" if g is None else f"{g['given_up']} (information only)"))
+    print(f"read side: {r['calls']} calls, {r['failed_attempts']} failed attempts, "
+          f"{r['transport_failed_calls']} calls failed in transport, {r['invalid_outputs']} "
+          f"invalid outputs; cached input tokens reported: {counts['cached_input_tokens']}")
+    print(f"infrastructure failure under {counts['reading']}: "
+          + ("yes: " + "; ".join(counts["reasons"]) + " (not registered; rerun with "
+             "--another-attempt)" if counts["infrastructure_failure"] else "no"))
+    return counts
+
+
+def check_serving(run_dir: Path, counts: Mapping[str, Any]) -> None:
+    """A run that records a serving condition with cached prompt tokens reported, in which the
+    server reported none: flagged (the cost record is incomplete; the answers are unaffected)."""
+    resolved = _yaml(Path(run_dir) / "resolved-config.yaml") or {}
+    serving = (resolved.get("model") or {}).get("serving") or {}
+    if serving.get("prompt_tokens_details") and not counts.get("cached_input_tokens"):
+        print("warning: the config requires a server that reports cached prompt tokens, and "
+              "this run's calls report none; check the server's flags (scripts/serve-model.sh) "
+              "before the run is used for cost")
+
+
 def registered(attempt: Mapping[str, Any]) -> bool:
     """Completed and, for a command that calls a model, not an infrastructure failure by its
-    post-run counts (D012 Log reading 26). A model run without counts is not registered."""
+    post-run counts (D012 Log readings 26 and 32). A model run without counts is not
+    registered."""
     if attempt["status"] != "completed":
         return False
-    if attempt["cell"].get("stage") in ("system", "ingest"):
+    if attempt["cell"].get("stage") in COUNTED_STAGES:
         return attempt["infrastructure_failure"] is False
     return True
 
@@ -346,10 +424,17 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
     for a in earlier:
-        infra = (" (infrastructure failure, D012 Log reading 26)"
+        infra = (" (infrastructure failure, D012 Log readings 26 and 32)"
                  if a.get("infrastructure_failure") else "")
         print(f"earlier attempt: {a['run_id']} started {a['started_at']} status {a['status']}"
               + (f" ({a['failure']})" if a.get("failure") else "") + infra)
+    uncounted = [a for a in earlier if a["cell"].get("stage") in COUNTED_STAGES
+                 and a["status"] == "completed" and a.get("infrastructure_failure") is None]
+    if uncounted:
+        raise FormalRunError(
+            f"completed attempts of this cell without {POSTRUN}: "
+            + ", ".join(a["run_id"] for a in uncounted) + ". Write their post-run counts "
+            "first: python -m grace.cli.formal_multiwoz postrun --run <run dir>")
     if any(registered(a) for a in earlier) and not reason:
         raise FormalRunError("a registered run of this cell exists; the first registered run is "
                              "the one that counts. A further run needs --another-attempt "
@@ -357,7 +442,7 @@ def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
     if earlier and not reason:
         raise FormalRunError("earlier attempts of this cell exist and none is registered; a "
                              "rerun is allowed only after an infrastructure failure (D012 Log "
-                             "reading 26) or as the integration owner decides: pass "
+                             "readings 26 and 32) or as the integration owner decides: pass "
                              "--another-attempt \"<reason>\"")
 
 
@@ -458,22 +543,44 @@ def setting_model(config: Mapping[str, Any], setting: str) -> Path:
     return REPO_ROOT / config["settings"][setting]["model"]
 
 
+def client_settings(args: argparse.Namespace, config: Mapping[str, Any]) -> ClientSettings:
+    """The client of a system run, as the harness gets it: the run's model, the embedding
+    server, the writer endpoint, and for a system with a `serving` entry (direct state output)
+    the serving condition recorded in `resolved-config.yaml` (`model.serving`)."""
+    spec = system_spec(config, args.system, "system")
+    serving = spec.get("serving")
+    return ClientSettings(args.base_url, setting_model(config, args.setting), args.embed_url,
+                          serving=dict(serving) if serving else None, writer_url=args.writer_url)
+
+
 def endpoints(args: argparse.Namespace, config: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     """(role, base URL, served name) of every server the command will use: the run's model; for
-    an engine system also the writer and the embedding server when the engine has them."""
+    an engine system also the writer and the embedding server when the engine has them. The
+    writer endpoint is the one the harness calls (`ClientSettings.writer_info`, as
+    `formal_locomo.endpoints` takes it): the run's server when the writer is the run's model
+    (setting a), where a separate `--writer-url` is refused, else `--writer-url`."""
     model = _yaml(setting_model(config, args.setting))
     out = [("run model", args.base_url, model["served_name"])]
     if args.command == "system":
         spec = system_spec(config, args.system, "system")
         engine = drive.load_engine_config(REPO_ROOT / spec["engine"])
         if "writer_model" in engine:
-            if not args.writer_url:
-                raise FormalRunError(f"{spec['engine']} has a writer: pass --writer-url")
-            writer = _yaml(REPO_ROOT / engine["writer_model"])
             if engine["writer_model"] != config["writer"]:
                 raise FormalRunError(f"{spec['engine']}: writer {engine['writer_model']} is not "
                                      f"{config['writer']}")
-            out.append(("writer", args.writer_url, writer["served_name"]))
+            same = (REPO_ROOT / engine["writer_model"]).resolve() == \
+                setting_model(config, args.setting).resolve()
+            if same and args.writer_url:
+                raise FormalRunError(f"in setting {args.setting} the writer {config['writer']} is "
+                                     "the run's model and is called at --base-url; omit "
+                                     "--writer-url")
+            try:
+                writer = client_settings(args, config).writer_info(engine)
+            except ValueError as error:
+                raise FormalRunError(str(error)) from None
+            out.append(("writer", writer["base_url"], writer["served_name"]))
+        elif args.writer_url:
+            raise FormalRunError(f"{spec['engine']} has no writer; omit --writer-url")
         if "embedding" in engine:
             if not args.embed_url:
                 raise FormalRunError(f"{spec['engine']} embeds: pass --embed-url")
@@ -536,9 +643,7 @@ def execute(args: argparse.Namespace, config: Mapping[str, Any], root: Path, lin
     try:
         if args.command == "system":
             spec = system_spec(config, args.system, "system")
-            client = None if fake else ClientSettings(
-                args.base_url, setting_model(config, args.setting), args.embed_url,
-                writer_url=args.writer_url)
+            client = None if fake else client_settings(args, config)
             result = drive.run_system(
                 engine_config=REPO_ROOT / spec["engine"], benchmark=BENCHMARK, split=split,
                 budget=None if budget == "full" else int(budget), experiment=EXPERIMENT,
@@ -614,7 +719,16 @@ def main(argv: list[str] | None = None) -> int:
     sc = command("score")
     sc.add_argument("--run", type=Path, action="append", required=True,
                     help="a completed run of the cell; repeat for every shard")
+    pr = sub.add_parser("postrun", help="write the post-run counts of an existing run")
+    pr.add_argument("--run", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command == "postrun":
+        stage = (_run_json(args.run) or {}).get("stage")
+        if stage not in COUNTED_STAGES:
+            raise FormalRunError(f"{args.run}: not a run that calls a model (stage {stage!r})")
+        counts = report_postrun(args.run, stage)
+        check_serving(args.run, counts)
+        return 1 if counts["infrastructure_failure"] else 0
     line = " ".join(["python", "-m", "grace.cli.formal_multiwoz",
                      *(shlex.quote(a) for a in (argv if argv is not None else sys.argv[1:]))])
     smoke = args.smoke_root is not None
@@ -699,7 +813,11 @@ def main(argv: list[str] | None = None) -> int:
                                            histories=histories, budget=budget, created=created)
     infrastructure = False
     if name in MODEL_COMMANDS and run_dir is not None:
-        infrastructure = formal_locomo.report_postrun(run_dir)["infrastructure_failure"]
+        stage = (_run_json(run_dir) or {}).get("stage") or ("ingest" if name == "rows"
+                                                            else "system")
+        counts = report_postrun(run_dir, stage)
+        check_serving(run_dir, counts)
+        infrastructure = counts["infrastructure_failure"]
     print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
           + (" (infrastructure failure: not registered)" if infrastructure else "")
           + (" (smoke run, not a formal run)" if smoke else ""))
