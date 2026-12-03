@@ -21,6 +21,15 @@ told about time, and where it keeps its state:
    `T037-20261130T151524Z-6f96`: 49 of 928 messages without memories). Unparsable output is
    retried once by the port (`invalid_output` records), as for every engine of this project; if
    the final output is still unparsable, Mem0 stores nothing for that message, as upstream does.
+   A reply whose `memory` list holds entries that are not objects (plain strings, seen with
+   Qwen3-8B and Qwen3-32B in the E019 ingests `E019-20261202T210434Z-6a99` and `-225554Z-878e`)
+   is invalid output too (D012 Log decision 34, a disclosed deviation from the tagged code):
+   Mem0 2.2.1 parses it and then fails (`AttributeError` in `_add_to_vector_store`), which
+   stopped both runs. It is retried once like any invalid output; if the final reply still has
+   that shape, Mem0 is given an empty reply and stores nothing for the message, as for an
+   unparsable one. Each such write is listed in the engine state (`malformed_writes`: version,
+   attempts rejected, `final` reply `valid`, `malformed` or `invalid`; Mem0 stores nothing
+   unless it is `valid`) and logged as a warning; every other reply is handled as before.
 2. **Time.** Upstream fills the extraction prompt's "Observation Date" and "Current Date" with the
    wall-clock date (its `timestamp` argument is platform-only). The adapter fills both with the
    time of the message being written (`message_time`), so relative dates resolve against the
@@ -71,6 +80,7 @@ MEM0_VERSION = "2.2.1"
 SCOPE_KEY = "run_id"  # Mem0 session scope: one per history
 COLLECTION = "mem0"
 OPTIONAL_PACKAGES = ("spacy", "fastembed")
+LOG = logging.getLogger("grace.mem0")
 
 _MEM0: SimpleNamespace | None = None
 _OBSERVED_AT: list[str | None] = [None]  # time of the message being written (single-threaded)
@@ -132,7 +142,27 @@ def parse_extraction(text: str) -> list:
         data = json.loads(utils.extract_json(cleaned), strict=False)
     if not isinstance(data, dict) or not isinstance(data.get("memory", []), list):
         raise ValueError("extraction reply is not an object with a 'memory' list")
-    return data.get("memory", [])
+    memory = data.get("memory", [])
+    if not all(isinstance(entry, dict) for entry in memory):
+        raise MalformedEntries("extraction reply has 'memory' entries that are not objects")
+    return memory
+
+
+class MalformedEntries(ValueError):
+    """An extraction reply whose `memory` list holds entries that are not objects (for example
+    plain strings). Mem0 2.2.1 parses such a reply and then fails on it (`m.get` on a string in
+    `_add_to_vector_store`); the adapter rejects it as invalid output (D012 Log decision 34)."""
+
+
+def malformed(text: str) -> bool:
+    """Whether `text` is an extraction reply with entries that are not objects."""
+    try:
+        parse_extraction(text)
+    except MalformedEntries:
+        return True
+    except (ValueError, TypeError):
+        return False
+    return False
 
 
 def mem0_message(message: api.Message) -> dict[str, str]:
@@ -157,15 +187,36 @@ class _PortLLM:
             raise NotImplementedError("Mem0 tool calls are not used by the add pipeline")
         engine = self.engine
         system = messages[0]["content"] if messages and messages[0]["role"] == "system" else ""
+        rejected = [0]  # attempts rejected because of entries that are not objects
+
+        def parse(text: str) -> list:
+            try:
+                return parse_extraction(text)
+            except MalformedEntries:
+                rejected[0] += 1
+                raise
+
         result = engine.model.chat(list(messages), engine.tag("external"),
                                    prompt_sha256=hashlib.sha256(system.encode()).hexdigest(),
-                                   parse=parse_extraction, max_tokens=engine.max_tokens,
+                                   parse=parse, max_tokens=engine.max_tokens,
                                    response_format=(dict(response_format) if response_format
                                                     else None))
         engine.call_ids += result.call_ids
         if result.text is None:
             raise RuntimeError("extraction call failed on every attempt")
-        return result.text
+        if not rejected[0]:
+            return result.text
+        # D012 Log decision 34: such a reply is invalid output. If the final text still has that
+        # shape, Mem0 gets an empty reply and stores nothing for the message, as it does for an
+        # unparsable reply; a final reply of another kind is handled as before.
+        final = "valid" if result.ok else "malformed" if malformed(result.text) else "invalid"
+        engine.malformed_writes.append({"version": engine.version_now,
+                                        "rejected_attempts": rejected[0], "final": final})
+        LOG.warning("mem0 extraction reply with memory entries that are not objects: history "
+                    "%s, version %s, %d attempt(s) rejected, final reply %s (D012 Log decision "
+                    "34)", engine.tag("external").history_id, engine.version_now, rejected[0],
+                    final)
+        return "" if final == "malformed" else result.text
 
 
 class _PortEmbedder:
@@ -226,6 +277,8 @@ class Mem0(BaselineEngine):
         # phase of the calls Mem0 makes now
         self.trigger, self.version_now, self.read_id = "write", None, None
         self.call_ids: list[str] = []
+        # writes whose extraction reply had entries that are not objects (D012 Log decision 34)
+        self.malformed_writes: list[dict[str, Any]] = []
 
     # model port ---------------------------------------------------------------------------
     def tag(self, call_type: str) -> CallTag:
@@ -333,16 +386,21 @@ class Mem0(BaselineEngine):
         return sorted(points, key=lambda p: self.records[p["id"]]["local_id"])
 
     def _state(self):
+        # `malformed_writes` is saved only when there is one, so that the state of every history
+        # without such a reply is the same as before D012 Log decision 34.
+        extra = {"malformed_writes": self.malformed_writes} if self.malformed_writes else {}
         if self.memory is None:
-            return {"dims": None, "points": [], "records": self.records, "last_messages": []}
+            return {"dims": None, "points": [], "records": self.records, "last_messages": [],
+                    **extra}
         last = self.memory.db.get_last_messages(self._session_scope(), limit=10)
         return {"dims": self.memory.vector_store.embedding_model_dims,
                 "points": self._points(), "records": self.records,
                 "last_messages": [{"role": m["role"], "content": m["content"],
-                                   "name": m["name"]} for m in last]}
+                                   "name": m["name"]} for m in last], **extra}
 
     def _load_state(self, state):
         self.records = state["records"]
+        self.malformed_writes = list(state.get("malformed_writes", []))
         if state["dims"] is None:
             return
         self._build_memory(state["dims"])
