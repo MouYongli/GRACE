@@ -33,7 +33,10 @@ told about time, and where it keeps its state:
 2. **Time.** Upstream fills the extraction prompt's "Observation Date" and "Current Date" with the
    wall-clock date (its `timestamp` argument is platform-only). The adapter fills both with the
    time of the message being written (`message_time`), so relative dates resolve against the
-   conversation's own calendar.
+   conversation's own calendar. The time is kept per thread: before this correction it was one
+   module-level slot, so with several workers a prompt could carry the time of another
+   history's message, or none (then Mem0's wall-clock date), and engines could build their Mem0
+   instance with each other's model port; Mem0 instances are now built one at a time.
 3. **Telemetry and notices** are off: `MEM0_TELEMETRY=False` is set before the import and the
    imported flag is forced to False; `MEM0_DIR` (Mem0's config directory) defaults to a temporary
    directory instead of `~/.mem0`.
@@ -68,6 +71,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 import warnings
 from collections.abc import Iterator, Sequence
 from types import SimpleNamespace
@@ -83,7 +87,11 @@ OPTIONAL_PACKAGES = ("spacy", "fastembed")
 LOG = logging.getLogger("grace.mem0")
 
 _MEM0: SimpleNamespace | None = None
-_OBSERVED_AT: list[str | None] = [None]  # time of the message being written (single-threaded)
+# Time of the message being written, per thread: the harness runs one engine per history in
+# `workers` threads, and Mem0 reads the time inside `add`, in the writing thread.
+_OBSERVED = threading.local()
+# Mem0's provider factories are module globals; one engine builds its Memory at a time.
+_BUILD_LOCK = threading.Lock()
 
 
 def features() -> dict[str, Any]:
@@ -113,7 +121,7 @@ def _mem0() -> SimpleNamespace:
     upstream = main.generate_additive_extraction_prompt
 
     def dated_prompt(*args, **kwargs):
-        when = _OBSERVED_AT[0]
+        when = getattr(_OBSERVED, "at", None)
         if when is not None:
             kwargs["current_date"], kwargs["timestamp"] = when, when
         return upstream(*args, **kwargs)
@@ -289,12 +297,12 @@ class Mem0(BaselineEngine):
     def phase(self, trigger: str, version: int, read_id: str | None = None,
               observed_at: str | None = None) -> Iterator[None]:
         self.trigger, self.version_now, self.read_id = trigger, version, read_id
-        _OBSERVED_AT[0] = observed_at
+        _OBSERVED.at = observed_at
         try:
             yield
         finally:
             self.trigger, self.version_now, self.read_id = "write", None, None
-            _OBSERVED_AT[0] = None
+            _OBSERVED.at = None
 
     # Mem0 instance ------------------------------------------------------------------------
     @property
@@ -311,12 +319,13 @@ class Mem0(BaselineEngine):
                 "client": QdrantClient(location=":memory:"), "path": ":memory:"}},
             history_db_path=":memory:")
         main = mem0.main
-        saved = main.LlmFactory, main.EmbedderFactory
-        main.LlmFactory, main.EmbedderFactory = _Fixed(self.llm), _Fixed(self.embedder)
-        try:
-            self.memory = main.Memory(config)
-        finally:
-            main.LlmFactory, main.EmbedderFactory = saved
+        with _BUILD_LOCK:
+            saved = main.LlmFactory, main.EmbedderFactory
+            main.LlmFactory, main.EmbedderFactory = _Fixed(self.llm), _Fixed(self.embedder)
+            try:
+                self.memory = main.Memory(config)
+            finally:
+                main.LlmFactory, main.EmbedderFactory = saved
 
     def _session_scope(self) -> str:
         return _mem0().main._build_session_scope(self.scope)

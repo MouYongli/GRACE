@@ -4,8 +4,11 @@ Runs on the synthetic LoCoMo fixture with the deterministic fake backend; no sco
 """
 
 import json
+import re
 import socket
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -180,6 +183,32 @@ class Mem0Test(unittest.TestCase):
         cited = {i for f in engine.read(self.read_at(5), None).context.fragments
                  for i in f.evidence_ids}
         self.assertIn("D1:1", cited)
+
+    def test_each_thread_dates_its_own_extraction_prompts(self):
+        # The harness runs one engine per history in `workers` threads; each extraction prompt
+        # must carry the time of the message its own engine is writing.
+        wrong, current, lock = [], {}, threading.Lock()
+
+        def run(k):
+            def responder(messages):
+                if is_extraction(messages):
+                    found = re.search(r"## Observation Date\n(.*)", messages[-1]["content"])
+                    if found is None or found.group(1) != current[k]:
+                        with lock:
+                            wrong.append((k, current[k], found and found.group(1)))
+                    time.sleep(0.001)
+                return fake_responder(messages)
+            engine = Mem0(RecordingModel(FakeBackend(responder), self.ledger))
+            engine.open(self.item.history)
+            for message in self.item.messages:
+                current[k] = adapter.message_time(message, self.item.history)
+                engine.write(message)
+        threads = [threading.Thread(target=run, args=(k,)) for k in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(wrong, [])
 
     def test_save_and_restore_keep_memories_and_recent_messages(self):
         engine = self.ingest(self.engine(threshold=0.0), upto=3)
