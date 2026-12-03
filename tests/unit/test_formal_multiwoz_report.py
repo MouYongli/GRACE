@@ -48,6 +48,13 @@ class PairedDifference(unittest.TestCase):
         self.assertEqual(r["ci95"], list(direct["ci95"]))
         self.assertEqual((r["seed"], r["resamples"]), (SEED, RESAMPLES))
 
+    def test_invalid_counts(self):
+        oa = dict.fromkeys(self.A, "state") | {"i3": "invalid"}
+        ob = dict.fromkeys(self.A, "invalid")
+        r = mp.paired_difference(self.A, self.B, self.CL, self.CL, resamples=10, seed=SEED,
+                                 outputs_a=oa, outputs_b=ob)
+        self.assertEqual((r["n_invalid_a"], r["n_invalid_b"]), (1, 5))
+
     def test_unpaired_items_and_moved_items_fail(self):
         with self.assertRaises(mp.UnpairedError):
             mp.paired_difference(self.A, {**self.B, "i6": 1.0}, self.CL,
@@ -79,6 +86,13 @@ class PairedDifference(unittest.TestCase):
         self.assertAlmostEqual(s["share"], 2 / 4)
         self.assertAlmostEqual(s["tag_gain"], 2 / 5)
         self.assertAlmostEqual(s["guard_gain"], 4 / 5)
+        self.assertEqual(s["undefined_resamples"], mp.undefined_resamples(
+            {k: guard_on[k] - guard_off[k] for k in self.A}, self.CL, resamples=RESAMPLES,
+            seed=SEED))
+        # a guard gain only in one dialogue of three: the routine keeps the other resamples
+        single = mp.guard_share(tag_on, tag_off, {**guard_off, "i1": 1.0}, guard_off, cl,
+                                resamples=RESAMPLES, seed=SEED)
+        self.assertAlmostEqual(single["undefined_resamples"] / RESAMPLES, (2 / 3) ** 3, delta=0.02)
         zero = mp.guard_share(tag_on, tag_off, guard_on, guard_on, cl, resamples=10, seed=SEED)
         self.assertIsNone(zero["share"])
         with self.assertRaises(mp.UnpairedError):
@@ -150,6 +164,36 @@ class ConfigAndContrasts(unittest.TestCase):
         self.assertIn("a:grace", missing)
         self.assertIn("b:tagged", missing)
         self.assertNotIn("b:slot-rows", missing)
+
+    def test_a_formal_report_is_never_written_into_a_formal_run_root(self):
+        clean = fr.rundir.CodeState("c" * 40, False)
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp)
+            root = fm.run_root(self.config, None)
+            for out, root_arg in ((root / "report", None), (root / "E017" / "r", None),
+                                  (runs / "E017" / "artifacts" / "other" / "r",
+                                   runs / "E017" / "artifacts" / "other")):
+                argv = ["--out", str(out)] + (["--root", str(root_arg)] if root_arg else [])
+                base = root.parents[2] if root_arg is None else runs
+                with mock.patch.object(fr, "shared_dir", lambda name, b=base: b), \
+                        mock.patch.object(fr.rundir, "code_state", lambda: clean), \
+                        contextlib.redirect_stderr(io.StringIO()) as err, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(fr.main(argv), 2)
+                self.assertIn("lies in the formal run root", err.getvalue())
+        default = fr.default_out(Path("/r"))
+        self.assertEqual(default.parent, Path("/r/E017/analysis"))
+        self.assertTrue(default.name.startswith("report-"))
+
+    def test_a_partial_formal_report_says_so(self):
+        result = {"kind": "formal-partial", "bootstrap": {"routine": "r", "resamples": 1,
+                                                          "seed": 1, "cluster": "dialogue"},
+                  "code_sha": "c", "code_dirty": False, "split": "held-out", "n_dialogues": 1,
+                  "n_reads": 1, "not_run": [], "missing_cells": ["a:grace"], "supplement": [],
+                  "cells": {}, "metrics": {"table": []}}
+        table = mp.render_table(result)
+        self.assertIn("Partial formal analysis", table)
+        self.assertIn("cell `a:grace`: no registered score run", table)
 
     def test_a_formal_report_needs_committed_code(self):
         with tempfile.TemporaryDirectory() as tmp, \

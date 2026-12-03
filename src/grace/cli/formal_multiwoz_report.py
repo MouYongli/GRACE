@@ -2,16 +2,17 @@
 obtained by the tag, and stale-value use (experiment file "Coverage of the reporting code").
 
     # formal: the first registered score run of every cell under the formal run root
-    uv run python -m grace.cli.formal_multiwoz_report --out <new directory under runs/> \\
-        [--root runs/E017/artifacts/m01-E017] [--workers 16]
+    uv run python -m grace.cli.formal_multiwoz_report [--root runs/E017/artifacts/m01-E017] \\
+        [--out runs/E017/analysis/report-<UTC timestamp>] [--workers 16]
     # dry run on development score runs (labelled; not reported)
     uv run python -m grace.cli.formal_multiwoz_report --smoke --out runs/scratch/<new dir> \\
         --score b:grace=<score run> --score b:overwrite=<score run> ...
 
 Not a run and no model call: it reads completed score runs of `grace.cli.formal_multiwoz score`
 (T028 `cmd_score`) and the system or read runs they name, and writes two files into `--out`,
-which must not exist and must lie under the runs root (`runs/scratch/` for `--smoke`, outside it
-otherwise):
+which must not exist and must lie under the runs root (`runs/scratch/` for `--smoke`; outside it
+and outside the formal run root otherwise, where a directory without `formal-run.json` would
+break the driver; default `runs/E017/analysis/report-<UTC timestamp>`):
 
 - `result.json`: per model setting and cell the item counts and micro and macro means of every
   metric; every paired difference with its 95% interval and sensitivity analyses; the share of
@@ -58,7 +59,8 @@ check; it takes, for every cell of the config, the first registered score run un
 the driver checks the inputs of a score (experiment E017, committed code, the bound held-out
 data, a formal run that is the first registered of its cell, `run.json` checksums as recorded)
 and requires every cell to hold the 1,000 test dialogues. A cell without a registered score run
-is listed as missing and its comparisons as not available.
+is listed as missing and its comparisons as not available; such a report is of kind
+`formal-partial` and `table.md` says that it is not the final result.
 """
 
 from __future__ import annotations
@@ -192,6 +194,12 @@ def share_arms(config: Mapping[str, Any]) -> dict[str, str]:
 # Inputs
 
 
+def default_out(runs_root: Path) -> Path:
+    """`runs/E017/analysis/report-<UTC timestamp>`: outside every formal run root."""
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    return runs_root / fm.EXPERIMENT / "analysis" / f"report-{stamp}"
+
+
 def check_config(config: Mapping[str, Any]) -> dict[str, Any]:
     """The `analysis` block as decided, with the registered seed and resamples."""
     a = config["analysis"]
@@ -232,7 +240,8 @@ def _upstream_record(u: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def score_input(score_dir: Path, *, smoke: bool, root: Path | None,
-                cell: Mapping[str, Any] | None) -> dict[str, Any]:
+                cell: Mapping[str, Any] | None,
+                config: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Check a score run and the runs it names; its records and file checksums."""
     score_dir = Path(score_dir).resolve()
     run = _json(score_dir / "run.json")
@@ -257,11 +266,16 @@ def score_input(score_dir: Path, *, smoke: bool, root: Path | None,
         raise ReportError(f"{score_dir}: " + "; ".join(problems))
     upstream = [_upstream_record(u) for u in run["upstream"]]
     if not smoke:
-        for u in upstream:
-            try:
-                fm.check_upstream(Path(u["path"]), ("system", "read"), smoke=False, root=root)
-            except fm.FormalRunError as error:
-                raise ReportError(str(error)) from None
+        # the checks of the driver's score command: every run is a first registered formal run
+        # of one cell, all its shards once, the 1,000 test dialogues; that cell is the score's
+        try:
+            upstream_cell = fm.check_score_inputs([Path(u["path"]) for u in upstream], config,
+                                                  smoke=False, root=root)
+        except fm.FormalRunError as error:
+            raise ReportError(f"{score_dir}: {error}") from None
+        if upstream_cell != cell:
+            raise ReportError(f"{score_dir}: its upstream runs are of the cell {upstream_cell}, "
+                              f"not {cell}")
     files = {name: _sha256(score_dir / name) for name in
              ("run.json", "summary.json", "derived-gold.jsonl", "resolved-config.yaml")}
     if (score_dir / fm.SIDECAR).is_file():
@@ -378,7 +392,7 @@ def _job(job: tuple) -> tuple[tuple, dict[str, Any]]:
     if kind == "diff":
         a, b = args
         return key, mp.paired_difference(a["values"], b["values"], a["clusters"], b["clusters"],
-                                         **boot)
+                                         outputs_a=a["outputs"], outputs_b=b["outputs"], **boot)
     if kind == "share":
         arms = args
         return key, mp.guard_share(*(x["values"] for x in arms),
@@ -464,7 +478,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     code = rundir.code_state()
     runs_root = shared_dir("runs_root").resolve()
     scratch = runs_root / fm.SCRATCH
-    out = Path(args.out).resolve()
+    if args.out is None:
+        if args.smoke:
+            raise ReportError("--smoke needs --out (a new directory under "
+                              f"{scratch})")
+        out = default_out(runs_root)
+    else:
+        out = Path(args.out).resolve()
     if out.exists():
         raise ReportError(f"{out} exists; results are never overwritten")
     if runs_root not in out.parents:
@@ -472,6 +492,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if args.smoke != (scratch in out.parents):
         raise ReportError(f"--out of a {'smoke' if args.smoke else 'formal'} report must lie "
                           f"{'inside' if args.smoke else 'outside'} {scratch}")
+    # a directory in a formal run root without formal-run.json breaks every later driver
+    # command (fm.attempts), so the report never writes there
+    for formal_root in {fm.run_root(config, None).resolve(),
+                        *([Path(args.root).resolve()] if args.root else [])}:
+        if out == formal_root or formal_root in out.parents:
+            raise ReportError(f"--out lies in the formal run root {formal_root}; the driver "
+                              "accepts only its own run directories there")
     attempts: dict[str, list] = {}
     missing: list[str] = []
     if args.smoke:
@@ -504,7 +531,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         root = Path(args.root).resolve() if args.root else fm.run_root(config, None)
         chosen, attempts, missing = discover(root, config)
     inputs = {key: score_input(path, smoke=args.smoke, root=root,
-                               cell=None if args.smoke else cell_of(config, *key))
+                               cell=None if args.smoke else cell_of(config, *key), config=config)
               for key, path in sorted(chosen.items())}
     if not inputs:
         raise ReportError("no score run to report")
@@ -542,7 +569,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             items[key], _json(Path(i["path"]) / "summary.json"), f"{key[0]}:{key[1]}")
     analysis = analyse(config, inputs, items, boot, args.workers)
     result = {
-        "experiment": fm.EXPERIMENT, "kind": "smoke" if args.smoke else "formal",
+        "experiment": fm.EXPERIMENT,
+        "kind": "smoke" if args.smoke else ("formal-partial" if missing else "formal"),
+        "out": out.as_posix(),
         "split": split, "n_dialogues": len(hist), "n_reads": len(tasks),
         "data": json.loads(next(iter(data))),
         "config": {"path": drive.repo_relative(config_path.resolve()),
@@ -579,7 +608,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--out", type=Path, default=None,
+                        help="new directory; default for a formal report: "
+                             "runs/E017/analysis/report-<UTC timestamp>")
     parser.add_argument("--config", type=Path, default=fm.CONFIG)
     parser.add_argument("--root", type=Path, default=None,
                         help="formal run root (default: runs/E017/artifacts/<run_worker>)")
@@ -598,7 +629,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     print(f"{result['kind']} report: {len(result['inputs'])} cells, "
-          f"{sum(len(c) for c in result['contrasts'].values())} contrasts -> {args.out}")
+          f"{sum(len(c) for c in result['contrasts'].values())} contrasts -> {result['out']}")
     return 0
 
 

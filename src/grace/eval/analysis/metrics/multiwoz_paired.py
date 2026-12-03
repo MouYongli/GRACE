@@ -23,6 +23,7 @@ the two cells place in different dialogues.
 
 from __future__ import annotations
 
+import random
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -106,10 +107,12 @@ def cell_summary(values: Mapping[str, float], clusters: Mapping[str, str],
 
 def paired_difference(a: Mapping[str, float], b: Mapping[str, float],
                       clusters_a: Mapping[str, str], clusters_b: Mapping[str, str], *,
-                      resamples: int, seed: int) -> dict[str, Any]:
+                      resamples: int, seed: int, outputs_a: Mapping[str, str] | None = None,
+                      outputs_b: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Mean of a - b over the same items, with the registered 95% dialogue-cluster interval and
     the sensitivity analyses: macro mean of dialogue mean differences, dialogues in which a is
-    higher, lower or equal, and the range of the micro difference with one dialogue left out."""
+    higher, lower or equal, and the range of the micro difference with one dialogue left out.
+    With `outputs_a` and `outputs_b`, the number of items with invalid output in each cell."""
     keys = _check_paired([a, b], [clusters_a, clusters_b], ["a", "b"])
     _check_values(a, "a")
     _check_values(b, "b")
@@ -127,7 +130,25 @@ def paired_difference(a: Mapping[str, float], b: Mapping[str, float],
             "dialogues_b_higher": sum(m < 0 for m in dialogue_means),
             "dialogues_equal": sum(m == 0 for m in dialogue_means),
             "leave_one_dialogue_out": [min(loo), max(loo)] if loo else None,
+            "n_invalid_a": (sum(outputs_a[k] == "invalid" for k in keys)
+                            if outputs_a is not None else None),
+            "n_invalid_b": (sum(outputs_b[k] == "invalid" for k in keys)
+                            if outputs_b is not None else None),
             "resamples": resamples, "seed": seed}
+
+
+def undefined_resamples(den: Mapping[str, float], clusters: Mapping[str, str], *,
+                        resamples: int, seed: int) -> int:
+    """The resamples of `ratio_bootstrap` whose denominator is 0 (the routine drops them): the
+    same draws, from the same per-cluster sums of the sorted cluster names and one
+    `random.Random(seed)`, counted without computing a ratio."""
+    cd: dict[str, float] = defaultdict(float)
+    for unit, d in den.items():
+        cd[clusters[unit]] += d
+    names = sorted(cd)
+    rng = random.Random(seed)
+    return sum(1 for _ in range(resamples)
+               if not sum(cd[c] for c in [rng.choice(names) for _ in names]))
 
 
 def guard_share(tag_on: Mapping[str, float], tag_off: Mapping[str, float],
@@ -138,8 +159,9 @@ def guard_share(tag_on: Mapping[str, float], tag_off: Mapping[str, float],
     `ablation_b.guard_share`): (tag_on - tag_off) / (guard_on - guard_off), summed over the same
     items, with the 95% interval of the registered routine (numerator the tag difference,
     denominator the guard difference per item; the routine drops a resample whose guard gain is
-    0). `clusters`: the clusters of the four cells in the order of the arguments. Descriptive;
-    `share` is None when the guard gain over all items is 0."""
+    0; `undefined_resamples` counts them, as E011's `guard_share` does). `clusters`: the
+    clusters of the four cells in the order of the arguments. Descriptive; `share` is None when
+    the guard gain over all items is 0, `ci95` None when every resample is undefined."""
     arms = [tag_on, tag_off, guard_on, guard_off]
     keys = _check_paired(arms, clusters, ["tag_on", "tag_off", "guard_on", "guard_off"])
     for name, arm in zip(("tag_on", "tag_off", "guard_on", "guard_off"), arms, strict=True):
@@ -150,18 +172,20 @@ def guard_share(tag_on: Mapping[str, float], tag_off: Mapping[str, float],
     out: dict[str, Any] = {"n": n, "tag_gain": sum(num.values()) / n,
                            "guard_gain": sum(den.values()) / n, "resamples": resamples,
                            "seed": seed}
-    try:
-        boot = ratio_bootstrap(num, den, {k: clusters[0][k] for k in keys},
-                               resamples=resamples, seed=seed)
-    except IndexError:                     # every resample had a guard gain of 0
-        boot = {"value": sum(num.values()) / sum(den.values()), "ci95": None,
-                "n_clusters": len({clusters[0][k] for k in keys})}
-    if boot is None:
-        return {**out, "share": None, "ci95": None,
-                "dialogues": len({clusters[0][k] for k in keys}),
+    cl = {k: clusters[0][k] for k in keys}
+    dialogues = len(set(cl.values()))
+    if not sum(den.values()):
+        return {**out, "share": None, "ci95": None, "dialogues": dialogues,
+                "undefined_resamples": None,
                 "note": "the guard gain over all items is 0; the share is undefined"}
-    return {**out, "share": boot["value"],
-            "ci95": list(boot["ci95"]) if boot["ci95"] is not None else None,
+    undefined = undefined_resamples(den, cl, resamples=resamples, seed=seed)
+    out["undefined_resamples"] = undefined
+    if undefined == resamples:
+        return {**out, "share": sum(num.values()) / sum(den.values()), "ci95": None,
+                "dialogues": dialogues,
+                "note": "every resample has a guard gain of 0; no interval"}
+    boot = ratio_bootstrap(num, den, cl, resamples=resamples, seed=seed)
+    return {**out, "share": boot["value"], "ci95": list(boot["ci95"]),
             "dialogues": boot["n_clusters"]}
 
 
@@ -173,6 +197,10 @@ def _f(x: float | None, digits: int = 4) -> str:
     return "-" if x is None else f"{x:.{digits}f}"
 
 
+def _n(x: int | None) -> str:
+    return "-" if x is None else str(x)
+
+
 def _ci(ci: Sequence[float] | None) -> str:
     return "-" if not ci else f"[{_f(ci[0])}, {_f(ci[1])}]"
 
@@ -180,7 +208,10 @@ def _ci(ci: Sequence[float] | None) -> str:
 def render_table(result: Mapping[str, Any]) -> str:
     """Markdown tables of a result of `grace.cli.formal_multiwoz_report`."""
     lines = [f"# E017 · MultiWOZ: paired differences ({result['kind']})", ""]
-    if result["kind"] != "formal":
+    if result["kind"] == "formal-partial":
+        lines += ["**Partial formal analysis: cells are missing (listed below); this is not the "
+                  "final E017 result and its numbers are not reported as such.**", ""]
+    elif result["kind"] != "formal":
         lines += ["**Not a formal analysis: development or smoke runs; no result of it is "
                   "reported.**", ""]
     b = result["bootstrap"]
@@ -219,7 +250,9 @@ def render_table(result: Mapping[str, Any]) -> str:
                            f"inv={s['n_invalid']})")
             lines.append("| " + " | ".join(row) + " |")
         lines += ["", f"Stale-value use (`{result['stale_value']['metric']}`, "
-                  f"{result['stale_value']['definition']}; lower is better; descriptive):", "",
+                  f"{result['stale_value']['definition']}; lower is better; descriptive; an "
+                  "invalid output holds no value and counts as no stale use, so the invalid "
+                  "items are shown):", "",
                   "| System | value | 95% interval | n | invalid |",
                   "| --- | --- | --- | --- | --- |"]
         for system in result["systems_order"]:
@@ -243,17 +276,22 @@ def render_table(result: Mapping[str, Any]) -> str:
         if share.get("metrics"):
             lines += ["", f"## Setting ({setting}): share of the guard gain obtained by the tag",
                       "", f"({share['tag']}) / ({share['guard']}), descriptive.", "",
-                      "| Metric | share | 95% interval | tag gain | guard gain | n |",
-                      "| --- | --- | --- | --- | --- | --- |"]
+                      "| Metric | share | 95% interval | tag gain | guard gain | n | "
+                      "undefined resamples |", "| --- | --- | --- | --- | --- | --- | --- |"]
             for m, s in share["metrics"].items():
+                undefined = s.get("undefined_resamples")
                 lines.append(f"| `{m}` | {_f(s['share'])} | {_ci(s['ci95'])} | "
-                             f"{_f(s['tag_gain'])} | {_f(s['guard_gain'])} | {s['n']} |")
+                             f"{_f(s['tag_gain'])} | {_f(s['guard_gain'])} | {s['n']} | "
+                             f"{'-' if undefined is None else undefined} |")
         elif share.get("status"):
             lines += ["", f"Share of the guard gain obtained by the tag: {share['status']}."]
         lines += ["", f"## Setting ({setting}): every paired difference", "",
+                  f"Invalid outputs count as wrong; for `{result['stale_value']['metric']}` "
+                  "(lower is better) an invalid output counts as no stale use (E011's "
+                  "definition), so the last column gives the invalid items of each cell.", "",
                   "| Contrast (a - b) | Metric | n | dialogues | a | b | a - b | 95% interval | "
-                  "macro | leave-one-out range | dialogues a>b / a<b / = |",
-                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+                  "macro | leave-one-out range | dialogues a>b / a<b / = | invalid a / b |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         for label, c in result["contrasts"].get(setting, {}).items():
             for m, d in c["metrics"].items():
                 loo = d["leave_one_dialogue_out"]
@@ -261,6 +299,7 @@ def render_table(result: Mapping[str, Any]) -> str:
                     f"| {label} | `{m}`{'*' if d['small'] else ''} | {d['n']} | {d['dialogues']} "
                     f"| {_f(d['a'])} | {_f(d['b'])} | {_f(d['difference'])} | {_ci(d['ci95'])} "
                     f"| {_f(d['macro_difference'])} | {_ci(loo)} | {d['dialogues_a_higher']} / "
-                    f"{d['dialogues_b_higher']} / {d['dialogues_equal']} |")
+                    f"{d['dialogues_b_higher']} / {d['dialogues_equal']} | "
+                    f"{_n(d.get('n_invalid_a'))} / {_n(d.get('n_invalid_b'))} |")
         lines.append("")
     return "\n".join(lines) + "\n"
