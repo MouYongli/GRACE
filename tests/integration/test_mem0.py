@@ -129,12 +129,65 @@ class Mem0Test(unittest.TestCase):
         self.assertNotIn("D1:1", cited)
         self.assertTrue(cited)
 
+    def strings_reply(self, messages):
+        """The reply shape that stopped both E019 mem0 ingests: `memory` holds plain strings."""
+        reply = json.loads(fake_responder(messages))
+        return json.dumps({"memory": [m["text"] for m in reply["memory"]]})
+
+    def test_memory_entries_that_are_not_objects_are_invalid_and_store_nothing(self):
+        # D012 Log decision 34: Mem0 2.2.1 raised AttributeError on this shape.
+        def strings(messages):
+            return self.strings_reply(messages) if is_extraction(messages) \
+                else fake_responder(messages)
+        with self.assertLogs("grace.mem0", "WARNING"):
+            engine = self.ingest(self.engine(strings, threshold=0.0))
+        n = len(self.item.messages)
+        extraction = [r for r in self.ledger.records if r.call_type == "external"]
+        self.assertEqual(len(extraction), 2 * n)
+        self.assertTrue(all(r.status == "invalid_output" for r in extraction))
+        self.assertEqual(engine.version, n)
+        self.assertEqual(engine.read(self.read_at(5), None).context.text, EMPTY_CONTEXT)
+        expected = [{"version": m.version, "rejected_attempts": 2, "final": "malformed"}
+                    for m in self.item.messages]
+        self.assertEqual(engine.malformed_writes, expected)
+        saved = self.dir / "saved"
+        saved.mkdir()
+        engine.save(saved)
+        state = json.loads((saved / "state.json").read_text(encoding="utf-8"))["state"]
+        self.assertEqual(state["malformed_writes"], expected)
+        restored = Mem0(RecordingModel(FakeBackend(), self.ledger))
+        restored.restore(saved)
+        self.assertEqual(restored.malformed_writes, expected)
+
+    def test_a_valid_retry_after_entries_that_are_not_objects_is_stored(self):
+        seen = set()
+
+        def once(messages):
+            if not is_extraction(messages):
+                return fake_responder(messages)
+            key = messages[-1]["content"]
+            if key in seen or "violin" not in key.split("## New Messages\n", 1)[1]:
+                return fake_responder(messages)
+            seen.add(key)
+            return self.strings_reply(messages)
+        with self.assertLogs("grace.mem0", "WARNING"):
+            engine = self.ingest(self.engine(once, threshold=0.0))
+        self.assertEqual(engine.malformed_writes,
+                         [{"version": 1, "rejected_attempts": 1, "final": "valid"}])
+        statuses = [(r.version, r.status) for r in self.ledger.records
+                    if r.call_type == "external" and r.version == 1]
+        self.assertEqual(statuses, [(1, "invalid_output"), (1, "ok")])
+        cited = {i for f in engine.read(self.read_at(5), None).context.fragments
+                 for i in f.evidence_ids}
+        self.assertIn("D1:1", cited)
+
     def test_save_and_restore_keep_memories_and_recent_messages(self):
         engine = self.ingest(self.engine(threshold=0.0), upto=3)
         saved = self.dir / "saved"
         saved.mkdir()
         engine.save(saved)
         state = json.loads((saved / "state.json").read_text(encoding="utf-8"))["state"]
+        self.assertNotIn("malformed_writes", state)  # unchanged state without such a reply
         self.assertEqual(len(state["points"]), 3)
         self.assertEqual(len(state["last_messages"]), 3)
         restored = Mem0(RecordingModel(FakeBackend(), self.ledger), threshold=0.0)
