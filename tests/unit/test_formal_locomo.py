@@ -956,10 +956,6 @@ class Main(unittest.TestCase):
                         str(fl.home() / "artifacts" / "smoke")])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Streaming(unittest.TestCase):
     """Part 2 streaming cells (D012 Log (38)): grace in both settings, rrf in setting (b)."""
 
@@ -1005,6 +1001,12 @@ class Streaming(unittest.TestCase):
             config = {**self.config, "streaming": {**self.config["streaming"], **change}}
             with self.assertRaises(fl.FormalRunError, msg=change):
                 fl.check_streaming(config, Path("accuracy.yaml"))
+        missing = {k: v for k, v in self.config["streaming"].items() if k != "snapshot"}
+        with self.assertRaises(fl.FormalRunError):
+            fl.check_streaming({**self.config, "streaming": missing}, Path("accuracy.yaml"))
+        no_section = {k: v for k, v in self.config.items() if k != "streaming"}
+        with self.assertRaises(fl.FormalRunError):
+            fl.streaming_spec(no_section, "grace", "qwen3-8b")
 
     def test_a_system_run_saves_its_snapshot_only_when_asked(self):
         class Engine:
@@ -1023,3 +1025,7 @@ class Streaming(unittest.TestCase):
                              ["conv-1/writer/writer.json"])
             with self.assertRaises(ValueError):
                 drive.save_snapshot(Engine(), "../x", Path(tmp) / "snapshot")
+
+
+if __name__ == "__main__":
+    unittest.main()

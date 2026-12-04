@@ -260,6 +260,9 @@ def check_streaming(config: Mapping[str, Any], path: Path) -> None:
     spec = config.get("streaming")
     if spec is None:
         return
+    keys = {"schedule", "budget", "state_probe", "snapshot", "systems"}
+    if not isinstance(spec, Mapping) or set(spec) != keys:
+        raise FormalRunError(f"{path}: streaming needs exactly the keys {sorted(keys)}")
     if spec.get("schedule") != locomo.STREAMING_SCHEDULE:
         raise FormalRunError(f"{path}: streaming.schedule must be {locomo.STREAMING_SCHEDULE}")
     for system, readers in (spec.get("systems") or {}).items():
@@ -273,7 +276,10 @@ def check_streaming(config: Mapping[str, Any], path: Path) -> None:
 
 
 def streaming_spec(config: Mapping[str, Any], system: str, reader: str) -> dict[str, Any]:
-    spec = config.get("streaming") or {}
+    spec = config.get("streaming")
+    if spec is None:
+        raise FormalRunError("the config has no `streaming` section")
+    check_streaming(config, Path("accuracy.yaml"))
     if reader not in (spec.get("systems") or {}).get(system, []):
         raise FormalRunError(f"{system} with {reader} is not a streaming cell; the cells are "
                              f"{spec.get('systems')}")

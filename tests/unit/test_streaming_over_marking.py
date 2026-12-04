@@ -42,7 +42,8 @@ class ReadPoints(unittest.TestCase):
             stale = [e for e in probe.events if e["outcome"] != "none"]
             self.assertEqual(sum(v for k, v in mine["counts"].items()
                                  if k.split("|")[2].startswith("stale:")), len(stale), name)
-            for strategy in st.STRATEGIES_REPORTED:
+            self.assertEqual(total(mine, "missed:filter"), 0)       # the sound filter
+            for strategy in ns.REPORTED:
                 over = [e for e in probe.events
                         if e["outcome"] == "none" and e["marks"][strategy]]
                 self.assertEqual(total(mine, f"over_marked:{strategy}"), len(over),
@@ -86,13 +87,67 @@ class ChangeSets(unittest.TestCase):
             st.changesets_by_version([cs], "h", 1)
 
 
+def streaming_run(run: Path, **changes) -> Path:
+    """A development streaming system run (shape only)."""
+    (run / "traces").mkdir(parents=True, exist_ok=True)
+    (run / "run.json").write_text(json.dumps({"run_id": "r", "experiment": "T031",
+                                              "stage": "system", "status": "completed",
+                                              **changes}))
+    (run / "resolved-config.yaml").write_text(
+        "engine_config: configs/engines/grace.yaml\nbenchmark: locomo\n"
+        "read_tasks: read_tasks.streaming.jsonl\n")
+    return run
+
+
+class RunChecks(unittest.TestCase):
+    def test_only_completed_streaming_system_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = streaming_run(Path(tmp))
+            self.assertIn("shape only", st.check_streaming_run(run)[2]["check"])
+            for changes in ({"status": "failed"}, {"stage": "read"}):
+                streaming_run(run, **changes)
+                with self.assertRaises(SystemExit, msg=changes):
+                    st.check_streaming_run(run)
+            streaming_run(run)
+            (run / "resolved-config.yaml").write_text("benchmark: locomo\n"
+                                                      "read_tasks: read_tasks.jsonl\n")
+            with self.assertRaises(SystemExit):
+                st.check_streaming_run(run)
+
+    def test_an_e018_run_must_be_the_first_registered_of_its_streaming_cell(self):
+        from tests.unit.test_formal_locomo import write_run
+        resolved = {"engine_config": "configs/engines/grace.yaml",
+                    "model": {"model_config": "configs/models/qwen3-8b.yaml"},
+                    "budget_tokens": 1024, "benchmark": "locomo",
+                    "read_tasks": "read_tasks.streaming.jsonl"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            first = write_run(root, "E018-1", stage="system", resolved=resolved, shared=True)
+            again = write_run(root, "E018-2", stage="system", resolved=resolved, shared=True)
+            self.assertIn("first registered", st.check_streaming_run(first, root)[2]["check"])
+            with self.assertRaises(SystemExit):
+                st.check_streaming_run(again, root)
+            failed = write_run(Path(tmp) / "f", "E018-3", stage="system", resolved=resolved,
+                               shared=True, infrastructure=True)
+            with self.assertRaises(SystemExit):
+                st.check_streaming_run(failed, Path(tmp) / "f")
+            plain = write_run(Path(tmp) / "p", "E018-4", stage="system", shared=True,
+                              resolved={**resolved, "read_tasks": "read_tasks.jsonl"})
+            with self.assertRaises(SystemExit):
+                st.check_streaming_run(plain, Path(tmp) / "p")
+            smoke = write_run(Path(tmp) / "s", "E018-5", stage="system", resolved=resolved,
+                              shared=True, infrastructure=None,
+                              data=[{"benchmark": "locomo", "split": "dev",
+                                     "manifest_sha256": "x"}])
+            (smoke / "SMOKE.txt").write_text("smoke")
+            with self.assertRaises(SystemExit):              # no post-run counts
+                st.check_streaming_run(smoke)
+
+
 class Rebuilds(unittest.TestCase):
     def test_counts_of_the_run_records(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run = Path(tmp)
-            (run / "traces").mkdir()
-            (run / "run.json").write_text(json.dumps({"run_id": "r"}))
-            (run / "resolved-config.yaml").write_text("engine_config: configs/engines/grace.yaml\n")
+            run = streaming_run(Path(tmp))
             rows = [{"history_id": "h", "staleness_decisions": [
                         {"decision": "answer_stale", "action": "rebuild"},
                         {"decision": "citation_stale", "action": "patch"}]},

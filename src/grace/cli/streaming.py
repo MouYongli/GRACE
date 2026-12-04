@@ -38,6 +38,7 @@ from typing import Any
 
 import yaml
 
+from grace.cli import formal_locomo as fm
 from grace.cli import staleness as probe_cli
 from grace.config.paths import REPO_ROOT, shared_dir
 from grace.context.memory.graph.changeset import ChangeSet
@@ -147,7 +148,9 @@ def consistency(run_dir: Path, out: Path) -> dict[str, Any]:
 # comparison starts there. A stale view outside the sound candidate filter (`filter`) is a
 # soundness violation (expected 0), as in the probe. No model is called.
 
-STRATEGIES_REPORTED = ns.REPORTED          # used_claims, used_claims_patterns, the claim-pattern
+# used_claims, used_claims_patterns, claim_pattern_filters, predicate_level (the probe's), and
+# `filter`: the claim-pattern push without local filters (H2a's `claim_pattern`).
+STRATEGIES_REPORTED = (*ns.REPORTED, "filter")
 MAIN_STRATEGY = "claim_pattern_filters"    # push with local filters: the mark step of the main
                                            # configuration (`push_confirm`, local filters)
 
@@ -275,15 +278,52 @@ def run_vocabularies(run_dir: Path, histories: Sequence[str],
     return probe_cli._writer_vocabularies(source, histories), source.resolve().as_posix()
 
 
-def over_marking(run_dir: Path, out: Path, *, vocabulary_run: Path | None = None,
-                 views: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def check_streaming_run(run_dir: Path, root: Path | None = None
+                        ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """A completed LoCoMo streaming system run. An E018 run must be what the driver builds on
+    (`formal_locomo.check_upstream`): formal, committed code, the bound held-out data, in the
+    formal run root (`root`, default the config's) and the first registered run of its
+    streaming cell, so with post-run counts and no infrastructure failure; an E018 smoke run
+    is checked in smoke mode and must have post-run counts without an infrastructure failure.
+    A run of another experiment (development, e.g. T031) is only checked for its shape. Returns
+    run.json, the resolved config and the record of the check."""
     run_dir = Path(run_dir)
     run_json = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     if run_json.get("status") != "completed":
         raise SystemExit(f"{run_dir}: run status {run_json.get('status')!r}, not completed")
     resolved = yaml.safe_load((run_dir / "resolved-config.yaml").read_text(encoding="utf-8"))
-    if resolved.get("benchmark") != SLUG or resolved.get("read_tasks") != STREAMING_SCHEDULE:
-        raise SystemExit(f"{run_dir}: not a LoCoMo streaming run")
+    if (run_json.get("stage") != "system" or resolved.get("benchmark") != SLUG
+            or resolved.get("read_tasks") != STREAMING_SCHEDULE):
+        raise SystemExit(f"{run_dir}: not a LoCoMo streaming system run")
+    check: dict[str, Any] = {"run_id": run_json["run_id"], "path": run_dir.resolve().as_posix(),
+                             "run_json_sha256": file_sha256(run_dir / "run.json")}
+    if run_json.get("experiment") != fm.EXPERIMENT:
+        return run_json, resolved, {**check, "check": "shape only (not an E018 run)"}
+    smoke = (run_dir / fm.SMOKE_FILE).exists()
+    try:
+        if smoke:
+            fm.check_upstream(run_dir, ("system",), smoke=True)
+            if (fm._postrun(run_dir) or {}).get("infrastructure_failure") is not False:
+                raise fm.FormalRunError(f"{run_dir}: no post-run counts, or an infrastructure "
+                                        "failure")
+        else:
+            root = Path(root) if root else fm.run_root(fm.load_accuracy(), None)
+            fm.check_upstream(run_dir, ("system",), smoke=False, root=root)
+    except fm.FormalRunError as error:
+        raise SystemExit(str(error)) from None
+    if (fm.cell_of(run_dir) or {}).get("schedule") != fm.STREAMING:
+        raise SystemExit(f"{run_dir}: not a run of a streaming cell")
+    return run_json, resolved, {**check, "check": "E018 smoke run" if smoke else
+                                "formal_locomo.check_upstream: the first registered run of "
+                                "its streaming cell",
+                                "postrun_sha256": file_sha256(run_dir / fm.POSTRUN)}
+
+
+def over_marking(run_dir: Path, out: Path, *, vocabulary_run: Path | None = None,
+                 views: Mapping[str, Any] | None = None,
+                 root: Path | None = None) -> dict[str, Any]:
+    run_dir = Path(run_dir)
+    run_json, resolved, checked = check_streaming_run(run_dir, root)
     engine = resolved.get("engine") or {}
     if not (engine.get("params") or {}).get("views"):
         raise SystemExit(f"{run_dir}: the engine has no views; over-marking does not apply")
@@ -300,6 +340,16 @@ def over_marking(run_dir: Path, out: Path, *, vocabulary_run: Path | None = None
             messages[m.history_id].append(m)
     for ms in messages.values():
         ms.sort(key=lambda m: m.version)
+    # the run's message log (snapshot) is the split the replay reads, as for the E009 probe
+    has_log = all((run_dir / "snapshot" / h / "log" / "messages.jsonl").is_file()
+                  for h in histories)
+    if has_log:
+        try:
+            probe_cli._check_log(run_dir, histories, messages)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+    elif vocabulary_run is None:
+        raise SystemExit(f"{run_dir}: no message log in the snapshot")
     changesets: dict[str, list] = defaultdict(list)
     for r in read_jsonl(run_dir / "changesets.jsonl"):
         changesets[r["history_id"]].append(r)
@@ -322,10 +372,14 @@ def over_marking(run_dir: Path, out: Path, *, vocabulary_run: Path | None = None
     code = code_state()
     result = {"analysis": "streaming over-marking at read points (E018 part 2; D012 Log (38) "
                           "(vi); replay of the run's change sets with the E009 probe procedure)",
-              "system_run": {"run_id": run_json["run_id"], "path": run_dir.resolve().as_posix(),
-                             "run_json_sha256": file_sha256(run_dir / "run.json"),
+              "system_run": {**checked,
                              "changesets_sha256": file_sha256(run_dir / "changesets.jsonl"),
                              "engine_config": resolved.get("engine_config")},
+              "message_log_checked": has_log,
+              "instances": "the replay's template views (configs/experiments/E018/"
+                           "staleness.yaml, one store per orientation, repaired whenever the "
+                           "reference finds staleness: the E009 procedure), not the engine's "
+                           "own resident views",
               "vocabulary_source": vocabulary_source, "views": dict(views),
               "strategies": {k: {"strategy": s, **o} for k, (s, o) in ns.STRATEGIES.items()},
               "main_strategy": MAIN_STRATEGY,
@@ -345,13 +399,14 @@ def over_marking(run_dir: Path, out: Path, *, vocabulary_run: Path | None = None
 # Rebuilds (D012 Log (38) (vii))
 
 
-def rebuild_counts(run_dir: Path) -> dict[str, Any]:
+def rebuild_counts(run_dir: Path, root: Path | None = None) -> dict[str, Any]:
     """The run's own view maintenance: read-time staleness decisions by decision and action
     (`traces/read.jsonl`), write-time stale marks by level and trigger (`traces/write.jsonl`),
     and the model calls of view rendering (`calls.jsonl`, call type `render`). Views are
     rendered by template in the main configuration, so a rebuild costs no LLM token; the count
     of render calls checks that."""
     run_dir = Path(run_dir)
+    _, _, checked = check_streaming_run(run_dir, root)
     decisions: Counter = Counter()
     per_history: dict[str, Counter] = defaultdict(Counter)
     reads = 0
@@ -366,7 +421,7 @@ def rebuild_counts(run_dir: Path) -> dict[str, Any]:
             marks[(m.get("level"), w.get("trigger", "write"))] += 1
     render = [c for c in read_jsonl(run_dir / "calls.jsonl") if c.get("call_type") == "render"]
     resolved = yaml.safe_load((run_dir / "resolved-config.yaml").read_text(encoding="utf-8"))
-    return {"run_id": json.loads((run_dir / "run.json").read_text())["run_id"],
+    return {"run_id": checked["run_id"], "system_run": checked,
             "engine_config": resolved.get("engine_config"), "reads": reads,
             "decisions": {f"{d}|{a}": n for (d, a), n in sorted(decisions.items())},
             "rebuilds": sum(n for (_, a), n in decisions.items() if a == "rebuild"),
@@ -393,9 +448,13 @@ def main(argv: list[str] | None = None) -> int:
     om.add_argument("--out", type=Path, required=True, help="new directory under runs_root")
     om.add_argument("--vocabulary-run", type=Path, default=None,
                     help="take the writer vocabulary from this run's snapshot")
+    om.add_argument("--root", type=Path, default=None,
+                    help="formal run root of an E018 run (default: the config's)")
     rb = sub.add_parser("rebuilds", help="view maintenance counts of a streaming run")
     rb.add_argument("--run", type=Path, required=True, help="completed system RUN_DIR")
     rb.add_argument("--out", type=Path, required=True, help="new directory under runs_root")
+    rb.add_argument("--root", type=Path, default=None,
+                    help="formal run root of an E018 run (default: the config's)")
     args = parser.parse_args(argv)
     runs = shared_dir("runs_root").resolve()
     out = args.out.resolve()
@@ -404,14 +463,15 @@ def main(argv: list[str] | None = None) -> int:
     if out.exists():
         parser.error(f"{out} exists; every invocation writes a new directory")
     if args.command == "over-marking":
-        result = over_marking(args.run, out, vocabulary_run=args.vocabulary_run)
+        result = over_marking(args.run, out, vocabulary_run=args.vocabulary_run,
+                              root=args.root)
         print(json.dumps({k: {"over_marked": v["over_marked"], "fresh": v["fresh"]}
                           for k, v in result["summary"].items()}, indent=1))
         print(out)
         return 0
     if args.command == "rebuilds":
+        result = rebuild_counts(args.run, args.root)
         out.mkdir(parents=True)
-        result = rebuild_counts(args.run)
         (out / "rebuilds.json").write_text(json.dumps(result, indent=2) + "\n",
                                            encoding="utf-8")
         print(json.dumps({k: result[k] for k in ("rebuilds", "patches", "render_calls")}))
