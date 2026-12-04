@@ -4,6 +4,7 @@ judges, evidence recall and per-question-type values of the registered runs (use
 
     # formal: the first registered runs of every cell under the formal run root
     uv run python -m grace.cli.formal_longmemeval_b_report tables [--out runs/E019/analysis/<new>]
+    uv run python -m grace.cli.formal_longmemeval_b_report cost [--out runs/E019/analysis/<new>]
     # dry run on a smoke root of the driver (development data; labelled smoke, not reported)
     uv run python -m grace.cli.formal_longmemeval_b_report tables --smoke \\
         --root runs/scratch/<root> --out runs/scratch/<new dir>
@@ -23,8 +24,10 @@ Every run is checked as the driver checks a run another command builds on
 and the 277 histories of the population, a formal run, the first registered of its cell); a read
 run's ingest is checked by `check_ingest` (the ingest A-1 of part A for `grace` and
 `grace-template`); a judge run must be the judge run of the read as it is now (`check_judge_run`,
-which also checks the model of every official judge reply). A cell or one of its five
-dependent runs without a registered run is listed as missing and the report is `formal-partial`.
+which also checks the model of every official judge reply), and a score run must name the read
+run (and its judge run) with the SHA-256 of their `run.json` as they are now. A cell or one of
+its five dependent runs without a registered run is listed as missing and the report is
+`formal-partial`.
 A completed read or system attempt without post-run counts stops the report, as it stops the
 driver. A formal report reads the formal run root only.
 
@@ -44,6 +47,20 @@ driver. A formal report reads the formal run root only.
   long-context readers have no GRACE cell and are reported without a pair. Descriptive: no
   verdict (part B has no hypothesis). D012 reading (24e): when the judgements left out
   (unparsable) differ between the two runs, the difference is not computed.
+
+`cost` (cost config `configs/experiments/E019/cost.yaml`, approved 2026-12-04, D012 Log (41)):
+one manifest per model setting ((a) reader `qwen3-32b`, (b) reader `qwen3-8b`) with every
+registered read or system run of that reader, and one manifest of the systems the config names
+`tokens_only_systems` (the two full-history runs, whose readers are neither setting's model),
+paths relative to the runs root. `grace.cli.quality_cost` runs on each manifest twice: with the
+official judge score runs (`metrics.score_field`, the primary column) and with the blind judge
+score runs (`metrics.secondary_score_field`, descriptive). The tokens-only manifest is priced
+with the `tokens` weighting only and without probes. A read run carries its ingest run as
+upstream, so a shared ingest is counted in full in each setting. Probes come from the cost
+config (`cost.cache_imputation.probe`: `CALL_TYPES: SETTING:SYSTEM:BUDGET` or
+`SETTING:SYSTEM:ingest`). The output is written to `<out>.partial` and renamed to `--out` only
+when every pass has succeeded. The cost analysis reads no judge record other than the judge
+score runs.
 """
 
 from __future__ import annotations
@@ -58,14 +75,19 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from grace.cli import formal_longmemeval_b as lb
-from grace.cli import preregistration
+from grace.cli import preregistration, quality_cost
 from grace.cli.formal_locomo import POSTRUN
 from grace.config.paths import shared_dir
 from grace.eval.analysis.registered import bootstrap
 from grace.eval.analysis.registered import rows as paired
 from grace.eval.runner.harness import drive, rundir
 
+SETTINGS = (("a", "qwen3-32b"), ("b", "qwen3-8b"))     # protocol section 3; no primary
+TOKENS_ONLY = "full-history"                           # the manifest of tokens_only_systems
+COST_CONFIG = lb.CONFIG.parent / "cost.yaml"
 REFERENCE = "grace"                                    # every paired difference is GRACE - X
 FULL_REFERENCE_BUDGET = "1024"                         # the GRACE cell a `full` row is paired with
 JUDGES = (("official", lb.OFFICIAL, "official-judge-accuracy"),
@@ -209,6 +231,15 @@ def check_inputs(found: Mapping[Key, Mapping[str, Path | None]], config: Mapping
                     wanted = JUDGE_OF[kind.split("_")[0]]
                     if lb._resolved(path).get("judge") != wanted:
                         raise lb.FormalRunError(f"{path}: not a run of the {wanted} judge")
+                if kind.endswith("_score") or kind == "evidence":
+                    built_on = [chosen["run"]] + ([chosen[kind.replace("_score", "_judge")]]
+                                                  if kind.endswith("_score") else [])
+                    named = {u.get("run_id"): u.get("run_json_sha256")
+                             for u in run.get("upstream") or []}
+                    for upstream in built_on:
+                        if named.get(upstream.name) != _sha256(upstream / "run.json"):
+                            raise lb.FormalRunError(f"{path}: not a score of {upstream.name} "
+                                                    "as it is now (run_json_sha256)")
                 if kind == "run" and run.get("stage") == "read":
                     ingest = [u for u in run.get("upstream") or [] if u.get("stage") == "ingest"]
                     if len(ingest) != 1:
@@ -416,6 +447,130 @@ def render_table(result: Mapping[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------------------------
+# Cost
+
+
+def check_cost_config(config: Mapping[str, Any]) -> None:
+    missing = [k for k in ("cost", "metrics", "models") if k not in config]
+    if missing:
+        raise ReportError(f"cost config: missing {missing}")
+    if config.get("experiment") != lb.EXPERIMENT:
+        raise ReportError(f"cost config: experiment is not {lb.EXPERIMENT}")
+    fields = (config["metrics"].get("score_field"), config["metrics"].get("secondary_score_field"))
+    if set(fields) != {metric for _, _, metric in JUDGES}:
+        raise ReportError("cost config: metrics.score_field and secondary_score_field must name "
+                          "the official and the blind judge metric")
+    probe = config["cost"].get("cache_imputation", {}).get("probe")
+    if probe is not None and not (isinstance(probe, Mapping) and all(
+            isinstance(v, str) for v in probe.values())):
+        raise ReportError("cost config: cache_imputation.probe maps call types to "
+                          "SETTING:SYSTEM:BUDGET or SETTING:SYSTEM:ingest")
+    if "tokens" not in config["cost"]["weights"]:
+        raise ReportError("cost config: the tokens-only manifest needs the `tokens` weighting")
+
+
+def short_of(metric: str) -> str:
+    return next(short for short, _, m in JUDGES if m == metric)
+
+
+def cost_manifests(found: Mapping[Key, Mapping[str, Path | None]], tokens_only: Sequence[str],
+                   runs_root: Path) -> dict[str, dict[str, dict[str, Any]]]:
+    """group (`a`, `b`, `full-history`) -> judge (`official`, `blind`) -> manifest."""
+    groups: dict[str, list[Key]] = {}
+    readers = {reader: setting for setting, reader in SETTINGS}
+    for key in found:
+        group = TOKENS_ONLY if key[1] in tokens_only else readers.get(key[0])
+        if group is None:
+            raise ReportError(f"{label(key)}: its reader is not one of a model setting and its "
+                              "system is not in tokens_only_systems")
+        groups.setdefault(group, []).append(key)
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for group, keys in groups.items():
+        for short, _, _ in JUDGES:
+            entries = []
+            for key in keys:
+                score = found[key].get(f"{short}_score")
+                if score is None:
+                    raise ReportError(f"{label(key)}: no registered {short} judge score run")
+                name = key[1] if group != TOKENS_ONLY else f"{key[1]}:{key[0]}"
+                entries.append({"system": name, "budget": key[2],
+                                "runs": [found[key]["run"].resolve().relative_to(runs_root)
+                                         .as_posix()],
+                                "scores": [score.resolve().relative_to(runs_root).as_posix()]})
+            out.setdefault(group, {})[short] = {
+                "target": f"longmemeval-s-held-out-{group}-{short}", "entries": entries}
+    return out
+
+
+def probe_arg(spec: str, found: Mapping[Key, Mapping[str, Path | None]]) -> str:
+    """`CALL_TYPES=SETTING:SYSTEM:BUDGET|ingest` -> the `--probe` argument of `quality_cost`:
+    the registered run of the cell, or with `ingest` the ingest run a registered read of the
+    system with the setting's reader reads from."""
+    types, sep, spec_label = spec.partition("=")
+    setting, system, part = (spec_label.split(":") + ["", "", ""])[:3]
+    reader = dict(SETTINGS).get(setting)
+    keys = [k for k in found if k[:2] == (reader, system) and (part == "ingest" or k[2] == part)]
+    if not sep or not types or not keys or not part:
+        raise ReportError(f"probe {spec!r}: expected CALL_TYPES=SETTING:SYSTEM:BUDGET or "
+                          "SETTING:SYSTEM:ingest of a registered run")
+    run = found[keys[0]]["run"]
+    if part == "ingest":
+        upstream = {u["path"] for k in keys
+                    for u in _json(found[k]["run"] / "run.json").get("upstream") or []
+                    if u.get("stage") == "ingest"}
+        if len(upstream) != 1:
+            raise ReportError(f"probe {spec!r}: the reads of {system} do not share one ingest")
+        run = Path(upstream.pop())
+    return f"{types}={run.resolve().as_posix()}"
+
+
+def run_cost(args: argparse.Namespace, found: Mapping[Key, Mapping[str, Path | None]],
+             out: Path, runs_root: Path) -> dict[str, Any]:
+    config_path = Path(args.config).resolve()
+    config = lb._yaml(config_path)
+    check_cost_config(config)
+    specs = [f"{types}={spec}" for types, spec in
+             (config["cost"]["cache_imputation"].get("probe") or {}).items()]
+    probes: list[str] = []
+    for spec in specs:
+        probes += ["--probe", probe_arg(spec, found)]
+    tokens_only = list(config["cost"].get("tokens_only_systems") or [])
+    manifests = cost_manifests(found, tokens_only, runs_root)
+    fields = {short_of(config["metrics"]["score_field"]): config["metrics"]["score_field"],
+              short_of(config["metrics"]["secondary_score_field"]):
+                  config["metrics"]["secondary_score_field"]}
+    work = out.with_name(out.name + ".partial")
+    if work.exists():
+        raise ReportError(f"{work} exists (an earlier failed cost report); remove it first")
+    work.mkdir(parents=True)
+    done = {}
+    for group, by_judge in manifests.items():
+        for short, manifest in by_judge.items():
+            name = f"{group}-{short}"
+            path = work / f"manifest-{name}.yaml"
+            path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+            argv = ["--config", config_path.as_posix(), "--manifest", path.as_posix(),
+                    "--out", (work / name).as_posix(), "--score-field", fields[short],
+                    *(["--weightings", "tokens"] if group == TOKENS_ONLY else probes),
+                    *(["--counter", args.counter] if args.counter else [])]
+            try:
+                code = quality_cost.main(argv)
+            except SystemExit as stop:
+                raise ReportError(f"quality_cost stopped for {name}: {stop}; the partial "
+                                  f"output stays in {work}") from None
+            if code != 0:
+                raise ReportError(f"quality_cost failed for {name}; the partial output stays "
+                                  f"in {work}")
+            done[name] = {"manifest": path.name, "out": name, "score_field": fields[short],
+                          "primary": fields[short] == config["metrics"]["score_field"],
+                          "manifest_sha256": _sha256(path)}
+    work.rename(out)
+    return {"passes": done, "config": {"path": drive.repo_relative(config_path),
+                                       "sha256": _sha256(config_path)},
+            "probes": specs, "tokens_only_systems": tokens_only}
+
+
+# ---------------------------------------------------------------------------------------------
 # Entry point
 
 
@@ -459,6 +614,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                               "report is made from committed code")
         if config_path.resolve() != lb.CONFIG.resolve():
             raise ReportError("a formal report reads the committed accuracy.yaml only")
+        if args.command == "cost" and Path(args.config).resolve() != COST_CONFIG.resolve():
+            raise ReportError(f"a formal cost report reads {drive.repo_relative(COST_CONFIG)}")
         problems = preregistration.check_repo()
         if problems:
             raise ReportError("the preregistration check reports problems: "
@@ -481,13 +638,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "code_sha": code.sha, "code_dirty": code.dirty,
         "command": shlex.join([sys.executable, "-m", "grace.cli.formal_longmemeval_b_report",
                                *args.argv]),
-        "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "bootstrap": {"routine": "grace.eval.analysis.registered.bootstrap.mean_interval",
-                      "cluster": "instance (history)", "seed": bootstrap.SEED,
-                      "resamples": bootstrap.RESAMPLES}}
-    result.update(analyse(found, population))
-    out.mkdir(parents=True)
-    (out / "table.md").write_text(render_table(result), encoding="utf-8")
+        "created_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if args.command == "tables":
+        result["bootstrap"] = {"routine": "grace.eval.analysis.registered.bootstrap."
+                                          "mean_interval", "cluster": "instance (history)",
+                               "seed": bootstrap.SEED, "resamples": bootstrap.RESAMPLES}
+        result.update(analyse(found, population))
+        out.mkdir(parents=True)
+        (out / "table.md").write_text(render_table(result), encoding="utf-8")
+    else:
+        result["cost"] = run_cost(args, found, out, runs_root)
     (out / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True) + "\n",
                                      encoding="utf-8")
     if args.smoke:
@@ -500,13 +660,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("tables")
-    p.add_argument("--out", type=Path, default=None)
-    p.add_argument("--accuracy", type=Path, default=lb.CONFIG)
-    p.add_argument("--root", type=Path, default=None,
-                   help="run root (formal default: runs/E019/artifacts/<run_worker>)")
-    p.add_argument("--smoke", action="store_true", help="a smoke root of the driver; labelled "
-                                                         "smoke")
+    for name in ("tables", "cost"):
+        p = sub.add_parser(name)
+        p.add_argument("--out", type=Path, default=None)
+        p.add_argument("--accuracy", type=Path, default=lb.CONFIG)
+        p.add_argument("--root", type=Path, default=None,
+                       help="run root (formal default: runs/E019/artifacts/<run_worker>)")
+        p.add_argument("--smoke", action="store_true",
+                       help="a smoke root of the driver; labelled smoke")
+        if name == "cost":
+            p.add_argument("--config", type=Path, default=COST_CONFIG)
+            p.add_argument("--counter", default=None, help=argparse.SUPPRESS)
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
     args.argv = argv

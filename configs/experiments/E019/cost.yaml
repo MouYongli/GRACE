@@ -1,0 +1,80 @@
+# E019 · Cost analysis of the registered LongMemEval-S held-out runs of part B (plan 8.1-8.3;
+# RQ3; experiment file docs/work/experiments/E019-formal-longmemeval.md). User decision of
+# 2026-12-04 (D012 Log (41)): the cost block of the E014 config
+# (configs/experiments/E014-dev-quality-cost.yaml), copied unchanged except where marked "E019:".
+# Approved by the user on 2026-12-04 (D012 Log (41)) as drafted, with one addition: cost per
+# success under the blind judge as a second, descriptive column. No cost number was read before.
+#   analysis  uv run python -m grace.cli.formal_longmemeval_b_report cost
+#             (grace.cli.quality_cost per model setting and for the full-history rows, on the
+#             first registered read or system run of every cell, once with its official judge
+#             score run (primary) and once with its blind judge score run (descriptive))
+experiment: E019
+
+# E019: two model settings (protocol section 3). Setting (a): answering model Qwen3-32B (8253 /
+# 8255 / 8258, report cached tokens); setting (b): Qwen3-8B (8252, no cached-token report). The
+# GRACE writer is Qwen3-32B in both (ingest A-1 and the shared ingests). `answer` gives only the
+# tokenizer and chat template of the static-prefix imputation; Qwen3-8B and Qwen3-32B share both.
+models:
+  answer: configs/models/qwen3-8b.yaml
+  writer: configs/models/qwen3-32b.yaml
+
+# Cost accounting (plan 8.1, 8.2). Price of a record at cache ratio c:
+#   price_c = weight(model) * (input - (1 - c) * cached + output)
+cost:
+  c_marks:
+    warm-read: 0.130               # T013 run T013-20261126T044914Z-811f, median-latency ratio in
+                                   # the warm LoCoMo full-history regime (upper bound)
+    pooled: 0.191                  # same run, pooled latency fit (upper bound)
+  c_grid_steps: 100
+  # Compute weighting (E007): compute per token, prefill and decode alike, scales with the
+  # parameter count; Qwen3-8B is the unit. Embedding calls are reported apart (plan 8.1).
+  weights:
+    tokens: {}                     # every model weight 1
+    compute: {"Qwen/Qwen3-32B": 4.0, "Qwen/Qwen3-8B": 1.0}   # 32.8 B / 8.2 B parameters
+  # E019: the two full-history runs (B-10 Qwen3.5-27B, B-11 Gemma 4 31B IT) are reported in
+  # tokens only (logical and reported cached tokens), with no compute line (user decision,
+  # D012 Log (41)); they are not in either setting's manifest (their reader is neither setting's
+  # model) and get their own token-only manifest.
+  tokens_only_systems: [full-history-cached]
+  # Accountings of cached tokens (as E014):
+  #   reported - cached tokens as recorded (no cache credit on 8252 runs: an upper bound);
+  #   imputed  - for records of a model whose run reports no cached token at all, cached tokens
+  #              = the block-aligned token length of the prompt's fixed system message;
+  #   probe    - the cached share per call type measured on a run whose chat calls go to a
+  #              Qwen3-32B server, applied to the Qwen3-8B records of the same call type.
+  cache_imputation:
+    block_tokens: 16               # vLLM KV block size: prefix hits are whole blocks
+    exempt_runs: []                # E019: every E019 run ran on a server with prefix caching
+    # E019: no new probe run. As E018: the registered GRACE read of setting (a) at budget 1,024
+    # (ingest A-1, 277 held-out histories, chat calls on a Qwen3-32B server, same tokenizer and
+    # prompts) for the GRACE call types; Mem0's extraction calls (`external`) take the ingest
+    # run of the registered Mem0 read of setting (a) (the rerun 1a10, D012 (34)).
+    # Form SETTING:SYSTEM:BUDGET (the registered run of that cell) or SETTING:SYSTEM:ingest (the
+    # ingest run its reads read from).
+    probe:
+      plan,repair,answer: a:grace:1024
+      external: a:mem0:ingest
+  # E019: no full-history row is answered by Qwen3-8B or Qwen3-32B (LongMemEval-S histories
+  # exceed their windows; protocol section 3), so there is no break-even baseline in either
+  # setting: break-even and crossings are not computed (plan 8.4: no token-saving claim on
+  # LongMemEval-S).
+  baseline_for_break_even: null
+
+# Metrics (plan 6.7, 8.3).
+metrics:
+  # E019: the registered accuracy of LongMemEval-S is judged (protocol section 2): the official
+  # per-type judge is the primary quality column, the blind judge is reported apart.
+  accuracy_at_budget: official-judge-accuracy   # per system and budget, overall and per type
+  score_field: official-judge-accuracy          # E019: the field of the score records (E014: f1)
+  # E019 (user decision 2026-12-04): cost per success also under the blind judge, a second,
+  # descriptive column (a second quality_cost pass on the blind judge score runs); the official
+  # judge stays the primary column.
+  secondary_score_field: judge-accuracy
+  tokens_per_read: [logical, computed_reported, computed_imputed]  # incl. W spread over reads
+  tokens_at_similar_quality:
+    reference: grace@1024
+    margins: [0.01, 0.03]
+  cumulative_over_reads: {order: run, seed: 0, budgets: [1024]}   # E019: one read per history
+  cost_per_success:
+    success: official-judge-accuracy >= 1   # E019: a read judged correct by the official judge
+  break_even: null                          # E019: no baseline in the settings (above)

@@ -64,7 +64,8 @@ class Fixture:
                               resolved={"judge": judge_name, "upstream_run": run.name})
                 s = write_run(self.root, self.name("scr0"), stage="score",
                               resolved={"judge": judge_name, "system_run": run.name,
-                                        "judge_run": j.name})
+                                        "judge_run": j.name},
+                              upstream=[upstream(run), upstream(j)])
                 jsonl(s / "scores.jsonl", [
                     {"read_id": r, "output": "answer",
                      "verdict": "invalid" if r in invalid_verdict else
@@ -75,13 +76,17 @@ class Fixture:
                 chosen[f"{short}_judge"], chosen[f"{short}_score"] = j, s
             e = write_run(self.root, self.name("evd0"), stage="score",
                           resolved={"scorer": "grace.cli.evidence_score",
-                                    "upstream_run": run.name})
+                                    "upstream_run": run.name}, upstream=[upstream(run)])
             (e / "metrics.json").write_text(json.dumps({"metrics": [
                 {"metric": "evidence_recall", "stratum": None, "value": 0.5, "n_total": 6,
                  "n_scored": 5, "n_invalid": 1, "n_unknown": 0, "n_judge_invalid": 0}]}))
             chosen["evidence"] = e
         self.dirs[(reader, system, budget)] = chosen
         return run
+
+
+def upstream(run_dir: Path) -> dict:
+    return {"run_id": run_dir.name, "run_json_sha256": fr._sha256(run_dir / "run.json")}
 
 
 def answers(*right: str) -> dict[str, bool]:
@@ -172,6 +177,17 @@ class Discovery(unittest.TestCase):
             self.assertEqual(jr.call_count, 2)
             self.assertIn("scores.jsonl",
                           inputs["qwen3-8b:rrf:1024:official_score"]["files_sha256"])
+            # a score run of the read as it was before is refused
+            score = found[("qwen3-8b", "rrf", "1024")]["blind_score"]
+            data = json.loads((score / "run.json").read_text())
+            data["upstream"][0]["run_json_sha256"] = "0" * 64
+            (score / "run.json").write_text(json.dumps(data))
+            with mock.patch.object(fb, "check_upstream",
+                                   side_effect=lambda p, *a, **k: fb._run_json(p)), \
+                    mock.patch.object(fb, "check_judge_run"), \
+                    mock.patch.object(fb, "population", return_value=HISTORIES):
+                with self.assertRaisesRegex(fr.ReportError, "as it is now"):
+                    fr.check_inputs(found, self.config, smoke=False, root=fx.root)
             with mock.patch.object(fb, "check_upstream",
                                    side_effect=fb.FormalRunError("not first registered")), \
                     mock.patch.object(fb, "population", return_value=HISTORIES):
@@ -196,6 +212,23 @@ class JudgedReads(unittest.TestCase):
         self.assertEqual(reads.values["aae3761f@485"][0], 0.0)     # invalid output: wrong
         self.assertEqual(reads.left_out, frozenset({"b1@3"}))      # unparsable judgement
         self.assertEqual(len(reads.histories), 4)
+
+    def test_unknown_on_an_abstention_question_keeps_the_value_of_the_score_run(self):
+        reads = fr.judge_reads([
+            {"read_id": "gpt4_x_abs@7", "output": "unknown", "verdict": None,
+             "official-judge-accuracy": 1.0},
+            {"read_id": "gpt4_y@7", "output": "unknown", "verdict": None,
+             "official-judge-accuracy": 0.0}], "official-judge-accuracy")
+        self.assertEqual(reads.values["gpt4_x_abs@7"][0], 1.0)
+        self.assertEqual(reads.values["gpt4_y@7"][0], 0.0)
+
+    def test_contrasts_of_runs_with_different_reads_are_refused(self):
+        first = fr.judge_reads([{"read_id": "h1@1", "output": "answer", "verdict": "correct",
+                                 "judge-accuracy": 1.0}], "judge-accuracy")
+        second = fr.judge_reads([{"read_id": "h1@2", "output": "answer", "verdict": "correct",
+                                  "judge-accuracy": 1.0}], "judge-accuracy")
+        with self.assertRaises(paired.UnpairedError):
+            fr.judge_pair(first, second, ("grace@1024", "rrf@1024"))
 
     def test_malformed_records_are_errors(self):
         with self.assertRaises(paired.InputShapeError):
@@ -244,6 +277,17 @@ class Tables(unittest.TestCase):
                                      "not_run": fr.NOT_RUN})
             self.assertIn("grace@1024 - rrf@1024 | 0.3333 |", table)
             self.assertIn("no pair", table)
+
+    def test_a_missing_grace_cell_leaves_its_contrast_row_without_a_pair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            fx.cell("qwen3-32b", "rrf", "256", answers("h00"))
+            found, _, missing = fr.discover(fx.root, self.config)
+            self.assertIn("qwen3-32b:grace:256", missing)
+            result = fr.analyse(found, HISTORIES)
+            c = result["contrasts"]["qwen3-32b:grace@256-rrf@256"]
+            self.assertTrue(c["status"].startswith("no pair"))
+            self.assertNotIn("official", c)
 
     def test_a_full_row_pairs_with_grace_at_1024_of_the_same_reader(self):
         self.assertEqual(fr.reference_of(("qwen3-8b", "full-history-cached", "full")),
@@ -310,6 +354,104 @@ class Refusals(unittest.TestCase):
                 mock.patch.object(fr, "shared_dir", return_value=Path(tmp).resolve()):
             code = fr.main(["tables", "--out", str(Path(tmp) / "E019" / "analysis" / "t")])
         self.assertEqual(code, 2)
+
+
+class Cost(unittest.TestCase):
+    def setUp(self):
+        self.config = fb.load_accuracy()
+
+    def test_the_committed_cost_config_passes_its_checks(self):
+        cost = fb._yaml(fr.COST_CONFIG)
+        fr.check_cost_config(cost)
+        self.assertEqual(cost["metrics"]["score_field"], "official-judge-accuracy")
+        self.assertEqual(cost["metrics"]["secondary_score_field"], "judge-accuracy")
+        self.assertEqual(cost["cost"]["tokens_only_systems"], ["full-history-cached"])
+        self.assertIsNone(cost["cost"]["baseline_for_break_even"])
+        for bad in ({**cost, "experiment": "E018"},
+                    {**cost, "metrics": {**cost["metrics"], "secondary_score_field": "f1"}},
+                    {k: v for k, v in cost.items() if k != "models"}):
+            with self.assertRaises(fr.ReportError):
+                fr.check_cost_config(bad)
+
+    def fixture(self, tmp):
+        fx = Fixture(tmp, self.config)
+        fx.cell("qwen3-8b", "grace", "1024", answers("h00"))
+        fx.cell("qwen3-32b", "grace", "1024", answers("h00"))
+        fx.cell("qwen3.5-27b", "full-history-cached", "full", answers("h00"))
+        return fx
+
+    def test_manifests_per_setting_and_judge_and_a_tokens_only_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fixture(tmp)
+            found, _, _ = fr.discover(Path(tmp) / "root", self.config)
+            manifests = fr.cost_manifests(found, ["full-history-cached"], Path(tmp).resolve())
+            self.assertEqual(set(manifests), {"a", "b", "full-history"})
+            self.assertEqual(set(manifests["a"]), {"official", "blind"})
+            full = manifests["full-history"]["official"]["entries"]
+            self.assertEqual([(e["system"], e["budget"]) for e in full],
+                             [("full-history-cached:qwen3.5-27b", "full")])
+            official = manifests["b"]["official"]["entries"][0]["scores"][0]
+            blind = manifests["b"]["blind"]["entries"][0]["scores"][0]
+            self.assertEqual(Path(official).name,
+                             found[("qwen3-8b", "grace", "1024")]["official_score"].name)
+            self.assertEqual(Path(blind).name,
+                             found[("qwen3-8b", "grace", "1024")]["blind_score"].name)
+            with self.assertRaisesRegex(fr.ReportError, "tokens_only_systems"):
+                fr.cost_manifests(found, [], Path(tmp).resolve())
+
+    def test_probes_name_a_registered_run_or_its_ingest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = self.fixture(tmp)
+            found, _, _ = fr.discover(fx.root, self.config)
+            run = found[("qwen3-32b", "grace", "1024")]["run"]
+            self.assertEqual(fr.probe_arg("plan,answer=a:grace:1024", found),
+                             f"plan,answer={run.resolve().as_posix()}")
+            ingest = Path(tmp) / "ingest"
+            data = json.loads((run / "run.json").read_text())
+            (run / "run.json").write_text(json.dumps(
+                {**data, "upstream": [{"stage": "ingest", "path": ingest.as_posix()}]}))
+            self.assertEqual(fr.probe_arg("external=a:grace:ingest", found),
+                             f"external={ingest.resolve().as_posix()}")
+            for bad in ("plan=a:grace", "plan=a:grace:512", "plan=a:mem0:1024", "a:grace:1024",
+                        "plan=c:grace:1024"):
+                with self.assertRaises(fr.ReportError, msg=bad):
+                    fr.probe_arg(bad, found)
+
+    def test_run_cost_runs_every_pass_or_leaves_a_partial_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fixture(tmp)
+            runs = Path(tmp).resolve()
+            found, _, _ = fr.discover(runs / "root", self.config)
+            calls = []
+
+            def fake(argv):
+                calls.append(argv)
+                Path(argv[argv.index("--out") + 1]).mkdir()
+                return 0
+            args = argparse.Namespace(config=fr.COST_CONFIG, counter="none")
+            with mock.patch.object(fr.quality_cost, "main", side_effect=fake), \
+                    mock.patch.object(fr, "probe_arg", side_effect=lambda s, f: s):
+                done = fr.run_cost(args, found, runs / "cost", runs)
+            self.assertEqual(set(done["passes"]), {"a-official", "a-blind", "b-official",
+                                                   "b-blind", "full-history-official",
+                                                   "full-history-blind"})
+            self.assertTrue(done["passes"]["a-official"]["primary"])
+            self.assertFalse(done["passes"]["a-blind"]["primary"])
+            by_out = {Path(a[a.index("--out") + 1]).name: a for a in calls}
+            self.assertEqual(by_out["b-blind"][by_out["b-blind"].index("--score-field") + 1],
+                             "judge-accuracy")
+            self.assertIn("--probe", by_out["a-official"])
+            full = by_out["full-history-official"]
+            self.assertNotIn("--probe", full)
+            self.assertEqual(full[full.index("--weightings") + 1], "tokens")
+            self.assertTrue((runs / "cost" / "b-official").is_dir())
+            self.assertFalse((runs / "cost.partial").exists())
+            with mock.patch.object(fr.quality_cost, "main", side_effect=SystemExit("boom")), \
+                    mock.patch.object(fr, "probe_arg", side_effect=lambda s, f: s):
+                with self.assertRaisesRegex(fr.ReportError, "boom"):
+                    fr.run_cost(args, found, runs / "cost2", runs)
+            self.assertFalse((runs / "cost2").exists())
+            self.assertTrue((runs / "cost2.partial").is_dir())
 
 
 if __name__ == "__main__":
