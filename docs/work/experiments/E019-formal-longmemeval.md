@@ -958,7 +958,86 @@ All 53 answer-producing runs of the scope of D012 decision (31) completed with n
 | qwen3.5-27b | grace@1024 - full-history-cached@full | no pair: no registered grace run with this reader | | | |
 | gemma-4-31b-it | grace@1024 - full-history-cached@full | no pair: no registered grace run with this reader | | | |
 
-**Cost (pending, D012 decision (41)).** Cumulative tokens and cost per correct answer under the frozen cost config are computed by `formal_longmemeval_b_report cost`, which is in review in a separate PR; no cost number is reported here until it has run.
+**Cost (D012 decision (41); descriptive, no verdict).** One formal run of `grace.cli.formal_longmemeval_b_report cost` at code `f7dfbe50f7ed24858855fd030d06e65c3c0a54c2` (clean worktree; 318 input runs, none missing; frozen config `configs/experiments/E019/cost.yaml`), output `runs/E019/analysis/cost-20261204T180132Z/` (`result.json` sha256 `3cfdac628c58ac7daa7ae7cc6b82b448aff6f31e4342257a1df729512fe0c273`). It ran `grace.cli.quality_cost` six times: settings (a) and (b), each once with the official judge score runs (primary) and once with the blind judge score runs (descriptive), and the two full-history runs in tokens only (`tokens` weighting, `reported` accounting only). Values below are copied from the `quality.csv`, `success.csv` and `similar-quality.csv` of those passes, `tokens` weighting (every model weight 1). Tokens per read include the ingestion (writes) spread over the reads; with one read per history, the ingestion of a history is charged to its single read. "Logical" counts every input and output token; "computed" counts input tokens minus cached input tokens, plus output tokens, under the accounting named (protocol section 2 and `cost.yaml`):
+- `reported`: cached tokens as recorded.
+- `imputed`: the static prompt prefix credited to runs that report no cached token.
+- `probe`: the cached share per call type measured on the setting (a) runs `grace@1024` (`286c`) and the `mem0` ingest run `1a10`.
+
+In setting (a) every server reported cached tokens, so the three accountings agree. In setting (b) the Qwen3-8B server reported none, so `reported` there is an upper bound. Tokens per success are total tokens over the reads judged correct (success: judge accuracy 1). Three blind passes of setting (b) each leave one unparsable judgement out of the denominator (`n_judge_invalid` 1: `grace-append-only@256`, `mem0@512`, `mem0@1024`). Cumulative curves (`cumulative.csv`, one read per history), the compute weighting and the c marks 0.130 / 0.191 are in the output files and not copied here. Break-even and crossings are not computed: there is no baseline in either setting (`baseline_for_break_even: null`; plan 8.4).
+
+**Setting (a), reader Qwen3-32B.**
+
+| System | Budget | Logical tokens per read | Computed tokens per read (reported / imputed / probe) | Official: successes | Official: logical / computed (imputed) tokens per success | Blind: successes | Blind: logical / computed (imputed) tokens per success |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `grace` | 256 | 418,060 | 175,169 / 175,169 / 175,169 | 111 | 1,043,266 / 437,132 | 103 | 1,124,296 / 471,084 |
+| `grace` | 512 | 418,363 | 175,448 / 175,448 / 175,448 | 140 | 827,760 / 347,137 | 133 | 871,327 / 365,407 |
+| `grace` | 1024 | 419,517 | 176,146 / 176,146 / 176,146 | 129 | 900,822 / 378,236 | 123 | 944,765 / 396,686 |
+| `grace-slots` | 256 | 172,284 | 134,676 / 134,676 / 134,676 | 63 | 757,501 / 592,147 | 57 | 837,238 / 654,478 |
+| `grace-slots` | 512 | 172,657 | 134,931 / 134,931 / 134,931 | 72 | 664,250 / 519,111 | 67 | 713,821 / 557,851 |
+| `grace-slots` | 1024 | 173,340 | 135,490 / 135,490 / 135,490 | 77 | 623,573 / 487,413 | 71 | 676,270 / 528,603 |
+| `grace-append-only` | 256 | 417,058 | 174,515 / 174,515 / 174,515 | 109 | 1,059,862 / 443,492 | 100 | 1,155,250 / 483,406 |
+| `grace-append-only` | 512 | 417,510 | 174,827 / 174,827 / 174,827 | 142 | 814,438 / 341,035 | 134 | 863,061 / 361,395 |
+| `grace-append-only` | 1024 | 418,504 | 175,476 / 175,476 / 175,476 | 135 | 858,709 / 360,050 | 129 | 898,649 / 376,797 |
+| `grace-template` | 256 | 418,061 | 175,158 / 175,158 / 175,158 | 111 | 1,043,270 / 437,107 | 102 | 1,135,324 / 475,676 |
+| `grace-template` | 512 | 418,384 | 175,455 / 175,455 / 175,455 | 139 | 833,758 / 349,647 | 133 | 871,371 / 365,421 |
+| `grace-template` | 1024 | 419,539 | 176,146 / 176,146 / 176,146 | 133 | 873,776 / 366,861 | 126 | 922,319 / 387,242 |
+| `rrf` | 256 | 811 | 326 / 326 / 326 | 116 | 1,937 / 778 | 106 | 2,120 / 851 |
+| `rrf` | 512 | 1,078 | 601 / 601 / 601 | 145 | 2,058 / 1,147 | 136 | 2,195 / 1,223 |
+| `rrf` | 1024 | 1,769 | 1,180 / 1,180 / 1,180 | 136 | 3,603 / 2,403 | 128 | 3,828 / 2,553 |
+| `slot-table` | 256 | 467,615 | 240,498 / 240,498 / 240,498 | 23 | 5,631,709 / 2,896,427 | 23 | 5,631,709 / 2,896,427 |
+| `slot-table` | 512 | 467,878 | 240,736 / 240,736 / 240,736 | 25 | 5,184,091 / 2,667,353 | 25 | 5,184,091 / 2,667,353 |
+| `slot-table` | 1024 | 468,382 | 241,240 / 241,240 / 241,240 | 29 | 4,473,855 / 2,304,261 | 28 | 4,633,635 / 2,386,556 |
+| `summary-reuse` | 256 | 146,675 | 134,711 / 134,711 / 134,711 | 22 | 1,846,770 / 1,696,137 | 22 | 1,846,770 / 1,696,137 |
+| `summary-reuse` | 512 | 146,930 | 134,850 / 134,850 / 134,850 | 22 | 1,849,983 / 1,697,890 | 22 | 1,849,983 / 1,697,890 |
+| `summary-reuse` | 1024 | 147,474 | 135,149 / 135,149 / 135,149 | 22 | 1,856,837 / 1,701,648 | 22 | 1,856,837 / 1,701,648 |
+| `mem0` | 256 | 4,615,261 | 707,283 / 707,283 / 707,283 | 133 | 9,612,236 / 1,473,062 | 123 | 10,393,719 / 1,592,823 |
+| `mem0` | 512 | 4,615,567 | 707,352 / 707,352 / 707,352 | 144 | 8,878,556 / 1,360,670 | 135 | 9,470,460 / 1,451,382 |
+| `mem0` | 1024 | 4,616,163 | 707,611 / 707,611 / 707,611 | 150 | 8,524,514 / 1,306,722 | 138 | 9,265,776 / 1,420,350 |
+
+Tokens at similar quality, setting (a), official judge (cheapest budget whose accuracy reaches GRACE@1024 minus the margin; logical tokens per read): `grace` 0.01: 512 (0.5054, 418,363); `grace-append-only` 0.01: 512 (0.5126, 417,510); `grace-slots` 0.01: none; `grace-template` 0.01: 512 (0.5018, 418,384); `mem0` 0.01: 256 (0.4801, 4,615,261); `rrf` 0.01: 512 (0.5235, 1,078); `slot-table` 0.01: none; `summary-reuse` 0.01: none; `grace` 0.03: 512 (0.5054, 418,363); `grace-append-only` 0.03: 512 (0.5126, 417,510); `grace-slots` 0.03: none; `grace-template` 0.03: 512 (0.5018, 418,384); `mem0` 0.03: 256 (0.4801, 4,615,261); `rrf` 0.03: 512 (0.5235, 1,078); `slot-table` 0.03: none; `summary-reuse` 0.03: none.
+
+**Setting (b), reader Qwen3-8B.**
+
+| System | Budget | Logical tokens per read | Computed tokens per read (reported / imputed / probe) | Official: successes | Official: logical / computed (imputed) tokens per success | Blind: successes | Blind: logical / computed (imputed) tokens per success |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `grace` | 256 | 419,255 | 180,067 / 175,739 / 175,221 | 96 | 1,209,726 / 507,080 | 90 | 1,290,374 / 540,886 |
+| `grace` | 512 | 419,521 | 180,333 / 176,003 / 175,482 | 108 | 1,075,994 / 451,416 | 101 | 1,150,567 / 482,702 |
+| `grace` | 1024 | 420,002 | 180,814 / 176,502 / 175,986 | 120 | 969,504 / 407,425 | 112 | 1,038,754 / 436,527 |
+| `grace-slots` | 256 | 173,493 | 138,848 / 134,848 / 134,645 | 54 | 889,953 / 691,719 | 50 | 961,150 / 747,056 |
+| `grace-slots` | 512 | 173,783 | 139,138 / 135,113 / 134,907 | 63 | 764,093 / 594,070 | 57 | 844,524 / 656,603 |
+| `grace-slots` | 1024 | 174,302 | 139,657 / 135,624 / 135,418 | 65 | 742,793 / 577,966 | 61 | 791,501 / 615,865 |
+| `grace-append-only` | 256 | 418,306 | 179,370 / 175,065 / 174,553 | 99 | 1,170,411 / 489,828 | 93 | 1,245,921 / 521,430 |
+| `grace-append-only` | 512 | 418,606 | 179,670 / 175,342 / 174,826 | 107 | 1,083,680 / 453,922 | 99 | 1,171,250 / 490,603 |
+| `grace-append-only` | 1024 | 419,099 | 180,163 / 175,850 / 175,336 | 115 | 1,009,482 / 423,569 | 108 | 1,074,911 / 451,023 |
+| `grace-template` | 256 | 419,280 | 180,092 / 175,747 / 175,224 | 94 | 1,235,538 / 517,894 | 88 | 1,319,779 / 553,205 |
+| `grace-template` | 512 | 419,553 | 180,365 / 176,011 / 175,486 | 107 | 1,086,133 / 455,655 | 101 | 1,150,656 / 482,723 |
+| `grace-template` | 1024 | 420,057 | 180,869 / 176,517 / 175,991 | 118 | 986,067 / 414,365 | 111 | 1,048,251 / 440,496 |
+| `rrf` | 256 | 756 | 756 / 324 / 250 | 96 | 2,182 / 935 | 92 | 2,276 / 976 |
+| `rrf` | 512 | 1,015 | 1,015 / 583 / 509 | 110 | 2,555 / 1,467 | 105 | 2,677 / 1,537 |
+| `rrf` | 1024 | 1,528 | 1,528 / 1,094 / 1,020 | 120 | 3,527 / 2,526 | 113 | 3,745 / 2,683 |
+| `slot-table` | 256 | 463,279 | 463,279 / 352,668 / 352,594 | 23 | 5,579,494 / 4,247,354 | 23 | 5,579,494 / 4,247,354 |
+| `slot-table` | 512 | 463,530 | 463,530 / 352,920 / 352,846 | 24 | 5,349,914 / 4,073,280 | 24 | 5,349,914 / 4,073,280 |
+| `slot-table` | 1024 | 464,033 | 464,033 / 353,422 / 353,348 | 29 | 4,432,313 / 3,375,788 | 29 | 4,432,313 / 3,375,788 |
+| `summary-reuse` | 256 | 145,070 | 145,070 / 132,192 / 132,118 | 21 | 1,913,548 / 1,743,678 | 20 | 2,009,225 / 1,830,862 |
+| `summary-reuse` | 512 | 145,328 | 145,328 / 132,449 / 132,375 | 21 | 1,916,941 / 1,747,071 | 21 | 1,916,941 / 1,747,071 |
+| `summary-reuse` | 1024 | 145,838 | 145,838 / 132,960 / 132,886 | 22 | 1,836,230 / 1,674,082 | 22 | 1,836,230 / 1,674,082 |
+| `summary-rewrite` | 256 | 494,743 | 494,743 / 393,999 / 393,925 | 22 | 6,229,266 / 4,960,804 | 22 | 6,229,266 / 4,960,804 |
+| `summary-rewrite` | 512 | 494,987 | 494,987 / 394,243 / 394,169 | 24 | 5,712,976 / 4,550,219 | 24 | 5,712,976 / 4,550,219 |
+| `summary-rewrite` | 1024 | 495,476 | 495,476 / 394,731 / 394,657 | 25 | 5,489,871 / 4,373,624 | 25 | 5,489,871 / 4,373,624 |
+| `mem0` | 256 | 4,639,441 | 4,639,441 / 4,639,009 / 704,095 | 117 | 10,983,977 / 10,982,954 | 109 | 11,790,140 / 11,789,042 |
+| `mem0` | 512 | 4,639,701 | 4,639,701 / 4,639,269 / 704,355 | 133 | 9,663,137 / 9,662,237 | 126 | 10,199,978 / 10,199,028 |
+| `mem0` | 1024 | 4,640,210 | 4,640,210 / 4,639,778 / 704,863 | 131 | 9,811,741 / 9,810,827 | 123 | 10,449,903 / 10,448,930 |
+
+Tokens at similar quality, setting (b), official judge (cheapest budget whose accuracy reaches GRACE@1024 minus the margin; logical tokens per read): `grace` 0.01: 1024 (0.4332, 420,002); `grace-append-only` 0.01: none; `grace-slots` 0.01: none; `grace-template` 0.01: 1024 (0.4260, 420,057); `mem0` 0.01: 512 (0.4801, 4,639,701); `rrf` 0.01: 1024 (0.4332, 1,528); `slot-table` 0.01: none; `summary-reuse` 0.01: none; `summary-rewrite` 0.01: none; `grace` 0.03: 1024 (0.4332, 420,002); `grace-append-only` 0.03: 1024 (0.4152, 419,099); `grace-slots` 0.03: none; `grace-template` 0.03: 1024 (0.4260, 420,057); `mem0` 0.03: 256 (0.4224, 4,639,441); `rrf` 0.03: 1024 (0.4332, 1,528); `slot-table` 0.03: none; `summary-reuse` 0.03: none; `summary-rewrite` 0.03: none.
+
+**Full-history rows (tokens only; reported cached tokens; readers Qwen3.5-27B and Gemma 4 31B IT).**
+
+| System | Budget | Logical tokens per read | Computed tokens per read (reported) | Official: successes | Official: logical / computed tokens per success | Blind: successes | Blind: logical / computed tokens per success |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `full-history-cached:gemma-4-31b-it` | full | 123,114 | 122,733 | 168 | 202,992 / 202,364 | 162 | 210,510 / 209,858 |
+| `full-history-cached:qwen3.5-27b` | full | 122,897 | 122,897 | 110 | 309,476 / 309,476 | 109 | 312,315 / 312,315 |
+
+B-10 (Qwen3.5-27B) recorded no cached input token (`reported` computed = logical). Its server ran with prefix caching, so this is the recorded value, not a measurement of the cache. No `imputed` row is produced for the full-history runs: their readers have no measured static prefix.
 
 **Setting (a), reader Qwen3-32B.**
 
@@ -1178,3 +1257,4 @@ Pending.
 - 2026-12-04: descriptive check of B-10's abstentions (integration owner, read-only, from `01be` and `37cc` predictions, call records and the LongMemEval-S question types; not a registered analysis). Qwen3.5-27B answered "unknown" on 152 of 277 questions (Gemma 4 31B IT, B-11: 46). Context length does not explain it: median input 122,864 tokens for "unknown" and 123,144 for answered questions. The position of the evidence explains little: by quartile of the earliest evidence session, 57/125, 48/83, 21/36 and 6/13 abstained. It is concentrated in question types that need aggregation or date arithmetic: multi-session 59/97 (B-11: 11/97), temporal-reasoning 62/102 (17/102), knowledge-update 11/58 (2/58); all 20 abstention questions abstained (B-11: 16/20). Where B-10 answered, its official accuracy is roughly 0.72 (B-11 roughly 0.66). Thinking was off as registered (`thinking: false`; median output 14 tokens, maximum 147). Reading: under the registered setting without thinking, Qwen3.5-27B abstains rather than compute across sessions. The raw answer text is not recorded, so this is not checked per answer. No rerun; B-10 is reported with this breakdown as a descriptive note.
 - 2026-12-04: **part B Runs, Attempts and copied results** (session `m04-E019-partB`, sole writer of `task/E019-part-b-runs` on the instruction of the integration owner `s01-integration`). `report.yaml` written (experiment-report skill) in all 330 part B run directories, filled from `run.json`, `formal-run.json`, `formal-postrun.json`, `resolved-config.yaml` and `metrics.json` only (script outside the repository, `runs/E019/artifacts/m04-E019-partB/reports.py`, adapted from the E018 one). Runs and Attempts list every part B run with its status, code SHA and attempt reason; the Results tables are copied from the registered score runs (`runs/E019/artifacts/m04-E019-partB/results_md.py`; no value computed). All 53 answer-producing runs completed with no infrastructure failure; 3 of the 330 runs failed and stay listed: the two first `mem0` ingests `6a99` and `878e` (D012 (34)) and the first evidence-score of B-10, `2ceb` (D012 (40)); each was followed by a completed second attempt. Paired differences and cost are pending reporting code (D012 (41), user decisions 2026-12-04): `grace.cli.formal_longmemeval_b_report` in a separate PR (`task/E019-report`), then run once from a clean worktree at its merge SHA.
 - 2026-12-04: **part B paired differences (D012 decision (41))** (session `m04-E019-partB`). One formal run of `grace.cli.formal_longmemeval_b_report tables` at `f25e1796af87e95721240c51b18784cd1f0f7728` (clean worktree; 318 inputs, 0 missing; 2026-12-04T17:07Z to 17:17Z, exit 0), output `runs/E019/analysis/tables-20261204T170702Z/`; the table is copied into Results, Part B. Three blind pairs are not computed (one left-out blind judgement each). Cost pending.
+- 2026-12-04: **part B cost (D012 decision (41))** (session `m04-E019-partB`). One formal run of `grace.cli.formal_longmemeval_b_report cost` at `f7dfbe50f7ed24858855fd030d06e65c3c0a54c2` (clean worktree; 318 inputs, 0 missing; 2026-12-04T18:01Z to 19:31Z, exit 0; log `runs/E019/artifacts/logs/m04-cost-20261204T180132Z.log`), output `runs/E019/analysis/cost-20261204T180132Z/`. Six `quality_cost` passes: settings (a) and (b) under the official judge (primary) and under the blind judge, and the full-history runs in tokens only. The tables are copied into Results, Part B (Cost).
