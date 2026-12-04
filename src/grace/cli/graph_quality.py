@@ -285,7 +285,7 @@ def score(args: argparse.Namespace) -> int:
         if args.benchmarks:
             segments = {k: v for k, v in segments.items() if v.benchmark in args.benchmarks}
         raw = {json.loads(line)["key"]: json.loads(line)
-               for line in segments_path.read_text(encoding="utf-8").splitlines() if line}
+               for line in segments_path.read_text(encoding="utf-8").split("\n") if line}
         history_of = {k: raw[k]["history_id"] for k in segments}
         texts = {k: [m["text"] for m in raw[k]["messages"] + raw[k].get("context", [])]
                  + [m.get("speaker") or "" for m in raw[k]["messages"]]

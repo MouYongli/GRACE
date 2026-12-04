@@ -238,7 +238,7 @@ def cmd_success(args, command: str) -> int:
     rows = []
     for label, (run, judge_dir) in pairs.items():
         judgements = [json.loads(line) for line in
-                      (judge_dir / "judgements.jsonl").read_text(encoding="utf-8").splitlines()
+                      (judge_dir / "judgements.jsonl").read_text(encoding="utf-8").split("\n")
                       if line.strip()]
         success = am.success_from_judgements(judgements, args.judge)
         rows.append({"label": label, "judge_run": judge_dir.name,

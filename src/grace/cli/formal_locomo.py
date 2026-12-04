@@ -741,7 +741,7 @@ def check_servers(wanted: list[tuple[str, str, str]]) -> list[dict[str, Any]]:
 def _jsonl(path: Path) -> list[dict[str, Any]]:
     if not Path(path).is_file():
         return []
-    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n")
             if line.strip()]
 
 

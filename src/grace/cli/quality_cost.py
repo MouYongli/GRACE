@@ -96,7 +96,7 @@ def dump(path: Path, data) -> None:
 
 
 def read_scores(score_dir: Path) -> list[dict]:
-    return [json.loads(line) for line in (score_dir / "scores.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in (score_dir / "scores.jsonl").read_text().split("\n")
             if line.strip()]
 
 

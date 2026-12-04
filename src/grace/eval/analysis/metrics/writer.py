@@ -32,7 +32,7 @@ ENTRY_KINDS = ("claims", "attributions", "evidence_links", "supersessions", "ent
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n")
             if line.strip()]
 
 

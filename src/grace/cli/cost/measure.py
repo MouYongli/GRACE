@@ -53,7 +53,9 @@ def wall_clock_accounting(gpus: int):
 def cached_tokens(run_dir: Path) -> tuple[int, int]:
     """(calls, cached input tokens) in a run's calls.jsonl."""
     calls = cached = 0
-    for line in (run_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in (run_dir / "calls.jsonl").read_text(encoding="utf-8").split("\n"):
+        if not line:
+            continue
         row = json.loads(line)
         calls += 1
         cached += row["cached_input_tokens"]

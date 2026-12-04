@@ -353,7 +353,7 @@ def postrun_counts(run_dir: Path, stage: str) -> dict[str, Any]:
                                  "attempts (D012 reading 32)")
         counts["infrastructure_failure"] = True
     path = Path(run_dir) / "calls.jsonl"
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n")
             if line.strip()] if path.is_file() else []
     counts["cached_input_tokens"] = sum(int(r.get("cached_input_tokens") or 0) for r in rows)
     return counts

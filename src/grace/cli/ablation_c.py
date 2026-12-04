@@ -167,7 +167,9 @@ def load_gold_views(seq_dir: Path) -> GoldViews:
     labels = surface_labels(seq_dir)
     store = ClaimStore.restore(seq_dir / "graph")
     bindings = []
-    for line in (seq_dir / "bindings.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in (seq_dir / "bindings.jsonl").read_text(encoding="utf-8").split("\n"):
+        if not line:
+            continue
         b = json.loads(line)
         bindings.append(Binding(TEMPLATE_FAMILY[b["template"]], labels.get(b["subject"],
                                                                          b["subject"]),
@@ -525,7 +527,7 @@ def render_stats(system_dir: Path) -> dict[str, Any]:
     """Rendering-check counts from the view events and write-side rendering cost (ledger W,
     call type render) from calls.jsonl; answering cost alongside."""
     events = [json.loads(line) for line in (system_dir / EVENTS_FILE).read_text(
-        "utf-8").splitlines()] if (system_dir / EVENTS_FILE).exists() else []
+        "utf-8").split("\n") if line] if (system_dir / EVENTS_FILE).exists() else []
     calls: list[CallRecord] = read_calls(system_dir / "calls.jsonl")
     by_type: dict[str, dict[str, Any]] = {}
     for call_type in ("render", "answer"):
