@@ -40,3 +40,4 @@ Pending.
 ## Log
 
 - 2026-11-23: created from the full project DAG.
+- 2026-12-04: dropped by user decision (D012 Log (36) (ii)): no formal run; the missing comparison with Mem0g and Graphiti and the benchmarks HaluMem and MemoryAgentBench are stated as a limitation in the paper.
