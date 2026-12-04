@@ -30,7 +30,11 @@ benchmark:
   expected: {histories: 8, messages: 4954, read_tasks: 1232}
 
 # Memory budgets of the answer prompt (configs/common/budgets.yaml, `answer.memory_levels`).
-# Hypotheses on accuracy are tested at 1,024 (protocol section 4); the other levels are reported.
+# Hypotheses on accuracy are tested at 1,024 (protocol section 4). User decision of 2026-12-04
+# (D012 Log (36) (i), taken before any run of part 1b or part 2 existed): the budgeted systems
+# are run at 1,024 only; 256, 512 and `full` are not run for them and are reported as not run (a
+# disclosed deviation from protocol section 4). The full-history rows stay at `full`, their only
+# level. Each system's `budgets` below lists what is run; part 1a ran at 1,024 only.
 budgets: [256, 512, 1024, full]
 
 # Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
@@ -80,51 +84,94 @@ systems:
     engine: configs/engines/grace.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-slots:                # fixed slot table inside the GRACE assembly (H1a comparator)
     engine: configs/engines/grace-slots.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   slot-table:                 # standalone fixed slot table (reported alongside H1a)
     engine: configs/engines/slot-table.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-append-only:          # query-time resolution: append-only memory without views
     engine: configs/engines/grace-append-only.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-template:             # template serialisation at every read (no stored views)
     engine: configs/engines/grace-template.yaml
     stage: read
     ingest: {of: grace}       # read-side variant of the main configuration (E014)
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
+  # Part 2, channel ablation (user decision 2026-12-04, D012 Log (38)): GRACE with and without
+  # each retrieval channel, read-side variants of the main configuration on the ingest of
+  # `grace` (cell 1), at 1,024, both settings. Engine configs: configs/experiments/E018/arms/,
+  # each configs/engines/grace.yaml with frozen component configs swapped in.
+  grace-no-bm25:
+    engine: configs/experiments/E018/arms/grace-no-bm25.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-dense:
+    engine: configs/experiments/E018/arms/grace-no-dense.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-graph-channel:
+    engine: configs/experiments/E018/arms/grace-no-graph-channel.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-graph:
+    engine: configs/experiments/E018/arms/grace-no-graph.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
   rrf:                        # hybrid retrieval: BM25 and dense, reciprocal rank fusion, top 20
     engine: configs/engines/rrf.yaml
     stage: system
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   summary-rewrite:            # rolling summary plus recent raw text, rewritten at every update
     engine: configs/engines/summary-rewrite.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   summary-reuse:              # rolling summary reused without rewriting
     engine: configs/engines/summary-reuse.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   mem0:                       # Mem0 (mem0ai 2.2.1) with the corrected JSON response format
     engine: configs/engines/mem0.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
-  full-history:               # full history without prefix caching
-    engine: configs/engines/full-history.yaml
-    stage: system
-    budgets: [full]
+    budgets: [1024]
+  full-history:               # full history without prefix caching: not run (D012 Log (37);
+    engine: configs/engines/full-history.yaml   # the shared servers cache prefixes; its
+    stage: system                               # uncached cost is derived from the call
+    budgets: []                                 # records of full-history-cached)
   full-history-cached:        # full history with prefix caching
     engine: configs/engines/full-history-cached.yaml
     stage: system
     budgets: [full]
+
+# Part 2, streaming (user decisions 2026-12-04, D012 Log (38) (ii), (vi), (vii)): every question
+# with a read point (1,225 held-out questions, `configs/benchmarks/read-points/locomo.yaml`) is
+# asked at v(q) and again at N, in one system run per cell on the streaming schedule of the
+# binding, with the state probe (T031). Cells: `grace` in both settings, `rrf` in setting (b).
+# GRACE's writer (Qwen3-32B) extracts every history again in each GRACE run. `snapshot`: the
+# run saves the engine state of every history after its last read, which gives the writer's
+# vocabulary to the over-marking replay (`grace.cli.streaming over-marking`). Analyses: answer
+# consistency (`grace.cli.streaming consistency`), over-marking at the read points by replay of
+# the run's change sets with the E009 probe procedure, and rebuild counts (0 LLM tokens by
+# construction: template rendering). Driver command: `stream --system S --reader R`.
+streaming:
+  schedule: read_tasks.streaming.jsonl
+  budget: 1024
+  state_probe: true
+  snapshot: true
+  systems:
+    grace: [qwen3-32b, qwen3-8b]
+    rrf: [qwen3-8b]

@@ -198,7 +198,9 @@ class CallLedger:
 def read_calls(path: Path) -> list[CallRecord]:
     """Read and validate calls.jsonl; fails on the first invalid line, naming it."""
     records, seen = [], set()
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
+        if not line:
+            continue
         try:
             record = CallRecord.from_dict(json.loads(line))
         except (json.JSONDecodeError, CallRecordError, TypeError) as exc:

@@ -3,7 +3,7 @@
 # Nodes are the work items; an edge A -> B (B.depends_on contains A) means A must be resolved before
 # B starts. Nodes with no unresolved dependency can run in parallel. Milestones only group nodes.
 project: GRACE
-updated: 2026-12-02
+updated: 2026-12-04
 repo: https://github.com/MouYongli/GRACE   # used to link Issues
 
 end: T036                      # the end node: every milestone node leads to a deliverable
@@ -783,7 +783,7 @@ nodes:
     type: experiment
     title: "Formal run: MultiWOZ"
     milestone: M6
-    status: active
+    status: review
     depends_on: [T033]
     issue: 271
     owner: m01-E017
@@ -816,7 +816,7 @@ nodes:
     type: experiment
     title: "Formal run: optional benchmarks and systems"
     milestone: M6
-    status: planned
+    status: dropped
     depends_on: [T033, T034]
     issue: null
     owner: null

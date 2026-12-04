@@ -1,0 +1,65 @@
+# E018 · Cost analysis of the registered LoCoMo held-out runs (plan 8.1-8.3; RQ3; experiment file
+# docs/work/experiments/E018-formal-locomo.md). User decision of 2026-12-04 (D012 Log (38)): the
+# cost block of the E014 config (configs/experiments/E014-dev-quality-cost.yaml), copied
+# unchanged except where marked "E018:". Approved by the user on 2026-12-04 (D012 Log (38)),
+# before any formal cost number was read.
+#   analysis  uv run python -m grace.cli.formal_locomo_report cost
+#             (one grace.cli.quality_cost analysis per model setting, on the first registered
+#             read or system run of every cell and its F1 score run)
+experiment: E018
+
+# E018: two model settings (protocol section 3). The answering model of setting (a) is
+# Qwen3-32B (8253, reports cached tokens), of (b) Qwen3-8B (8252, no cached-token report); the
+# GRACE writer is Qwen3-32B in both. `answer` gives only the tokenizer and chat template of the
+# static-prefix imputation; Qwen3-8B and Qwen3-32B share both.
+models:
+  answer: configs/models/qwen3-8b.yaml
+  writer: configs/models/qwen3-32b.yaml
+
+# Cost accounting (plan 8.1, 8.2). Price of a record at cache ratio c:
+#   price_c = weight(model) * (input - (1 - c) * cached + output)
+cost:
+  c_marks:
+    warm-read: 0.130               # T013 run T013-20261126T044914Z-811f, median-latency ratio in
+                                   # the warm LoCoMo full-history regime (upper bound)
+    pooled: 0.191                  # same run, pooled latency fit (upper bound)
+  c_grid_steps: 100
+  # Compute weighting (E007): compute per token, prefill and decode alike, scales with the
+  # parameter count; Qwen3-8B is the unit. Embedding calls are reported apart (plan 8.1).
+  weights:
+    tokens: {}                     # every model weight 1
+    compute: {"Qwen/Qwen3-32B": 4.0, "Qwen/Qwen3-8B": 1.0}   # 32.8 B / 8.2 B parameters
+  # Accountings of cached tokens (as E014):
+  #   reported - cached tokens as recorded (no cache credit on 8252 runs: an upper bound);
+  #   imputed  - for records of a model whose run reports no cached token at all, cached tokens
+  #              = the block-aligned token length of the prompt's fixed system message;
+  #   probe    - the cached share per call type measured on a run whose chat calls go to the
+  #              Qwen3-32B server, applied to the Qwen3-8B records of the same call type.
+  cache_imputation:
+    block_tokens: 16               # vLLM KV block size: prefix hits are whole blocks
+    exempt_runs: []                # E018: every E018 run ran on a server with prefix caching
+    # E018: no new probe run. The probe is the registered GRACE read of setting (a) (shared
+    # ingest, eight held-out conversations, budget 1,024, chat calls on the Qwen3-32B server,
+    # same tokenizer and prompts) for the GRACE call types; Mem0's extraction calls (`external`)
+    # take the ingest run of the registered Mem0 read of setting (a).
+    probe:
+      plan,repair,answer: a:grace
+      external: a:mem0:ingest
+  # E018: the frozen 32,768-token window of full-history-cached holds the whole history at the
+  # end of only 1 of the 8 held-out conversations (E018 Results, part 1b); in the other 7 the
+  # context is truncated, so the baseline's cost per read, and every break-even point and
+  # crossing against it, is a lower bound of the cost of reading the full history.
+  baseline_for_break_even: full-history-cached
+
+# Metrics (plan 6.7, 8.3).
+metrics:
+  accuracy_at_budget: f1           # per system, categories 1-4 and per category
+  tokens_per_read: [logical, computed_reported, computed_imputed]  # incl. W spread over reads
+  tokens_at_similar_quality:
+    reference: grace@1024          # E018: one budget per system (D012 Log (36) (i)); the table
+    margins: [0.01, 0.03]          # says which systems reach the target at 1,024 or full
+  cumulative_over_reads: {order: run, seed: 0, budgets: [1024, full]}
+  cost_per_success:
+    success: f1 >= 0.5             # rule-based, as E014 (the blind judge is reported apart)
+  break_even:                      # GRACE and its variants against full-history-cached
+    ledgers: [tokens, compute]

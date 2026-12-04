@@ -28,7 +28,9 @@ class Agreement:
 def read_labels(path: Path) -> dict[str, dict[str, str]]:
     """annotator -> read_id -> verdict; malformed or duplicate records abort."""
     labels: dict[str, dict[str, str]] = defaultdict(dict)
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
+        if not line:
+            continue
         row = json.loads(line)
         if set(row) != set(LABEL_FIELDS):
             raise ValueError(f"{path}:{number}: fields must be exactly {LABEL_FIELDS}")

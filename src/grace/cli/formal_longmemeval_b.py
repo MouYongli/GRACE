@@ -909,7 +909,7 @@ def preflight(config: Mapping[str, Any], environ: Mapping[str, str] = os.environ
         except LLMCallFailed as error:
             raise FormalRunError(f"official judge pre-flight: the server did not answer "
                                  f"({error})") from error
-        record = json.loads(ledger.path.read_text(encoding="utf-8").splitlines()[-1])
+        record = json.loads(ledger.path.read_text(encoding="utf-8").rstrip("\n").split("\n")[-1])
     row = usage.take() or {}
     found = {"expected_model": expected_model(jc), **row, "call_record": record}
     if not model_matches(row.get("server_model"), expected_model(jc)):

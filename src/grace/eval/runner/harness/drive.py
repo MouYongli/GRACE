@@ -36,7 +36,9 @@ from __future__ import annotations
 
 import argparse
 import functools
+import json
 import os
+import re
 import shlex
 import sys
 import traceback
@@ -382,6 +384,25 @@ def load_inputs(records: Path | None, benchmark: str | None, split: str, schedul
             else load_dev(benchmark, split, schedule, history_ids, config=benchmark_config))
 
 
+def save_snapshot(engine: api.ContextEngine, history_id: str, root: Path) -> dict[str, Any]:
+    """`engine.save` into `root/<history_id>/`; the files written with their SHA-256."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", history_id) or history_id in (".", ".."):
+        raise ValueError(f"history_id {history_id!r} cannot name a snapshot directory")
+    directory = root / history_id
+    directory.mkdir(parents=True)
+    saved = {Path(p).resolve() for p in engine.save(directory)}
+    files = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"symbolic link in a snapshot: {path}")
+        if path.is_file():
+            files.append({"path": path.relative_to(root).as_posix(),
+                          "sha256": rundir.file_sha256(path)})
+    if saved - {(root / f["path"]).resolve() for f in files}:
+        raise RuntimeError(f"{history_id}: save() reported files outside its directory")
+    return {"history_id": history_id, "version": engine.version, "files": files}
+
+
 def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_root: Path,
                records: Path | None = None, benchmark: str | None = None, split: str = "dev",
                schedule: str | None = None, seed: int = 0,
@@ -393,12 +414,16 @@ def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_
                engine_wrapper: Callable[[api.ContextEngine], api.ContextEngine] | None = None,
                benchmark_config: BenchmarkConfig | None = None,
                task_ids: list[str] | None = None, read_order: str = "schedule",
-               state_probe: bool = False,
+               state_probe: bool = False, snapshot: bool = False,
                ) -> SystemRun:
     """One `system` stage run of one engine config on one benchmark split and budget.
 
     Exactly one of `records` (fixture directory) and `benchmark` (development split) is given;
-    `client` selects the real model path, otherwise `backend_factory` (default: the fake)."""
+    `client` selects the real model path, otherwise `backend_factory` (default: the fake).
+    With `snapshot` the engine state of every history after its last read is saved into
+    `snapshot/<history_id>/` with `snapshot/manifest.json` (as an ingest run saves it; E018
+    streaming, D012 Log (38): the writer's vocabulary for the over-marking replay); off by
+    default, so no other run changes."""
     config = load_engine_config(engine_config)
     inputs = load_inputs(records, benchmark, split, schedule, history_ids, benchmark_config)
     if task_ids is not None or read_order != "schedule":
@@ -421,6 +446,8 @@ def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_
         resolved["read_order"] = read_order
     if state_probe:
         resolved["state_probe"] = True
+    if snapshot:
+        resolved["snapshot"] = True
     if (settings := engine_settings(config, seed, client is None)) is not None:
         resolved["engine_settings"] = settings
     run = start_run(run_dir, experiment=experiment, stage="system", upstream=[],
@@ -435,6 +462,7 @@ def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_
         if on_model:
             on_model(model)
         writer = RunWriter(run_dir)
+        saved_histories: list[dict[str, Any]] = []
         for item in inputs.histories:
             engine = build_engine(config, engine_model, allow_no_client=client is None)
             if engine_wrapper:
@@ -443,6 +471,9 @@ def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_
             if state_probe:
                 engine = streaming.StateProbe(engine, probes)
             answered += drive_history(engine, item, budget, model, writer, max_tokens)
+            if snapshot:
+                saved_histories.append(save_snapshot(engine, item.history.history_id,
+                                                     run_dir / "snapshot"))
             log.write(f"{item.history.history_id}: {len(item.messages)} messages, "
                       f"{len(item.reads)} reads\n")
             for p in probes:
@@ -453,6 +484,10 @@ def run_system(*, engine_config: Path, budget: int | None, experiment: str, run_
             if state_probe:
                 log.write(f"probe summary {item.history.history_id}: "
                           f"{streaming.probe_summary(probes)}\n")
+        if snapshot:
+            (run_dir / "snapshot" / "manifest.json").write_text(
+                json.dumps({"histories": saved_histories}, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8")
         if answered != inputs.n_reads or writer.counts["predictions.jsonl"] != inputs.n_reads:
             failure = f"record count: {answered} answered, {inputs.n_reads} read tasks"
     except Exception as exc:  # noqa: BLE001 - recorded as the run's failure, then re-raised

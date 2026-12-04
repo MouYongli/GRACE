@@ -133,7 +133,7 @@ def check_segments(target: dict[str, Any], configs: dict[str, Any], root: Path
         bc = configs[d["benchmark"]]
         if (d["version"], d["manifest_sha256"]) != (bc.version, bc.manifest_sha256):
             raise ValueError(f"T024 sample data {d} differs from the benchmark config")
-    segments = [json.loads(line) for line in seg_path.read_text("utf-8").splitlines() if line]
+    segments = [json.loads(line) for line in seg_path.read_text("utf-8").split("\n") if line]
     if [s["key"] for s in segments] != [s["key"] for s in sample["segments"]]:
         raise ValueError("segments.jsonl keys differ from sample.json")
     digests = {"sample": hashlib.sha256(sample_path.read_bytes()).hexdigest(),
