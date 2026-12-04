@@ -124,10 +124,10 @@ systems:
     stage: read
     ingest: per-reader
     budgets: [1024]
-  full-history:               # full history without prefix caching
-    engine: configs/engines/full-history.yaml
-    stage: system
-    budgets: [full]
+  full-history:               # full history without prefix caching: not run (D012 Log (37);
+    engine: configs/engines/full-history.yaml   # the shared servers cache prefixes; its
+    stage: system                               # uncached cost is derived from the call
+    budgets: []                                 # records of full-history-cached)
   full-history-cached:        # full history with prefix caching
     engine: configs/engines/full-history-cached.yaml
     stage: system

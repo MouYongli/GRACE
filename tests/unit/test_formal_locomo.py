@@ -72,8 +72,8 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
             "grace", "full-history", "full-history-cached", "rrf", "summary-rewrite",
             "summary-reuse", "slot-table", "grace-slots", "grace-append-only", "grace-template",
             "mem0"})
-        for name in ("full-history", "full-history-cached"):
-            self.assertEqual(self.config["systems"][name]["budgets"], ["full"])
+        self.assertEqual(self.config["systems"]["full-history-cached"]["budgets"], ["full"])
+        self.assertEqual(self.config["systems"]["full-history"]["budgets"], [])   # D012 (37)
 
     def test_h1a_systems_read_from_an_ingest_of_their_own_engine_config(self):
         grace, slots = report.ENGINES["H1a"]
@@ -141,12 +141,14 @@ class Cells(unittest.TestCase):
 
     def test_budget(self):
         self.assertEqual(fl.budget_of(self.config, "grace", "1024"), 1024)
-        self.assertIsNone(fl.budget_of(self.config, "full-history", "full"))
-        # D012 Log (36) (i): the budgeted systems at 1,024 only, the full-history rows at full
+        self.assertIsNone(fl.budget_of(self.config, "full-history-cached", "full"))
+        # D012 Log (36) (i): the budgeted systems at 1,024 only, the cached full-history row at
+        # full; (37): the full-history row without prefix caching is not run
+        expected = {"full-history": [], "full-history-cached": ["full"]}
         for name, spec in self.config["systems"].items():
-            self.assertEqual(spec["budgets"],
-                             ["full"] if name.startswith("full-history") else [1024], name)
-        for system, budget in (("full-history", "1024"), ("grace", "2048"), ("grace", "256"),
+            self.assertEqual(spec["budgets"], expected.get(name, [1024]), name)
+        for system, budget in (("full-history", "full"), ("full-history", "1024"),
+                               ("full-history-cached", "1024"), ("grace", "2048"), ("grace", "256"),
                                ("mem0", "512"), ("rrf", "full")):
             with self.assertRaises(fl.FormalRunError):
                 fl.budget_of(self.config, system, budget)
