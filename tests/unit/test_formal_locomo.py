@@ -22,6 +22,8 @@ from grace.eval.runner.harness.rundir import CodeState
 
 ORIGINAL_CREATE = rundir.create
 T037 = "configs/experiments/T037-date-rendering.yaml"
+ARMS = "configs/experiments/E018/arms/"
+GRACE_ENGINE = "configs/engines/grace.yaml"
 
 
 def load(path: str) -> dict:
@@ -36,9 +38,39 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
 
     def test_every_file_the_accuracy_config_names_is_frozen(self):
         named = [self.config["benchmark"]["config"], self.config["judge"]["config"],
-                 *(s["engine"] for s in self.config["systems"].values()),
+                 *(s["engine"] for s in self.config["systems"].values()
+                   if not s["engine"].startswith(ARMS)),
                  *(r["model"] for r in self.config["readers"].values())]
         self.assertEqual([p for p in named if p not in self.frozen], [])
+
+    def test_the_channel_ablation_arms_are_grace_with_frozen_components_swapped_in(self):
+        """D012 Log (38): each arm is configs/engines/grace.yaml with the retrieval (and for
+        `no-graph` the assembly) config replaced by a frozen component config; nothing else."""
+        grace = load("configs/engines/grace.yaml")
+        swaps = {"grace-no-bm25": {"retrieval": "configs/retrieval/no-bm25.yaml"},
+                 "grace-no-dense": {"retrieval": "configs/retrieval/no-dense.yaml"},
+                 "grace-no-graph-channel": {"retrieval": "configs/retrieval/no-graph.yaml"},
+                 "grace-no-graph": {"retrieval": "configs/retrieval/no-graph.yaml",
+                                    "assembly": "configs/assembly/no-state.yaml"}}
+        arms = {n: s for n, s in self.config["systems"].items() if s["engine"].startswith(ARMS)}
+        self.assertEqual(sorted(arms), sorted(swaps))
+        for name, spec in arms.items():
+            arm = load(spec["engine"])
+            self.assertEqual((spec["stage"], spec["ingest"], spec["budgets"]),
+                             ("read", {"of": "grace"}, [1024]), name)
+            self.assertEqual({k: v for k, v in arm.items() if k not in ("params",
+                                                                         "description")},
+                             {k: v for k, v in grace.items() if k not in ("params",
+                                                                           "description")})
+            changed = {k: v for k, v in arm["params"].items() if grace["params"][k] != v}
+            self.assertEqual(changed, swaps[name], name)
+            self.assertEqual(set(arm["params"]), set(grace["params"]), name)
+            self.assertEqual([p for p in changed.values() if p not in self.frozen], [], name)
+            # the harness restores the ingest of `grace` for a read of the arm
+            self.assertEqual(stages.incompatibilities(
+                stages.write_side(drive.load_engine_config(REPO_ROOT / GRACE_ENGINE)),
+                stages.write_side(drive.load_engine_config(REPO_ROOT / spec["engine"]))), [],
+                name)
 
     def test_readers_servers_and_seed_are_those_of_the_development_comparison(self):
         frozen = load(T037)
@@ -67,7 +99,7 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
 
     def test_the_systems_are_grace_and_the_baselines_of_protocol_section_4(self):
         engines = {s["engine"].removeprefix("configs/engines/").removesuffix(".yaml")
-                   for s in self.config["systems"].values()}
+                   for s in self.config["systems"].values() if not s["engine"].startswith(ARMS)}
         self.assertEqual(engines, {
             "grace", "full-history", "full-history-cached", "rrf", "summary-rewrite",
             "summary-reuse", "slot-table", "grace-slots", "grace-append-only", "grace-template",
