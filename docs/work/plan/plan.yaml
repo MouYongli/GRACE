@@ -805,7 +805,7 @@ nodes:
     type: experiment
     title: "Formal run: LongMemEval-S"
     milestone: M6
-    status: active
+    status: review
     depends_on: [T033]
     issue: 255
     owner: m01-E019
