@@ -958,3 +958,68 @@ class Main(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Streaming(unittest.TestCase):
+    """Part 2 streaming cells (D012 Log (38)): grace in both settings, rrf in setting (b)."""
+
+    def setUp(self):
+        self.config = fl.load_accuracy()
+
+    def args(self, system, reader):
+        return argparse.Namespace(command="stream", system=system, reader=reader)
+
+    def test_the_streaming_cells_and_their_cell_key(self):
+        spec = self.config["streaming"]
+        self.assertEqual(spec["systems"], {"grace": ["qwen3-32b", "qwen3-8b"],
+                                           "rrf": ["qwen3-8b"]})
+        self.assertEqual((spec["budget"], spec["state_probe"], spec["snapshot"]),
+                         (1024, True, True))
+        cell = fl.wanted_cell(self.args("rrf", "qwen3-8b"), self.config)
+        self.assertEqual(cell, {"stage": "system", "engine_config": "configs/engines/rrf.yaml",
+                                "model_config": "configs/models/qwen3-8b.yaml",
+                                "budget_tokens": 1024, "schedule": "streaming"})
+        for system, reader in (("rrf", "qwen3-32b"), ("mem0", "qwen3-8b")):
+            with self.assertRaises(fl.FormalRunError):
+                fl.wanted_cell(self.args(system, reader), self.config)
+
+    def test_a_streaming_run_is_not_an_attempt_of_the_end_of_history_cell(self):
+        resolved = {"engine_config": "configs/engines/rrf.yaml",
+                    "model": {"model_config": "configs/models/qwen3-8b.yaml"},
+                    "budget_tokens": 1024}
+        with tempfile.TemporaryDirectory() as tmp:
+            plain = write_run(tmp, "E018-1", stage="system",
+                              resolved={**resolved, "read_tasks": "read_tasks.jsonl"})
+            streamed = write_run(tmp, "E018-2", stage="system",
+                                 resolved={**resolved,
+                                           "read_tasks": "read_tasks.streaming.jsonl"})
+            self.assertNotIn("schedule", fl.cell_of(plain))
+            self.assertEqual(fl.cell_of(streamed),
+                             fl.wanted_cell(self.args("rrf", "qwen3-8b"), self.config))
+            self.assertNotEqual(fl.cell_of(plain), fl.cell_of(streamed))
+
+    def test_the_streaming_section_is_checked(self):
+        for change in ({"schedule": "read_tasks.jsonl"}, {"budget": 512},
+                       {"systems": {"nothing": ["qwen3-8b"]}},
+                       {"systems": {"grace": ["gpt"]}}):
+            config = {**self.config, "streaming": {**self.config["streaming"], **change}}
+            with self.assertRaises(fl.FormalRunError, msg=change):
+                fl.check_streaming(config, Path("accuracy.yaml"))
+
+    def test_a_system_run_saves_its_snapshot_only_when_asked(self):
+        class Engine:
+            version = 3
+
+            def save(self, directory):
+                path = Path(directory) / "writer" / "writer.json"
+                path.parent.mkdir(parents=True)
+                path.write_text("{}")
+                return [path]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = drive.save_snapshot(Engine(), "conv-1", Path(tmp) / "snapshot")
+            self.assertEqual(entry["version"], 3)
+            self.assertEqual([f["path"] for f in entry["files"]],
+                             ["conv-1/writer/writer.json"])
+            with self.assertRaises(ValueError):
+                drive.save_snapshot(Engine(), "../x", Path(tmp) / "snapshot")

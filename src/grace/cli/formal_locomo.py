@@ -12,6 +12,8 @@
     uv run python -m grace.cli.formal_locomo judge-score --run <read or system run> \\
         --judge-run <judge run>
     uv run python -m grace.cli.formal_locomo staleness --ingest <ingest run of grace>
+    uv run python -m grace.cli.formal_locomo stream --system grace --reader qwen3-8b \\
+        --compute "<reservation>"
 
 An entry point only: it adds no measurement. Every command calls the function of the
 development driver that produced the LoCoMo development evidence, with the E018 configs under
@@ -25,7 +27,11 @@ development driver that produced the LoCoMo development evidence, with the E018 
   `grace.cli.evidence_score` (E013);
 - `judge`: `grace.cli.run.judge` with `configs/judges/blind.yaml`; `judge-score`:
   `grace.cli.judge_score`;
-- `staleness`: `grace.cli.staleness.measure` (E009), config `staleness.yaml`.
+- `staleness`: `grace.cli.staleness.measure` (E009), config `staleness.yaml`;
+- `stream`: `grace.eval.runner.harness.drive.run_system` on the streaming schedule with the state
+  probe (T031: `drive.py --schedule streaming --state-probe`), config `accuracy.yaml`,
+  section `streaming` (part 2; D012 Log (38)). Its cell is the system run's cell plus
+  `schedule: streaming`, so it is never an attempt of an end-of-history cell.
 
 So the records have the shape of the development runs (`run.json`, `resolved-config.yaml`,
 `predictions.jsonl`, `scores.jsonl`, `judgements.jsonl`, `events.jsonl`, `histories.jsonl`),
@@ -149,6 +155,7 @@ from grace.cli import (
 )
 from grace.cli.run import judge as judge_stage
 from grace.config.paths import REPO_ROOT, shared_dir
+from grace.eval.datasets.benchmarks import locomo
 from grace.eval.runner.harness import drive, rundir, stages
 from grace.eval.runner.harness.models import FakeBackend
 
@@ -166,8 +173,8 @@ SMOKE_FILE = "SMOKE.txt"
 SMOKE_NOTE = ("Smoke run of grace.cli.formal_locomo on development data (dry run of the E018 "
               "code path). Not a formal run; no result of it is reported.\n")
 CPU = "none (CPU only)"
-MODEL_COMMANDS = ("ingest", "read", "run", "judge")   # they call a model server
-COUNTED_COMMANDS = ("ingest", "read", "run")          # post-run counts of reading (26)
+MODEL_COMMANDS = ("ingest", "read", "run", "judge", "stream")   # they call a model server
+COUNTED_COMMANDS = ("ingest", "read", "run", "stream")          # post-run counts (26), (32)
 COUNTED_STAGES = ("ingest", "read", "system")         # their stages
 READING_32_STAGES = ("read", "system")                # read-side failures count (reading 32)
 # D012 reading (32) was committed at 1d30cec (2026-12-02T18:38:35Z); it covers read and system
@@ -178,6 +185,7 @@ ACCURACY_KEYS = ("experiment", "seed", "run_worker", "benchmark", "budgets", "re
                  "servers", "workers", "judge", "shared_ingest_reader", "systems")
 SCRATCH = "scratch"                                   # the area of the runs root for dry runs
 NO_RECORDS = "no records"                             # an attempt that left only its sidecar
+STREAMING = "streaming"                               # the cell key of a streaming run
 SCORE_KINDS = {"score": "f1", "evidence-score": "evidence", "judge-score": "judge-accuracy"}
 
 
@@ -242,7 +250,34 @@ def load_accuracy(path: Path = CONFIGS["accuracy"]) -> dict[str, Any]:
             raise FormalRunError(f"{path}: {name}: unknown ingest mode {mode!r}")
     if config["shared_ingest_reader"] not in config["readers"]:
         raise FormalRunError(f"{path}: shared_ingest_reader is not a reader")
+    check_streaming(config, path)
     return config
+
+
+def check_streaming(config: Mapping[str, Any], path: Path) -> None:
+    """The `streaming` section: the frozen streaming schedule of the binding, a budget of each
+    system's, systems and readers of the config."""
+    spec = config.get("streaming")
+    if spec is None:
+        return
+    if spec.get("schedule") != locomo.STREAMING_SCHEDULE:
+        raise FormalRunError(f"{path}: streaming.schedule must be {locomo.STREAMING_SCHEDULE}")
+    for system, readers in (spec.get("systems") or {}).items():
+        if system not in config["systems"]:
+            raise FormalRunError(f"{path}: streaming system {system!r} is not a system")
+        if spec["budget"] not in config["systems"][system]["budgets"]:
+            raise FormalRunError(f"{path}: streaming budget {spec['budget']} is not a budget of "
+                                 f"{system}")
+        if not readers or any(r not in config["readers"] for r in readers):
+            raise FormalRunError(f"{path}: streaming readers of {system} are not readers")
+
+
+def streaming_spec(config: Mapping[str, Any], system: str, reader: str) -> dict[str, Any]:
+    spec = config.get("streaming") or {}
+    if reader not in (spec.get("systems") or {}).get(system, []):
+        raise FormalRunError(f"{system} with {reader} is not a streaming cell; the cells are "
+                             f"{spec.get('systems')}")
+    return spec
 
 
 def bound() -> dict[str, Any]:
@@ -400,9 +435,12 @@ def cell_of(run_dir: Path) -> dict[str, Any] | None:
         return {"stage": "ingest", "engine_config": config.get("engine_config"),
                 "model_config": model.get("model_config")}
     if stage in ("read", "system"):
-        return {"stage": stage, "engine_config": config.get("engine_config"),
+        cell = {"stage": stage, "engine_config": config.get("engine_config"),
                 "model_config": model.get("model_config"),
                 "budget_tokens": config.get("budget_tokens")}
+        if stage == "system" and config.get("read_tasks") == locomo.STREAMING_SCHEDULE:
+            cell["schedule"] = STREAMING
+        return cell
     if stage == "judge":
         return {"stage": "judge", "system_run": config.get("upstream_run")}
     if stage == "score":
@@ -433,6 +471,11 @@ def wanted_cell(args: argparse.Namespace, config: Mapping[str, Any]) -> dict[str
                                  f"settings and is made with {plan['reader']}; omit --reader")
         return {"stage": "ingest", "engine_config": plan["engine"],
                 "model_config": reader_spec(config, plan["reader"])["model"]}
+    if command == "stream":
+        spec = streaming_spec(config, args.system, args.reader)
+        return {"stage": "system", "engine_config": system_spec(config, args.system)["engine"],
+                "model_config": reader_spec(config, args.reader)["model"],
+                "budget_tokens": int(spec["budget"]), "schedule": STREAMING}
     if command in ("read", "run"):
         spec = system_spec(config, args.system)
         stage = "read" if command == "read" else "system"
@@ -950,6 +993,17 @@ def execute(args: argparse.Namespace, config: Mapping[str, Any], root: Path, lin
                                   history_ids=histories, out_root=root,
                                   backend_factory=fake_backend if fake else None)
         return result.run_dir, result.status, result.failure
+    if command == "stream":
+        spec = streaming_spec(config, args.system, args.reader)
+        result = drive.run_system(
+            engine_config=REPO_ROOT / system_spec(config, args.system)["engine"],
+            budget=int(spec["budget"]), experiment=EXPERIMENT, run_root=root,
+            benchmark=BENCHMARK, split=split_for(config, smoke=smoke),
+            schedule=STREAMING, seed=int(config["seed"]), history_ids=histories,
+            client=None if fake else client_for(config, args.reader, urls),
+            backend_factory=fake_backend if fake else None, command=line,
+            state_probe=bool(spec["state_probe"]), snapshot=bool(spec["snapshot"]))
+        return result.run_dir, result.status, result.failure
     if command == "staleness":
         resolved = load_staleness(args.config, smoke=smoke)
         with staleness_as_e018(resolved, root):
@@ -1015,6 +1069,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "read":
             r.add_argument("--ingest", type=Path, required=True,
                            help="the completed E018 ingest run the read sits on")
+    st = model_command("stream")
+    st.add_argument("--reader", required=True)
     for name in ("score", "evidence-score"):
         command(name).add_argument("--run", type=Path, required=True,
                                    help="the completed E018 read or system run")

@@ -156,3 +156,22 @@ systems:
     engine: configs/engines/full-history-cached.yaml
     stage: system
     budgets: [full]
+
+# Part 2, streaming (user decisions 2026-12-04, D012 Log (38) (ii), (vi), (vii)): every question
+# with a read point (1,225 held-out questions, `configs/benchmarks/read-points/locomo.yaml`) is
+# asked at v(q) and again at N, in one system run per cell on the streaming schedule of the
+# binding, with the state probe (T031). Cells: `grace` in both settings, `rrf` in setting (b).
+# GRACE's writer (Qwen3-32B) extracts every history again in each GRACE run. `snapshot`: the
+# run saves the engine state of every history after its last read, which gives the writer's
+# vocabulary to the over-marking replay (`grace.cli.streaming over-marking`). Analyses: answer
+# consistency (`grace.cli.streaming consistency`), over-marking at the read points by replay of
+# the run's change sets with the E009 probe procedure, and rebuild counts (0 LLM tokens by
+# construction: template rendering). Driver command: `stream --system S --reader R`.
+streaming:
+  schedule: read_tasks.streaming.jsonl
+  budget: 1024
+  state_probe: true
+  snapshot: true
+  systems:
+    grace: [qwen3-32b, qwen3-8b]
+    rrf: [qwen3-8b]
