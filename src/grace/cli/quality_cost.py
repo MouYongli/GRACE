@@ -17,6 +17,12 @@ the score runs of the same reads, paths relative to the runs root:
     entries:
       - {system: grace, budget: 1024, runs: [E014/.../E014-...], scores: [E014/.../E014-...]}
 
+Quality is the score records' `f1` unless the config's `metrics.score_field` (or `--score-field`)
+names another field of them, such as a judged accuracy (E019, D012 Log (41)); its column carries
+that name. `--weightings` restricts the weightings of `cost.weights` (E019: tokens only for the
+full-history rows); `--accountings` restricts the cached-token accountings (E019: `reported`
+only for the full-history rows, whose readers have no measured static prefix).
+
 Pricing and the three accountings of cached tokens are those of
 `grace.eval.analysis.metrics.cost.quality_cost` and the `cost` section of the config. Writes into
 `--out` (created exclusively; it never writes into an input run):
@@ -28,7 +34,8 @@ Pricing and the three accountings of cached tokens are those of
   margin;
 - `success.csv`: cost per successful read (total cost including failures over successes);
 - `cumulative.csv` and `crossings.json`: cumulative cost over reads per history at the c marks,
-  ingestion paid before the first read; crossing read counts against the break-even baseline;
+  ingestion paid before the first read; crossing read counts against the break-even baseline
+  (with `baseline_for_break_even: null` the curves only; crossings and break-even stay empty);
 - `break-even.csv` and `c-star.json`: M*(c) per history over the c grid and the smallest c from
   which payback stays within the history's own reads;
 - `cache.json`: unreported runs, the static prefix per prompt and the probe's cached tokens;
@@ -112,6 +119,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--probe", action="append", default=[],
                         help="CALL_TYPES=RUN_DIR: a run on a server that reports cached tokens")
+    parser.add_argument("--score-field", default=None,
+                        help="score record field of the quality columns (default: the config's "
+                             "metrics.score_field, else f1)")
+    parser.add_argument("--weightings", default=None,
+                        help="comma-separated subset of the config's cost.weights (default: all)")
+    parser.add_argument("--accountings", default=None,
+                        help="comma-separated subset of the cached-token accountings "
+                             "(default: all that apply)")
     parser.add_argument("--counter", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     config = yaml.safe_load(args.config.read_text())
@@ -127,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     grid = sorted({round(i / steps, 6) for i in range(steps + 1)} | set(marks.values()))
     ledger_cs = {"logical": 1.0, "computed": 0.0, **{f"c={v:.3f}": v for v in marks.values()}}
     threshold = float(str(config["metrics"]["cost_per_success"]["success"]).split(">=")[1])
+    field = args.score_field or config["metrics"].get("score_field") or "f1"
 
     # Systems ------------------------------------------------------------------------------
     systems: dict[tuple[str, str], qc.System] = {}
@@ -158,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
         reads = {rid for _, rid, _ in systems[key].read_rows()}
         if rows and {r["read_id"] for r in rows} != reads:
             raise SystemExit(f"{key}: scores do not cover exactly the reads of the runs")
+        missing = [r["read_id"] for r in rows if field not in r]
+        if missing:
+            raise SystemExit(f"{key}: score records without `{field}`, e.g. {missing[:3]}")
         scores[key] = rows
 
     # Accountings --------------------------------------------------------------------------
@@ -192,6 +211,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"probe {probe_run.run_id} has no {call_type} call")
             probe[call_type] = {**means[call_type], "run_id": probe_run.run_id}
     weightings = {name: dict(w or {}) for name, w in cost["weights"].items()}
+    if args.weightings:
+        chosen = args.weightings.split(",")
+        if set(chosen) - set(weightings):
+            raise SystemExit(f"--weightings {args.weightings}: not in {sorted(weightings)}")
+        weightings = {name: weightings[name] for name in chosen}
 
     def pricer(accounting: str, weighting: str) -> qc.Pricer:
         return qc.Pricer(accounting, weightings[weighting], unreported,
@@ -199,6 +223,14 @@ def main(argv: list[str] | None = None) -> int:
                          {t: v["mean_cached"] for t, v in probe.items()})
 
     accountings = [a for a in qc.ACCOUNTINGS if a != "probe" or probe]
+    if args.accountings:
+        chosen = args.accountings.split(",")
+        if set(chosen) - set(accountings):
+            raise SystemExit(f"--accountings {args.accountings}: not in {accountings}")
+        accountings = [a for a in accountings if a in chosen]
+    # The similar-quality points use the logical ledger, where the accounting does not matter;
+    # imputed as before, or the first accounting kept when imputed is excluded.
+    point_accounting = "imputed" if "imputed" in accountings else accountings[0]
     pricers = {(a, w): pricer(a, w) for a in accountings for w in weightings}
     dump(out / "cache.json", {
         "unreported_runs": sorted([list(k) for k in unreported]),
@@ -211,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     points: dict[str, list[dict]] = {}
     for (name, budget), system in systems.items():
         n_reads = len(system.read_rows())
-        summary = qc.f1_summary(scores[(name, budget)], threshold)
+        summary = qc.f1_summary(scores[(name, budget)], threshold, field)
         for (accounting, weighting), p in pricers.items():
             for ledger, c in ledger_cs.items():
                 total = qc.total_cost(system, p, c)
@@ -219,18 +251,20 @@ def main(argv: list[str] | None = None) -> int:
                          for cat in SYSTEM}
                 per_read = total / n_reads if n_reads else None
                 quality_rows.append((name, budget, n_reads, summary["f1"], summary["n_success"],
-                                     summary["n_unknown"], summary["n_invalid"], accounting,
-                                     weighting, ledger, round(per_read, 3)))
+                                     summary["n_unknown"], summary["n_invalid"],
+                                     *(() if field == "f1" else (summary["n_judge_invalid"],)),
+                                     accounting, weighting, ledger, round(per_read, 3)))
                 ledger_rows.append((name, budget, accounting, weighting, ledger,
                                     *(round(parts[c_], 3) for c_ in SYSTEM), round(total, 3)))
                 success_rows.append((name, budget, accounting, weighting, ledger, n_reads,
                                      summary["n_success"],
                                      None if not summary["n_success"]
                                      else round(total / summary["n_success"], 3)))
-                if (accounting, weighting, ledger) == ("imputed", "tokens", "logical"):
+                if (accounting, weighting, ledger) == (point_accounting, "tokens", "logical"):
                     points.setdefault(name, []).append(
                         {"budget": budget, "f1": summary["f1"], "tokens": per_read})
-    header = ("system", "budget", "reads", "f1", "n_success", "n_unknown", "n_invalid",
+    header = ("system", "budget", "reads", field, "n_success", "n_unknown", "n_invalid",
+              *(() if field == "f1" else ("n_judge_invalid",)),   # E014/E018 columns unchanged
               "accounting", "weighting", "ledger", "cost_per_read")
     write_csv(out / "quality.csv", header, quality_rows)
     write_csv(out / "ledgers.csv", ("system", "budget", "accounting", "weighting", "ledger",
@@ -252,21 +286,24 @@ def main(argv: list[str] | None = None) -> int:
                                 None if best is None else best["budget"],
                                 None if best is None else best["f1"],
                                 None if best is None else round(best["tokens"], 1)))
-    write_csv(out / "similar-quality.csv", ("system", "margin", "target_f1", "budget", "f1",
+    write_csv(out / "similar-quality.csv", ("system", "margin", f"target_{field}", "budget", field,
                                             "logical_tokens_per_read"), sq_rows)
 
     # Cumulative curves and break-even against the baseline ---------------------------------
+    # With `baseline_for_break_even: null` (E019) the curves are written without crossings or
+    # break-even; a named baseline missing from the manifest writes nothing (as before).
     base_name = cost["baseline_for_break_even"]
     base_key = next((k for k in systems if k[0] == base_name), None)
+    baseline = systems[base_key] if base_key is not None else None
     cum_rows, crossings, be_rows, cstars = [], [], [], {}
     cum_config = config["metrics"]["cumulative_over_reads"]
     seed = cum_config.get("seed")
     cum_budgets = {budget_key(b) for b in cum_config.get("budgets", ["1024", "full"])}
-    if base_key is not None:
-        baseline = systems[base_key]
+    if baseline is not None or base_name is None:
         for (accounting, weighting), p in pricers.items():
             for mark, c in [("logical", 1.0), ("computed", 0.0), *marks.items()]:
-                base_curves = qc.cumulative(baseline, p, c, upfront_writes=True)
+                base_curves = ({} if baseline is None
+                               else qc.cumulative(baseline, p, c, upfront_writes=True))
                 for key, system in systems.items():
                     if key[1] not in cum_budgets:
                         continue
@@ -290,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
                                     "final_system": round(pts[-1], 1),
                                     "final_baseline": round(base_curves[h][-1], 1)})
             for key, system in systems.items():
-                if key == base_key or not key[0].startswith("grace"):
+                if baseline is None or key == base_key or not key[0].startswith("grace"):
                     continue
                 be = qc.break_even(system, baseline, p, p, grid)
                 be_rows += [(key[0], key[1], accounting, weighting, *b.to_row()) for b in be]

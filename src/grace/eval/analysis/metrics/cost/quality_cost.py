@@ -262,14 +262,21 @@ def crossing(system: Sequence[float], baseline: Sequence[float]) -> int | None:
 # Quality
 
 
-def f1_summary(scores: Sequence[Mapping], threshold: float) -> dict:
-    """Mean F1 over the reads and the number of successes (F1 >= threshold). An invalid output
-    has F1 null and counts as wrong (0), the registered invalid policy of LoCoMo F1."""
-    values = [0.0 if s["f1"] is None else float(s["f1"]) for s in scores]
+def f1_summary(scores: Sequence[Mapping], threshold: float, field: str = "f1") -> dict:
+    """Mean of the score `field` (F1 by default) over the reads and the number of successes
+    (value >= threshold); the mean is returned under the key `f1` whatever the field. An invalid
+    output has the value null and counts as wrong (0), the registered invalid policy of LoCoMo
+    F1 and of the judged metrics (protocol section 2). A judgement that could not be parsed
+    (verdict `invalid` on an output that is not invalid) leaves the denominator and is counted
+    (`n_judge_invalid`; protocol section 2); F1 records carry no verdict."""
+    kept = [s for s in scores
+            if not (s.get("verdict") == "invalid" and s.get("output") != "invalid")]
+    values = [0.0 if s[field] is None else float(s[field]) for s in kept]
     return {"n": len(values), "f1": sum(values) / len(values) if values else None,
             "n_success": sum(1 for v in values if v >= threshold),
             "n_unknown": sum(1 for s in scores if s.get("output") == "unknown"),
-            "n_invalid": sum(1 for s in scores if s.get("output") == "invalid")}
+            "n_invalid": sum(1 for s in scores if s.get("output") == "invalid"),
+            "n_judge_invalid": len(scores) - len(kept)}
 
 
 def cheapest_at_quality(points: Sequence[Mapping], target: float) -> Mapping | None:
