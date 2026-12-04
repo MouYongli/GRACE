@@ -794,7 +794,7 @@ nodes:
     type: experiment
     title: "Formal run: LoCoMo"
     milestone: M6
-    status: active
+    status: review
     depends_on: [T033, T031]
     issue: 254
     owner: m01-E018
