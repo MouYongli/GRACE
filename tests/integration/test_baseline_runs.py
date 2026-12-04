@@ -113,6 +113,21 @@ class BaselineRunsTest(unittest.TestCase):
                 early = next(p for p in predictions if p["version"] == 3)
                 self.assertTrue(set(early["context_ids"]) <= {"D1:1", "D1:2", "D1:3"})
 
+    def test_a_snapshot_only_when_asked(self):
+        for snapshot in (False, True):
+            result = drive.run_system(
+                engine_config=ENGINES[0], records=BENCHMARKS / "locomo", budget=None,
+                experiment="T003", run_root=self.tmp / str(snapshot), code=CODE,
+                command="test", snapshot=snapshot)
+            self.assertEqual(result.status, "completed", result.failure)
+            resolved = (result.run_dir / "resolved-config.yaml").read_text()
+            self.assertEqual("snapshot: true" in resolved, snapshot)
+            self.assertEqual((result.run_dir / "snapshot").exists(), snapshot)
+            if snapshot:
+                manifest = json.loads((result.run_dir / "snapshot" / "manifest.json")
+                                      .read_text())
+                self.assertTrue(manifest["histories"])
+
     def test_dirty_code_is_not_a_completed_run(self):
         result = drive.run_system(
             engine_config=ENGINES[0], records=BENCHMARKS / "locomo", budget=None,
