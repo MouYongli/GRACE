@@ -22,7 +22,8 @@ run and its judge score run exist, the first registered of each. Every run is ch
 driver checks a run another command builds on (`formal_locomo.check_upstream`: experiment
 E018, committed code, the bound held-out data, a formal run, the first registered of its cell).
 A cell without a registered run is listed as missing; a report with a missing cell is of kind
-`formal-partial`.
+`formal-partial`. A completed read or system attempt without post-run counts stops the report,
+as it stops the driver. A formal report reads the formal run root only.
 
 `tables` writes `result.json` and `table.md`:
 
@@ -35,9 +36,14 @@ A cell without a registered run is listed as missing; a report with a missing ce
   resamples, seed 20261129). Descriptive: no verdict (the hypothesis tests are those of
   `grace.cli.registered_analysis`). Judge pairs follow D012 reading (24e): when the
   judgements left out (unparsable) differ between the two runs, the difference is not computed;
-- the view hit rate of every read run whose read traces carry `view_hits` (the GRACE engines):
+- the view hit rate of every run whose engine config has views (`params.views` set; the read
+  trace writes an empty `view_hits` for every other engine, which is shown as "no views"):
   reads with at least one view among the included context, views shown, distinct views, per
   conversation, and token-F1 of reads with and without a view hit (descriptive).
+
+A judge run and a judge score run are expected for every cell except the channel-ablation arms
+(`NOT_JUDGED`); until cell 14 has run they are listed as missing, the report is `formal-partial`
+and the tables show the judge column as "pending".
 
 `cost` builds one manifest per setting (every registered read or system run with its F1 score
 run, paths relative to the runs root) and runs `grace.cli.quality_cost` on each, with the cost
@@ -45,7 +51,8 @@ config (its `cost`, `metrics` and `models` blocks have the shape of the E014 con
 carries its ingest run as upstream, so the shared GRACE ingest is counted in full in each
 setting. The `probe` accounting takes its runs from the cost config
 (`cost.cache_imputation.probe`: `CALL_TYPES: SETTING:SYSTEM[:ingest]`, a registered run named
-by its cell, or the ingest run it reads from), not from the command line.
+by its cell, or the ingest run it reads from), not from the command line. The output is written
+to `<out>.partial` and renamed to `--out` only when both settings have succeeded.
 """
 
 from __future__ import annotations
@@ -75,6 +82,9 @@ REFERENCE = "grace"                                    # every paired difference
 REFERENCE_BUDGET = "1024"
 CATEGORIES = tuple(f"category={c}" for c in paired.H1A_CATEGORIES)
 COST_CONFIG = fm.CONFIG_DIR / "cost.yaml"
+# Systems with no blind judge planned: the part 2 channel-ablation arms (D012 Log (38); cell 14
+# judges the runs of part 1 only). Every other cell expects a judge and a judge score run.
+NOT_JUDGED = ("grace-no-bm25", "grace-no-dense", "grace-no-graph-channel", "grace-no-graph")
 NOT_RUN = [
     {"what": "budgets 256, 512 and full of the budgeted systems", "status": "not run",
      "record": "D012 Log (36) (i)"},
@@ -127,7 +137,15 @@ def run_cell(config: Mapping[str, Any], setting: str, system: str, budget: str
 
 
 def first_registered(root: Path, cell: Mapping[str, Any]) -> tuple[Path | None, list[dict]]:
+    """The first registered run of a cell. As the driver does (`check_attempts`), a completed
+    ingest, read or system attempt without post-run counts stops the report: whether it is the
+    registered run cannot be decided."""
     listed = fm.attempts(root, cell)
+    uncounted = [a["run_id"] for a in listed if a.get("stage") in fm.COUNTED_STAGES
+                 and a["status"] == "completed" and a.get("infrastructure_failure") is None]
+    if uncounted:
+        raise ReportError(f"completed attempts without {fm.POSTRUN}: {', '.join(uncounted)}; "
+                          "write their post-run counts first (formal_locomo postrun --run)")
     first = [a for a in listed if fm.registered(a)][:1]
     return (Path(root) / fm.EXPERIMENT / first[0]["run_id"] if first else None), listed
 
@@ -135,7 +153,9 @@ def first_registered(root: Path, cell: Mapping[str, Any]) -> tuple[Path | None, 
 def discover(root: Path, config: Mapping[str, Any]) -> tuple[dict[tuple[str, str, str], dict],
                                                               dict[str, list], list[str]]:
     """Per cell the first registered run, its F1 score run, judge run and judge score run (or
-    None); every attempt listed; the cells without a registered run or F1 score run."""
+    None); every attempt listed; what is missing: a cell without a registered run or F1 score
+    run, and, for a system with a judge planned (not in `NOT_JUDGED`), its judge or judge score
+    run (pending until cell 14 has run)."""
     found: dict[tuple[str, str, str], dict] = {}
     listing: dict[str, list] = {}
     missing = []
@@ -158,14 +178,21 @@ def discover(root: Path, config: Mapping[str, Any]) -> tuple[dict[tuple[str, str
             judge_score, listing[f"{label}:judge-score"] = first_registered(
                 root, {"stage": "score", "metric": "judge-accuracy", "system_run": run_id,
                        "judge_run": judge.name})
+        if key[1] not in NOT_JUDGED:
+            if judge is None:
+                missing.append(f"{label}:judge")
+            elif judge_score is None:
+                missing.append(f"{label}:judge-score")
         found[key] = {"run": run, "score": score, "judge": judge, "judge_score": judge_score}
     return found, listing, missing
 
 
 def check_inputs(found: Mapping[tuple[str, str, str], dict], *, smoke: bool, root: Path
                  ) -> dict[str, dict]:
-    """The driver's upstream check on every run used; the record of each (SHA-256 of run.json
-    and of the files read)."""
+    """The driver's checks on every run used: each is a formal run of E018 and the first
+    registered of its cell (`check_upstream`); a read run's ingest upstream is the first
+    registered run of its cell; a judge run is the judge run of the read as it is now
+    (`check_judge_run`). The record of each: SHA-256 of run.json and of the files read."""
     stages = {"run": ("read", "system"), "score": ("score",), "judge": ("judge",),
               "judge_score": ("score",)}
     files = {"run": ("traces/read.jsonl",), "score": ("scores.jsonl", "metrics.json"),
@@ -177,6 +204,11 @@ def check_inputs(found: Mapping[tuple[str, str, str], dict], *, smoke: bool, roo
                 continue
             try:
                 run = fm.check_upstream(path, stages[kind], smoke=smoke, root=root)
+                if kind == "judge":
+                    fm.check_judge_run(path, chosen["run"], smoke=smoke, root=root)
+                for u in run.get("upstream") or [] if kind == "run" else []:
+                    if u.get("stage") == "ingest":
+                        fm.check_upstream(Path(u["path"]), ("ingest",), smoke=smoke, root=root)
             except fm.FormalRunError as error:
                 raise ReportError(f"{':'.join(key)} {kind}: {error}") from None
             out[f"{':'.join(key)}:{kind}"] = {
@@ -220,12 +252,23 @@ def judge_pair(first: paired.Reads, second: paired.Reads, names: Sequence[str]
     return interval(paired.read_rows(first, second, names))
 
 
+def has_views(engine_config: str) -> bool:
+    """Whether an engine config has views (`params.views` set): only then is a view hit
+    possible. The read trace writes `view_hits` for every engine, empty without views."""
+    config = fm._yaml(fm.REPO_ROOT / engine_config)
+    return bool((config.get("params") or {}).get("views"))
+
+
 def view_hits(run_dir: Path, f1: Mapping[str, float] | None = None) -> dict[str, Any] | None:
     """Reads whose included context shows at least one stored view (`view_hits` of the read
-    trace); None when the traces carry no `view_hits` (an engine without views)."""
+    trace). None for a run whose engine config has no views (`has_views`); an error when the
+    engine has views and a read trace lacks `view_hits`."""
+    engine = fm._resolved(Path(run_dir)).get("engine_config")
+    if not engine or not has_views(engine):
+        return None
     traces = fm._jsonl(Path(run_dir) / "traces" / "read.jsonl")
     if not traces or any("view_hits" not in t for t in traces):
-        return None
+        raise ReportError(f"{run_dir}: an engine with views whose read traces lack view_hits")
     per_history: dict[str, list[int]] = {}
     shown: Counter[str] = Counter()
     with_hit, without_hit = [], []
@@ -306,7 +349,8 @@ def render_table(result: Mapping[str, Any]) -> str:
     for label, s in result["systems"].items():
         setting, system, budget = label.split(":")
         cats = [_num((s["categories"].get(c) or {}).get("value")) for c in CATEGORIES]
-        judge = _num(s["judge"]["mean"]) if "judge" in s else "not run"
+        judge = (_num(s["judge"]["mean"]) if "judge" in s
+                 else "not planned" if system in NOT_JUDGED else "pending")
         hits = (f"{s['view_hits']['rate']:.3f} ({s['view_hits']['reads_with_view_hit']})"
                 if s["view_hits"] else "no views")
         lines.append(f"| ({setting}) | {system} | {budget} | {s['f1']['reads']} | "
@@ -319,7 +363,8 @@ def render_table(result: Mapping[str, Any]) -> str:
         f1 = c["f1"]
         judge = c.get("judge")
         if judge is None:
-            j_val, j_ci = "not run", ""
+            second = c["second"].split("@")[0]
+            j_val, j_ci = ("not planned" if second in NOT_JUDGED else "pending"), ""
         elif judge["status"] != "computed":
             j_val, j_ci = judge["status"], ""
         else:
@@ -398,21 +443,31 @@ def run_cost(args: argparse.Namespace, found: Mapping[tuple[str, str, str], dict
     probes = []
     for spec in specs:
         probes += ["--probe", probe_arg(spec, found)]
-    out.mkdir(parents=True)
+    work = out.with_name(out.name + ".partial")
+    if work.exists():
+        raise ReportError(f"{work} exists (an earlier failed cost report); remove it first")
+    work.mkdir(parents=True)
     done = {}
     for setting, _ in SETTINGS:
         if not any(k[0] == setting for k in found):
             continue
-        manifest = out / f"manifest-{setting}.yaml"
+        manifest = work / f"manifest-{setting}.yaml"
         manifest.write_text(yaml.safe_dump(cost_manifest(found, setting, runs_root),
                                            sort_keys=False), encoding="utf-8")
         argv = ["--config", config_path.as_posix(), "--manifest", manifest.as_posix(),
-                "--out", (out / setting).as_posix(), *probes,
+                "--out", (work / setting).as_posix(), *probes,
                 *(["--counter", args.counter] if args.counter else [])]
-        if quality_cost.main(argv) != 0:
-            raise ReportError(f"quality_cost failed for setting ({setting})")
+        try:
+            code = quality_cost.main(argv)
+        except SystemExit as stop:
+            raise ReportError(f"quality_cost stopped for setting ({setting}): {stop}; the "
+                              f"partial output stays in {work}") from None
+        if code != 0:
+            raise ReportError(f"quality_cost failed for setting ({setting}); the partial "
+                              f"output stays in {work}")
         done[setting] = {"manifest": manifest.name, "out": setting,
                          "manifest_sha256": _sha256(manifest)}
+    work.rename(out)
     return {"settings": done, "config": {"path": drive.repo_relative(config_path),
                                          "sha256": _sha256(config_path)},
             "probes": specs}
@@ -467,8 +522,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if problems:
             raise ReportError("the preregistration check reports problems: "
                               + "; ".join(str(p) for p in problems[:5]))
-        root = Path(args.root).resolve() if args.root else fm.run_root(config, None)
+        root = fm.run_root(config, None).resolve()
+        if args.root is not None and Path(args.root).resolve() != root:
+            raise ReportError(f"a formal report reads the formal run root {root} only")
     found, listing, missing = discover(root, config)
+    if args.command == "cost":                 # the cost analysis reads no judge record
+        missing = [m for m in missing if not m.endswith((":judge", ":judge-score"))]
     if not found:
         raise ReportError(f"no registered run under {root}")
     inputs = check_inputs(found, smoke=args.smoke, root=root)

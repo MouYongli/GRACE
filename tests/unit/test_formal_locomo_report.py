@@ -3,6 +3,7 @@ the view hit rate, the cost manifests and what it refuses. Synthetic run directo
 data file is opened, no model is called and no run is made."""
 
 import argparse
+import io
 import json
 import tempfile
 import unittest
@@ -57,6 +58,22 @@ class Fixture:
                 {"metric": "evidence", "stratum": None, "value": 1.0}]}))
             self.dirs[system] = (run, score)
 
+    def judge(self, system: str, verdicts: dict[str, str], name: str) -> None:
+        """A judge run of the system's read and its judge score run (`verdicts`: read ID ->
+        `correct`, `wrong` or `invalid`)."""
+        run, _ = self.dirs[system]
+        judge = write_run(self.root, f"E018-20261208T000000Z-j{name}", stage="judge",
+                          shared=True, resolved={"upstream_run": run.name},
+                          upstream=[{"run_id": run.name,
+                                     "run_json_sha256": fr._sha256(run / "run.json")}])
+        score = write_run(self.root, f"E018-20261208T000001Z-k{name}", stage="score",
+                          shared=True, resolved={"judge": {}, "system_run": run.name,
+                                                 "judge_run": judge.name})
+        jsonl(score / "scores.jsonl",
+              [{"read_id": r, "output": "answer", "verdict": v,
+                **({} if v == "invalid" else {"judge-accuracy": float(v == "correct")})}
+               for r, v in verdicts.items()])
+
 
 class Discovery(unittest.TestCase):
     def setUp(self):
@@ -93,6 +110,30 @@ class Discovery(unittest.TestCase):
             inputs = fr.check_inputs(found, smoke=False, root=fx.root)
             self.assertEqual(len(inputs), 4)
             self.assertIn("scores.jsonl", inputs["b:rrf:1024:score"]["files_sha256"])
+
+    def test_a_later_clean_run_is_taken_over_an_infrastructure_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            run, _ = fx.dirs["grace"]
+            resolved = fl._resolved(run)
+            failed = write_run(fx.root, "E018-20261130T000000Z-fail", stage="read",
+                               resolved=resolved, shared=True, infrastructure=True)
+            found, listing, _ = fr.discover(fx.root, self.config)
+            self.assertEqual(found[("b", "grace", "1024")]["run"].name, run.name)
+            self.assertEqual(listing["b:grace:1024"][0]["run_id"], failed.name)
+            write_run(fx.root, "E018-20261130T000001Z-unct", stage="read", resolved=resolved,
+                      shared=True, infrastructure=None)
+            with self.assertRaisesRegex(fr.ReportError, "post-run counts"):
+                fr.discover(fx.root, self.config)
+
+    def test_a_missing_judge_is_missing_except_for_the_arms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            _, _, missing = fr.discover(fx.root, self.config)
+            self.assertIn("b:grace:1024:judge", missing)
+            self.assertIn("b:rrf:1024:judge", missing)
+            self.assertEqual(set(fr.NOT_JUDGED), {s for s in self.config["systems"]
+                                                  if s.startswith("grace-no-")})
 
     def test_a_read_without_score_run_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -149,11 +190,20 @@ class Tables(unittest.TestCase):
                          "paired difference not computed")
         self.assertEqual(fr.judge_pair(a, a, ("x", "y"))["status"], "computed")
 
-    def test_view_hits_need_the_trace_field(self):
+    def test_view_hits_only_for_engines_with_views(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
+            (run / "resolved-config.yaml").write_text("engine_config: configs/engines/rrf.yaml\n")
+            jsonl(run / "traces" / "read.jsonl",
+                  [{"read_id": "c:q0@1", "history_id": "c", "view_hits": []}])
+            self.assertIsNone(fr.view_hits(run))              # no views: "no views", not 0
+            (run / "resolved-config.yaml").write_text(
+                "engine_config: configs/engines/grace.yaml\n")
+            self.assertTrue(fr.has_views("configs/experiments/E018/arms/grace-no-graph.yaml"))
+            self.assertFalse(fr.has_views("configs/engines/grace-append-only.yaml"))
             jsonl(run / "traces" / "read.jsonl", [{"read_id": "c:q0@1", "history_id": "c"}])
-            self.assertIsNone(fr.view_hits(run))
+            with self.assertRaises(fr.ReportError):
+                fr.view_hits(run)
             jsonl(run / "traces" / "read.jsonl",
                   [{"read_id": "c:q0@1", "history_id": "c", "view_hits": ["v", "w"]},
                    {"read_id": "c:q1@1", "history_id": "c", "view_hits": ["v"]},
@@ -163,6 +213,72 @@ class Tables(unittest.TestCase):
                               hits["distinct_views"]), (2, 3, 2))
             self.assertEqual(hits["f1_with_view_hit"], {"reads": 2, "mean": 0.75})
             self.assertEqual(hits["f1_without_view_hit"], {"reads": 1, "mean": 0.0})
+
+    def test_judge_pairs_through_the_analysis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            fx.judge("grace", dict.fromkeys(READS, "correct"), "g")
+            fx.judge("rrf", {**dict.fromkeys(READS, "wrong"), READS[0]: "correct"}, "r")
+            found, _, missing = fr.discover(fx.root, self.config)
+            self.assertNotIn("b:grace:1024:judge", missing)
+            fr.check_inputs(found, smoke=False, root=fx.root)
+            result = fr.analyse(found)
+            judge = result["contrasts"]["b:grace@1024-rrf@1024"]["judge"]
+            self.assertEqual(judge["status"], "computed")
+            self.assertAlmostEqual(judge["bootstrap"]["value"], 11 / 12)
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            fx.judge("grace", {**dict.fromkeys(READS, "correct"), READS[1]: "invalid"}, "g")
+            fx.judge("rrf", dict.fromkeys(READS, "correct"), "r")
+            found, _, _ = fr.discover(fx.root, self.config)
+            judge = fr.analyse(found)["contrasts"]["b:grace@1024-rrf@1024"]["judge"]
+            self.assertEqual(judge, {"status": "paired difference not computed",
+                                     "reads_left_out_for_one_system_only": 1})
+
+    def test_a_judge_run_of_another_read_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            fx.judge("grace", dict.fromkeys(READS, "correct"), "g")
+            run, _ = fx.dirs["grace"]
+            data = json.loads((run / "run.json").read_text())
+            found, _, _ = fr.discover(fx.root, self.config)
+            (run / "run.json").write_text(json.dumps({**data, "seed": 1}))   # changed since
+            with self.assertRaisesRegex(fr.ReportError, "not the judge run"):
+                fr.check_inputs(found, smoke=False, root=fx.root)
+
+    def test_tables_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            runs = Path(tmp).resolve()
+            with formal_env(fx.root, runs):
+                self.assertEqual(fr.main(["tables", "--out", str(runs / "out")]), 0)
+                self.assertEqual(fr.main(["tables", "--root", str(runs),
+                                          "--out", str(runs / "out2")]), 2)   # not the root
+            result = json.loads((runs / "out" / "result.json").read_text())
+            self.assertEqual(result["kind"], "formal-partial")
+            self.assertIn("b:grace:1024:judge", result["missing"])
+            self.assertNotIn("b:grace-no-bm25:1024:judge", result["missing"])
+            table = (runs / "out" / "table.md").read_text()
+            self.assertIn("Not the final result", table)
+            self.assertIn("| pending | no views |", table)             # rrf
+            self.assertIn("| (b) | grace@1024 - rrf@1024 | 12 | 0.1000 |", table)
+
+
+def formal_env(root: Path, runs: Path):
+    """Formal mode on a synthetic run root: clean code, no preregistration problem, the run
+    root and the runs root of the test."""
+    import contextlib
+
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch.object(
+        fr.rundir, "code_state", return_value=fr.rundir.CodeState("0" * 40, False)))
+    stack.enter_context(mock.patch.object(fr.preregistration, "check_repo", return_value=[]))
+    stack.enter_context(mock.patch.object(
+        fl, "run_root", side_effect=lambda config, smoke: Path(smoke) if smoke else root))
+    stack.enter_context(mock.patch.object(fr, "shared_dir", return_value=runs))
+    stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+    stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+    return stack
 
 
 class Cost(unittest.TestCase):
@@ -196,6 +312,34 @@ class Cost(unittest.TestCase):
             for bad in ("plan=a:grace", "plan=b:mem0", "b:grace", "plan=b:grace:score"):
                 with self.assertRaises(fr.ReportError, msg=bad):
                     fr.probe_arg(bad, found)
+
+    def test_run_cost_writes_both_settings_or_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp, self.config)
+            runs = Path(tmp).resolve()
+            found, _, _ = fr.discover(fx.root, self.config)
+            config = runs / "cost.yaml"
+            config.write_text(json.dumps({"experiment": "E018", "metrics": {}, "models": {},
+                                          "cost": {"cache_imputation": {
+                                              "probe": {"plan,answer": "b:grace"}}}}))
+            calls = []
+
+            def fake(argv):
+                calls.append(argv)
+                Path(argv[argv.index("--out") + 1]).mkdir()
+                return 0
+            args = argparse.Namespace(config=config, counter="none")
+            with mock.patch.object(fr.quality_cost, "main", side_effect=fake):
+                done = fr.run_cost(args, found, runs / "cost", runs)
+            self.assertEqual(list(done["settings"]), ["b"])             # (a) has no run here
+            self.assertIn("--probe", calls[0])
+            self.assertTrue((runs / "cost" / "b").is_dir())
+            self.assertFalse((runs / "cost.partial").exists())
+            with mock.patch.object(fr.quality_cost, "main", side_effect=SystemExit("boom")):
+                with self.assertRaisesRegex(fr.ReportError, "boom"):
+                    fr.run_cost(args, found, runs / "cost2", runs)
+            self.assertFalse((runs / "cost2").exists())
+            self.assertTrue((runs / "cost2.partial").is_dir())
 
     def test_the_cost_config_needs_its_blocks(self):
         good = {"experiment": "E018", "cost": {"cache_imputation": {"probe": {"a": "b:grace"}}},
