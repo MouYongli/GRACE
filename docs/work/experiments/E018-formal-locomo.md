@@ -225,6 +225,65 @@ Listed for the integration owner and the user. Points 1, 2, 4 and 12 are settled
 | `E018-20261204T064406Z-080c` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `0c130e0ff529614f756c3bb1dbd0cb690d09b9c3` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T064406Z-080c/report.yaml` |
 | `E018-20261204T064650Z-719c` | 2026-12-04 | completed (1232 records; no model call) | `0c130e0ff529614f756c3bb1dbd0cb690d09b9c3` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T064650Z-719c/report.yaml` |
 | `E018-20261204T064652Z-6655` | 2026-12-04 | completed (1232 records; no model call) | `0c130e0ff529614f756c3bb1dbd0cb690d09b9c3` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T064652Z-6655/report.yaml` |
+| `E018-20261204T130422Z-e337` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T130422Z-e337/report.yaml` |
+| `E018-20261204T130422Z-e85b` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T130422Z-e85b/report.yaml` |
+| `E018-20261204T132328Z-3953` | 2026-12-04 | completed (2412 records; D012 (26) and (32): no) | `a8979938ed451443142bcb0f9645f3e207fad73c` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132328Z-3953/report.yaml` |
+| `E018-20261204T132834Z-2284` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132834Z-2284/report.yaml` |
+| `E018-20261204T132836Z-d8b8` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132836Z-d8b8/report.yaml` |
+| `E018-20261204T132839Z-f2f5` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132839Z-f2f5/report.yaml` |
+| `E018-20261204T132929Z-a189` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132929Z-a189/report.yaml` |
+| `E018-20261204T132932Z-e5cb` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132932Z-e5cb/report.yaml` |
+| `E018-20261204T132935Z-a615` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T132935Z-a615/report.yaml` |
+| `E018-20261204T135312Z-802a` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135312Z-802a/report.yaml` |
+| `E018-20261204T135315Z-5a50` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135315Z-5a50/report.yaml` |
+| `E018-20261204T135318Z-0631` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135318Z-0631/report.yaml` |
+| `E018-20261204T135409Z-2fa5` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135409Z-2fa5/report.yaml` |
+| `E018-20261204T135411Z-bd42` | 2026-12-04 | completed (1232 records; no model call) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135411Z-bd42/report.yaml` |
+| `E018-20261204T135414Z-0c4e` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `7e9e2d1853ab7856c501af0c4581623d4588f8cf` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T135414Z-0c4e/report.yaml` |
+| `E018-20261204T141755Z-6ccd` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T141755Z-6ccd/report.yaml` |
+| `E018-20261204T141757Z-6c9b` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T141757Z-6c9b/report.yaml` |
+| `E018-20261204T141800Z-001c` | 2026-12-04 | completed (2412 records; D012 (26) and (32): no) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T141800Z-001c/report.yaml` |
+| `E018-20261204T141955Z-7028` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T141955Z-7028/report.yaml` |
+| `E018-20261204T141957Z-8593` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T141957Z-8593/report.yaml` |
+| `E018-20261204T142000Z-fb34` | 2026-12-04 | completed (2412 records; D012 (26) and (32): no) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T142000Z-fb34/report.yaml` |
+| `E018-20261204T160723Z-bcf1` | 2026-12-04 | completed (1035 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160723Z-bcf1/report.yaml` |
+| `E018-20261204T160731Z-c482` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160731Z-c482/report.yaml` |
+| `E018-20261204T160736Z-2ada` | 2026-12-04 | completed (1045 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160736Z-2ada/report.yaml` |
+| `E018-20261204T160745Z-4aec` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160745Z-4aec/report.yaml` |
+| `E018-20261204T160748Z-0109` | 2026-12-04 | completed (1005 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160748Z-0109/report.yaml` |
+| `E018-20261204T160757Z-e5ef` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160757Z-e5ef/report.yaml` |
+| `E018-20261204T160801Z-eae7` | 2026-12-04 | completed (129 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160801Z-eae7/report.yaml` |
+| `E018-20261204T160802Z-c6f0` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160802Z-c6f0/report.yaml` |
+| `E018-20261204T160806Z-22c6` | 2026-12-04 | completed (264 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160806Z-22c6/report.yaml` |
+| `E018-20261204T160809Z-f797` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160809Z-f797/report.yaml` |
+| `E018-20261204T160813Z-bfe7` | 2026-12-04 | completed (944 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160813Z-bfe7/report.yaml` |
+| `E018-20261204T160820Z-d0cc` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160820Z-d0cc/report.yaml` |
+| `E018-20261204T160824Z-7688` | 2026-12-04 | completed (948 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160824Z-7688/report.yaml` |
+| `E018-20261204T160832Z-28d2` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160832Z-28d2/report.yaml` |
+| `E018-20261204T160836Z-5bd0` | 2026-12-04 | completed (969 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160836Z-5bd0/report.yaml` |
+| `E018-20261204T160843Z-b353` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160843Z-b353/report.yaml` |
+| `E018-20261204T160847Z-5fae` | 2026-12-04 | completed (210 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160847Z-5fae/report.yaml` |
+| `E018-20261204T160850Z-67e9` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160850Z-67e9/report.yaml` |
+| `E018-20261204T160853Z-8fe4` | 2026-12-04 | completed (91 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160853Z-8fe4/report.yaml` |
+| `E018-20261204T160855Z-3c53` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160855Z-3c53/report.yaml` |
+| `E018-20261204T160859Z-bbe0` | 2026-12-04 | completed (1050 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160859Z-bbe0/report.yaml` |
+| `E018-20261204T160907Z-5d2b` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160907Z-5d2b/report.yaml` |
+| `E018-20261204T160911Z-0bfd` | 2026-12-04 | completed (1023 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160911Z-0bfd/report.yaml` |
+| `E018-20261204T160920Z-6aa3` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160920Z-6aa3/report.yaml` |
+| `E018-20261204T160924Z-ae64` | 2026-12-04 | completed (957 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160924Z-ae64/report.yaml` |
+| `E018-20261204T160931Z-4ef3` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160931Z-4ef3/report.yaml` |
+| `E018-20261204T160934Z-77fd` | 2026-12-04 | completed (970 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160934Z-77fd/report.yaml` |
+| `E018-20261204T160942Z-ac67` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160942Z-ac67/report.yaml` |
+| `E018-20261204T160946Z-672f` | 2026-12-04 | completed (73 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160946Z-672f/report.yaml` |
+| `E018-20261204T160948Z-8970` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160948Z-8970/report.yaml` |
+| `E018-20261204T160951Z-1977` | 2026-12-04 | completed (78 records) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160951Z-1977/report.yaml` |
+| `E018-20261204T160953Z-292e` | 2026-12-04 | completed (1232 records; no model call) | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T160953Z-292e/report.yaml` |
+| `E018-20261204T165237Z-e79d` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T165237Z-e79d/report.yaml` |
+| `E018-20261204T165513Z-a086` | 2026-12-04 | completed (1232 records; D012 (26) and (32): no) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T165513Z-a086/report.yaml` |
+| `E018-20261204T171754Z-9df7` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T171754Z-9df7/report.yaml` |
+| `E018-20261204T171757Z-952d` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T171757Z-952d/report.yaml` |
+| `E018-20261204T171944Z-e429` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T171944Z-e429/report.yaml` |
+| `E018-20261204T171946Z-053e` | 2026-12-04 | completed (1232 records; no model call) | `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` | `runs/E018/artifacts/m01-E018/E018/E018-20261204T171946Z-053e/report.yaml` |
 
 ### Attempts
 
@@ -312,6 +371,65 @@ Every attempt of every formal run is listed, completed or failed. An ingest or s
 | `E018-20261204T064406Z-080c` | 10 (read summary-rewrite, a, 1024) | 2026-12-04T06:44:06Z to 2026-12-04T06:46:49Z | completed | first attempt |
 | `E018-20261204T064650Z-719c` | 12 (F1 of 080c: summary-rewrite, a, 1024) | 2026-12-04T06:46:50Z to 2026-12-04T06:46:51Z | completed | first attempt |
 | `E018-20261204T064652Z-6655` | 13 (evidence of 080c: summary-rewrite, a, 1024) | 2026-12-04T06:46:52Z to 2026-12-04T06:46:53Z | completed | first attempt |
+| `E018-20261204T130422Z-e337` | part 2, channel ablation (read grace-no-bm25, b, 1024) | 2026-12-04T13:04:22Z to 2026-12-04T13:28:33Z | completed | first attempt |
+| `E018-20261204T130422Z-e85b` | part 2, channel ablation (read grace-no-bm25, a, 1024) | 2026-12-04T13:04:22Z to 2026-12-04T13:29:29Z | completed | first attempt |
+| `E018-20261204T132328Z-3953` | part 2, streaming (stream rrf, b, 1024) | 2026-12-04T13:23:28Z to 2026-12-04T13:59:42Z | completed | first attempt |
+| `E018-20261204T132834Z-2284` | part 2, channel ablation (F1 of e337: grace-no-bm25, b, 1024) | 2026-12-04T13:28:34Z to 2026-12-04T13:28:36Z | completed | first attempt |
+| `E018-20261204T132836Z-d8b8` | part 2, channel ablation (evidence of e337: grace-no-bm25, b, 1024) | 2026-12-04T13:28:36Z to 2026-12-04T13:28:38Z | completed | first attempt |
+| `E018-20261204T132839Z-f2f5` | part 2, channel ablation (read grace-no-dense, b, 1024) | 2026-12-04T13:28:39Z to 2026-12-04T13:53:12Z | completed | first attempt |
+| `E018-20261204T132929Z-a189` | part 2, channel ablation (F1 of e85b: grace-no-bm25, a, 1024) | 2026-12-04T13:29:29Z to 2026-12-04T13:29:31Z | completed | first attempt |
+| `E018-20261204T132932Z-e5cb` | part 2, channel ablation (evidence of e85b: grace-no-bm25, a, 1024) | 2026-12-04T13:29:32Z to 2026-12-04T13:29:33Z | completed | first attempt |
+| `E018-20261204T132935Z-a615` | part 2, channel ablation (read grace-no-dense, a, 1024) | 2026-12-04T13:29:35Z to 2026-12-04T13:54:08Z | completed | first attempt |
+| `E018-20261204T135312Z-802a` | part 2, channel ablation (F1 of f2f5: grace-no-dense, b, 1024) | 2026-12-04T13:53:13Z to 2026-12-04T13:53:14Z | completed | first attempt |
+| `E018-20261204T135315Z-5a50` | part 2, channel ablation (evidence of f2f5: grace-no-dense, b, 1024) | 2026-12-04T13:53:15Z to 2026-12-04T13:53:16Z | completed | first attempt |
+| `E018-20261204T135318Z-0631` | part 2, channel ablation (read grace-no-graph-channel, b, 1024) | 2026-12-04T13:53:18Z to 2026-12-04T14:17:35Z | completed | first attempt |
+| `E018-20261204T135409Z-2fa5` | part 2, channel ablation (F1 of a615: grace-no-dense, a, 1024) | 2026-12-04T13:54:09Z to 2026-12-04T13:54:10Z | completed | first attempt |
+| `E018-20261204T135411Z-bd42` | part 2, channel ablation (evidence of a615: grace-no-dense, a, 1024) | 2026-12-04T13:54:11Z to 2026-12-04T13:54:12Z | completed | first attempt |
+| `E018-20261204T135414Z-0c4e` | part 2, channel ablation (read grace-no-graph-channel, a, 1024) | 2026-12-04T13:54:14Z to 2026-12-04T14:19:36Z | completed | first attempt |
+| `E018-20261204T141755Z-6ccd` | part 2, channel ablation (F1 of 0631: grace-no-graph-channel, b, 1024) | 2026-12-04T14:17:55Z to 2026-12-04T14:17:56Z | completed | first attempt |
+| `E018-20261204T141757Z-6c9b` | part 2, channel ablation (evidence of 0631: grace-no-graph-channel, b, 1024) | 2026-12-04T14:17:57Z to 2026-12-04T14:17:58Z | completed | first attempt |
+| `E018-20261204T141800Z-001c` | part 2, streaming (stream grace, b, 1024) | 2026-12-04T14:18:00Z to 2026-12-04T16:55:11Z | completed | first attempt |
+| `E018-20261204T141955Z-7028` | part 2, channel ablation (F1 of 0c4e: grace-no-graph-channel, a, 1024) | 2026-12-04T14:19:55Z to 2026-12-04T14:19:56Z | completed | first attempt |
+| `E018-20261204T141957Z-8593` | part 2, channel ablation (evidence of 0c4e: grace-no-graph-channel, a, 1024) | 2026-12-04T14:19:57Z to 2026-12-04T14:19:58Z | completed | first attempt |
+| `E018-20261204T142000Z-fb34` | part 2, streaming (stream grace, a, 1024) | 2026-12-04T14:20:00Z to 2026-12-04T16:52:35Z | completed | first attempt |
+| `E018-20261204T160723Z-bcf1` | 14 (judge of 50ff: grace-template, b, 1024) | 2026-12-04T16:07:23Z to 2026-12-04T16:07:31Z | completed | first attempt |
+| `E018-20261204T160731Z-c482` | 14 (judge score of 50ff: grace-template, b, 1024) | 2026-12-04T16:07:31Z to 2026-12-04T16:07:34Z | completed | first attempt |
+| `E018-20261204T160736Z-2ada` | 14 (judge of 2cc2: grace-append-only, b, 1024) | 2026-12-04T16:07:36Z to 2026-12-04T16:07:44Z | completed | first attempt |
+| `E018-20261204T160745Z-4aec` | 14 (judge score of 2cc2: grace-append-only, b, 1024) | 2026-12-04T16:07:45Z to 2026-12-04T16:07:46Z | completed | first attempt |
+| `E018-20261204T160748Z-0109` | 14 (judge of e0f6: mem0, b, 1024) | 2026-12-04T16:07:48Z to 2026-12-04T16:07:56Z | completed | first attempt |
+| `E018-20261204T160757Z-e5ef` | 14 (judge score of e0f6: mem0, b, 1024) | 2026-12-04T16:07:57Z to 2026-12-04T16:07:58Z | completed | first attempt |
+| `E018-20261204T160801Z-eae7` | 14 (judge of 7d44: summary-rewrite, b, 1024) | 2026-12-04T16:08:01Z to 2026-12-04T16:08:01Z | completed | first attempt |
+| `E018-20261204T160802Z-c6f0` | 14 (judge score of 7d44: summary-rewrite, b, 1024) | 2026-12-04T16:08:02Z to 2026-12-04T16:08:04Z | completed | first attempt |
+| `E018-20261204T160806Z-22c6` | 14 (judge of 2062: summary-reuse, b, 1024) | 2026-12-04T16:08:06Z to 2026-12-04T16:08:08Z | completed | first attempt |
+| `E018-20261204T160809Z-f797` | 14 (judge score of 2062: summary-reuse, b, 1024) | 2026-12-04T16:08:09Z to 2026-12-04T16:08:10Z | completed | first attempt |
+| `E018-20261204T160813Z-bfe7` | 14 (judge of f361: grace-append-only, a, 1024) | 2026-12-04T16:08:13Z to 2026-12-04T16:08:19Z | completed | first attempt |
+| `E018-20261204T160820Z-d0cc` | 14 (judge score of f361: grace-append-only, a, 1024) | 2026-12-04T16:08:20Z to 2026-12-04T16:08:22Z | completed | first attempt |
+| `E018-20261204T160824Z-7688` | 14 (judge of 01c8: grace-template, a, 1024) | 2026-12-04T16:08:24Z to 2026-12-04T16:08:31Z | completed | first attempt |
+| `E018-20261204T160832Z-28d2` | 14 (judge score of 01c8: grace-template, a, 1024) | 2026-12-04T16:08:32Z to 2026-12-04T16:08:33Z | completed | first attempt |
+| `E018-20261204T160836Z-5bd0` | 14 (judge of bb69: mem0, a, 1024) | 2026-12-04T16:08:36Z to 2026-12-04T16:08:42Z | completed | first attempt |
+| `E018-20261204T160843Z-b353` | 14 (judge score of bb69: mem0, a, 1024) | 2026-12-04T16:08:43Z to 2026-12-04T16:08:45Z | completed | first attempt |
+| `E018-20261204T160847Z-5fae` | 14 (judge of bd93: summary-reuse, a, 1024) | 2026-12-04T16:08:47Z to 2026-12-04T16:08:49Z | completed | first attempt |
+| `E018-20261204T160850Z-67e9` | 14 (judge score of bd93: summary-reuse, a, 1024) | 2026-12-04T16:08:50Z to 2026-12-04T16:08:51Z | completed | first attempt |
+| `E018-20261204T160853Z-8fe4` | 14 (judge of 080c: summary-rewrite, a, 1024) | 2026-12-04T16:08:53Z to 2026-12-04T16:08:54Z | completed | first attempt |
+| `E018-20261204T160855Z-3c53` | 14 (judge score of 080c: summary-rewrite, a, 1024) | 2026-12-04T16:08:55Z to 2026-12-04T16:08:57Z | completed | first attempt |
+| `E018-20261204T160859Z-bbe0` | 14 (judge of ecbd: rrf, b, 1024) | 2026-12-04T16:08:59Z to 2026-12-04T16:09:06Z | completed | first attempt |
+| `E018-20261204T160907Z-5d2b` | 14 (judge score of ecbd: rrf, b, 1024) | 2026-12-04T16:09:07Z to 2026-12-04T16:09:09Z | completed | first attempt |
+| `E018-20261204T160911Z-0bfd` | 14 (judge of f820: full-history-cached, b, full) | 2026-12-04T16:09:11Z to 2026-12-04T16:09:19Z | completed | first attempt |
+| `E018-20261204T160920Z-6aa3` | 14 (judge score of f820: full-history-cached, b, full) | 2026-12-04T16:09:20Z to 2026-12-04T16:09:21Z | completed | first attempt |
+| `E018-20261204T160924Z-ae64` | 14 (judge of 2e07: rrf, a, 1024) | 2026-12-04T16:09:24Z to 2026-12-04T16:09:30Z | completed | first attempt |
+| `E018-20261204T160931Z-4ef3` | 14 (judge score of 2e07: rrf, a, 1024) | 2026-12-04T16:09:31Z to 2026-12-04T16:09:32Z | completed | first attempt |
+| `E018-20261204T160934Z-77fd` | 14 (judge of 67d5: full-history-cached, a, full) | 2026-12-04T16:09:34Z to 2026-12-04T16:09:42Z | completed | first attempt |
+| `E018-20261204T160942Z-ac67` | 14 (judge score of 67d5: full-history-cached, a, full) | 2026-12-04T16:09:42Z to 2026-12-04T16:09:44Z | completed | first attempt |
+| `E018-20261204T160946Z-672f` | 14 (judge of a979: slot-table, a, 1024) | 2026-12-04T16:09:46Z to 2026-12-04T16:09:47Z | completed | first attempt |
+| `E018-20261204T160948Z-8970` | 14 (judge score of a979: slot-table, a, 1024) | 2026-12-04T16:09:48Z to 2026-12-04T16:09:49Z | completed | first attempt |
+| `E018-20261204T160951Z-1977` | 14 (judge of f52d: slot-table, b, 1024) | 2026-12-04T16:09:51Z to 2026-12-04T16:09:52Z | completed | first attempt |
+| `E018-20261204T160953Z-292e` | 14 (judge score of f52d: slot-table, b, 1024) | 2026-12-04T16:09:53Z to 2026-12-04T16:09:55Z | completed | first attempt |
+| `E018-20261204T165237Z-e79d` | part 2, channel ablation (read grace-no-graph, a, 1024) | 2026-12-04T16:52:37Z to 2026-12-04T17:17:53Z | completed | first attempt |
+| `E018-20261204T165513Z-a086` | part 2, channel ablation (read grace-no-graph, b, 1024) | 2026-12-04T16:55:13Z to 2026-12-04T17:19:43Z | completed | first attempt |
+| `E018-20261204T171754Z-9df7` | part 2, channel ablation (F1 of e79d: grace-no-graph, a, 1024) | 2026-12-04T17:17:54Z to 2026-12-04T17:17:56Z | completed | first attempt |
+| `E018-20261204T171757Z-952d` | part 2, channel ablation (evidence of e79d: grace-no-graph, a, 1024) | 2026-12-04T17:17:57Z to 2026-12-04T17:17:58Z | completed | first attempt |
+| `E018-20261204T171944Z-e429` | part 2, channel ablation (F1 of a086: grace-no-graph, b, 1024) | 2026-12-04T17:19:44Z to 2026-12-04T17:19:45Z | completed | first attempt |
+| `E018-20261204T171946Z-053e` | part 2, channel ablation (evidence of a086: grace-no-graph, b, 1024) | 2026-12-04T17:19:46Z to 2026-12-04T17:19:47Z | completed | first attempt |
 
 ## Results
 
@@ -333,7 +451,7 @@ The paired judge-accuracy difference is not computed in either setting: the judg
 
 ### Part 1b (cells 8 to 13; descriptive, no hypothesis)
 
-End-of-history reads, 1,232 per run, 8 held-out conversations; budget 1,024 for the budgeted systems, `full` for `full-history-cached` (D012 Log (36), (37)). Every value is copied from `metrics.json` of the score run named in the row (overall stratum; per-category values are in the same file); the cell-5 rows (part 1a reads) are listed for comparison, their F1 runs are those of cell 6. Token-F1: `n` scored reads and invalid predictions (counted as wrong, `count_as_wrong`). Evidence (`grace.cli.evidence_score`, E013): `full_evidence_hit` (strict), `full_evidence_lenient` (lenient) and `evidence_recall`, with the reads scored and the invalid ones left out (`exclude_and_report`); which pair the paper calls "strict and lenient" is open point 9. Means only: the paired differences with intervals over conversations (registered bootstrap routine) are reporting code of part 2 and are not computed here. Blind-judge accuracy (cell 14) is not run yet.
+End-of-history reads, 1,232 per run, 8 held-out conversations; budget 1,024 for the budgeted systems, `full` for `full-history-cached` (D012 Log (36), (37)). Every value is copied from `metrics.json` of the score run named in the row (overall stratum; per-category values are in the same file); the cell-5 rows (part 1a reads) are listed for comparison, their F1 runs are those of cell 6. Token-F1: `n` scored reads and invalid predictions (counted as wrong, `count_as_wrong`). Evidence (`grace.cli.evidence_score`, E013): `full_evidence_hit` (strict), `full_evidence_lenient` (lenient) and `evidence_recall`, with the reads scored and the invalid ones left out (`exclude_and_report`); which pair the paper calls "strict and lenient" is open point 9. Means only here; the paired differences with intervals over conversations and the blind-judge accuracy of cell 14 are in "Part 2 and cell 14" below.
 
 | System | Setting | Budget | Run | Token-F1 (n, invalid) | Evidence strict / lenient / recall (n scored, invalid) | F1 run | Evidence run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -367,9 +485,156 @@ Notes on the rows, from the run records:
 - `mem0`: both ingests ran on the adapter corrected under D012 Log (34) and (35); no history has a `malformed_writes` entry (writes affected by (34): 0 in `14bb` and `6f74`); invalid extraction outputs 24 (b) and 61 (a), retried by the port as for every engine.
 - Write sides (`formal-postrun.json`): no write-side call failed all its transport attempts in any ingest; no read or system run had a read-side call that failed all its transport attempts (D012 readings 26 and 32: no infrastructure failure, no rerun).
 
+### Part 2 and cell 14 (descriptive, no hypothesis)
+
+Part 2 under D012 Log (38): the channel ablation (four arms x2 at 1,024 from the ingest `f164` of cell 1), the streaming cells (`grace` x2 and `rrf` (b) at 1,024), the reporting tables and the cost analysis. Cell 14: blind judge and judge score of the 14 runs of cells 10 and 11 and of the two `slot-table` reads of cell 5. Every read, system, score and judge run of this section completed on its first attempt, with no infrastructure failure under D012 readings (26) and (32) (Runs, Attempts).
+
+**Tables** (`grace.cli.formal_locomo_report tables`, code `de7b0575cdcc284b22cfb07d2d34c19f554d96d2`, clean detached worktree; output `runs/E018/analysis/tables-20261204T200613Z/`, `table.md` and `result.json`; log `runs/E018/artifacts/logs/report-tables-m03.log`). Kind `formal`: 96 runs, none missing. The tables below are copied from `table.md` unchanged. Token-F1 and judge accuracy count invalid predictions and invalid judgements as wrong; the view hit rate is the share of reads with at least one view in the included context (reads in parentheses), "no views" for engines without views. Paired differences: per-question difference, ratio of sums over the 1,232 reads, 95% interval of the registered cluster bootstrap over the 8 conversations (`grace.eval.analysis.registered.bootstrap`, seed 20261129, 10,000 resamples). "Paired difference not computed" is D012 reading (24e): the judgements left out as invalid differ between the two runs. "Not planned": the arms have no judge cell.
+
+#### Token-F1 and blind-judge accuracy per system (H1a population)
+
+| Setting | System | Budget | Reads | F1 | category=1 | category=2 | category=3 | category=4 | Judge | View hit rate |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| (a) | grace | 1024 | 1232 | 0.4559 | 0.3330 | 0.3681 | 0.1078 | 0.5599 | 0.4343 | 0.177 (218) |
+| (a) | grace-slots | 1024 | 1232 | 0.2151 | 0.1855 | 0.1560 | 0.0738 | 0.2596 | 0.1797 | no views |
+| (a) | slot-table | 1024 | 1232 | 0.0152 | 0.0347 | 0.0027 | 0.0000 | 0.0153 | 0.0130 | no views |
+| (a) | grace-append-only | 1024 | 1232 | 0.4551 | 0.3212 | 0.3667 | 0.1085 | 0.5625 | 0.4273 | no views |
+| (a) | grace-template | 1024 | 1232 | 0.4535 | 0.3293 | 0.3609 | 0.1078 | 0.5594 | 0.4318 | 0.177 (218) |
+| (a) | grace-no-bm25 | 1024 | 1232 | 0.4367 | 0.3479 | 0.3654 | 0.1092 | 0.5223 | not planned | 0.175 (216) |
+| (a) | grace-no-dense | 1024 | 1232 | 0.3871 | 0.2460 | 0.3087 | 0.0269 | 0.4946 | not planned | 0.176 (217) |
+| (a) | grace-no-graph-channel | 1024 | 1232 | 0.4552 | 0.3123 | 0.3612 | 0.1135 | 0.5669 | not planned | 0.175 (216) |
+| (a) | grace-no-graph | 1024 | 1232 | 0.4493 | 0.2819 | 0.3602 | 0.1148 | 0.5659 | not planned | 0.000 (0) |
+| (a) | rrf | 1024 | 1232 | 0.4665 | 0.3228 | 0.3668 | 0.1411 | 0.5788 | 0.4367 | no views |
+| (a) | summary-rewrite | 1024 | 1232 | 0.0236 | 0.0339 | 0.0139 | 0.0000 | 0.0263 | 0.0195 | no views |
+| (a) | summary-reuse | 1024 | 1232 | 0.0761 | 0.0992 | 0.0882 | 0.0573 | 0.0666 | 0.0682 | no views |
+| (a) | mem0 | 1024 | 1232 | 0.4636 | 0.3728 | 0.4398 | 0.1705 | 0.5292 | 0.4642 | no views |
+| (a) | full-history-cached | full | 1232 | 0.3870 | 0.2782 | 0.2952 | 0.1103 | 0.4809 | 0.4415 | no views |
+| (b) | grace | 1024 | 1232 | 0.4693 | 0.3218 | 0.4060 | 0.0714 | 0.5769 | 0.4062 | 0.168 (207) |
+| (b) | grace-slots | 1024 | 1232 | 0.2105 | 0.1571 | 0.1830 | 0.0612 | 0.2517 | 0.1789 | no views |
+| (b) | slot-table | 1024 | 1232 | 0.0153 | 0.0254 | 0.0080 | 0.0019 | 0.0162 | 0.0106 | no views |
+| (b) | grace-append-only | 1024 | 1232 | 0.4693 | 0.3365 | 0.4049 | 0.0589 | 0.5742 | 0.4058 | no views |
+| (b) | grace-template | 1024 | 1232 | 0.4682 | 0.3207 | 0.4060 | 0.0884 | 0.5736 | 0.4091 | 0.172 (212) |
+| (b) | grace-no-bm25 | 1024 | 1232 | 0.4442 | 0.3516 | 0.4008 | 0.0720 | 0.5254 | not planned | 0.169 (208) |
+| (b) | grace-no-dense | 1024 | 1232 | 0.4084 | 0.2582 | 0.3550 | 0.0444 | 0.5100 | not planned | 0.169 (208) |
+| (b) | grace-no-graph-channel | 1024 | 1232 | 0.4712 | 0.3256 | 0.4013 | 0.0759 | 0.5804 | not planned | 0.169 (208) |
+| (b) | grace-no-graph | 1024 | 1232 | 0.4751 | 0.3202 | 0.4021 | 0.0630 | 0.5899 | not planned | 0.000 (0) |
+| (b) | rrf | 1024 | 1232 | 0.4813 | 0.3378 | 0.4071 | 0.0826 | 0.5917 | 0.4200 | no views |
+| (b) | summary-rewrite | 1024 | 1232 | 0.0294 | 0.0333 | 0.0141 | 0.0036 | 0.0364 | 0.0235 | no views |
+| (b) | summary-reuse | 1024 | 1232 | 0.0692 | 0.0905 | 0.0793 | 0.0230 | 0.0638 | 0.0528 | no views |
+| (b) | mem0 | 1024 | 1232 | 0.4591 | 0.3917 | 0.4370 | 0.1185 | 0.5218 | 0.3879 | no views |
+| (b) | full-history-cached | full | 1232 | 0.4488 | 0.3177 | 0.3830 | 0.0960 | 0.5479 | 0.4148 | no views |
+
+#### Paired differences grace minus system, same setting (95% cluster bootstrap over conversations; descriptive, no verdict)
+
+| Setting | Contrast | Reads | F1 difference | 95% interval | Judge difference | 95% interval |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| (a) | grace@1024 - grace-slots@1024 | 1232 | 0.2408 | [0.2296, 0.2537] | paired difference not computed |  |
+| (a) | grace@1024 - slot-table@1024 | 1232 | 0.4407 | [0.4172, 0.4662] | 0.4213 | [0.3972, 0.4469] |
+| (a) | grace@1024 - grace-append-only@1024 | 1232 | 0.0008 | [-0.0069, 0.0098] | paired difference not computed |  |
+| (a) | grace@1024 - grace-template@1024 | 1232 | 0.0024 | [-0.0014, 0.0060] | 0.0024 | [-0.0054, 0.0100] |
+| (a) | grace@1024 - grace-no-bm25@1024 | 1232 | 0.0192 | [0.0033, 0.0351] | not planned |  |
+| (a) | grace@1024 - grace-no-dense@1024 | 1232 | 0.0688 | [0.0511, 0.0881] | not planned |  |
+| (a) | grace@1024 - grace-no-graph-channel@1024 | 1232 | 0.0007 | [-0.0038, 0.0069] | not planned |  |
+| (a) | grace@1024 - grace-no-graph@1024 | 1232 | 0.0067 | [-0.0044, 0.0177] | not planned |  |
+| (a) | grace@1024 - rrf@1024 | 1232 | -0.0106 | [-0.0188, -0.0004] | -0.0024 | [-0.0108, 0.0076] |
+| (a) | grace@1024 - summary-rewrite@1024 | 1232 | 0.4323 | [0.4109, 0.4531] | paired difference not computed |  |
+| (a) | grace@1024 - summary-reuse@1024 | 1232 | 0.3798 | [0.3515, 0.4062] | 0.3661 | [0.3315, 0.3963] |
+| (a) | grace@1024 - mem0@1024 | 1232 | -0.0076 | [-0.0202, 0.0045] | paired difference not computed |  |
+| (a) | grace@1024 - full-history-cached@full | 1232 | 0.0689 | [0.0378, 0.0993] | paired difference not computed |  |
+| (b) | grace@1024 - grace-slots@1024 | 1232 | 0.2588 | [0.2376, 0.2812] | paired difference not computed |  |
+| (b) | grace@1024 - slot-table@1024 | 1232 | 0.4540 | [0.4271, 0.4762] | paired difference not computed |  |
+| (b) | grace@1024 - grace-append-only@1024 | 1232 | -0.0000 | [-0.0077, 0.0088] | paired difference not computed |  |
+| (b) | grace@1024 - grace-template@1024 | 1232 | 0.0011 | [-0.0002, 0.0031] | paired difference not computed |  |
+| (b) | grace@1024 - grace-no-bm25@1024 | 1232 | 0.0251 | [0.0093, 0.0421] | not planned |  |
+| (b) | grace@1024 - grace-no-dense@1024 | 1232 | 0.0609 | [0.0439, 0.0755] | not planned |  |
+| (b) | grace@1024 - grace-no-graph-channel@1024 | 1232 | -0.0019 | [-0.0092, 0.0049] | not planned |  |
+| (b) | grace@1024 - grace-no-graph@1024 | 1232 | -0.0058 | [-0.0120, 0.0005] | not planned |  |
+| (b) | grace@1024 - rrf@1024 | 1232 | -0.0120 | [-0.0230, 0.0011] | -0.0138 | [-0.0307, 0.0019] |
+| (b) | grace@1024 - summary-rewrite@1024 | 1232 | 0.4398 | [0.4021, 0.4705] | paired difference not computed |  |
+| (b) | grace@1024 - summary-reuse@1024 | 1232 | 0.4001 | [0.3743, 0.4252] | paired difference not computed |  |
+| (b) | grace@1024 - mem0@1024 | 1232 | 0.0102 | [-0.0148, 0.0364] | paired difference not computed |  |
+| (b) | grace@1024 - full-history-cached@full | 1232 | 0.0205 | [-0.0029, 0.0406] | paired difference not computed |  |
+
+Not run: budgets 256, 512 and full of the budgeted systems (D012 Log (36) (i)); full-history without prefix caching (D012 Log (37); its uncached cost is the logical ledger (c = 1) of full-history-cached)
+
+Channel-ablation arms, the rows of the F1 and evidence runs (copied from `metrics.json`, as in part 1b):
+
+| System | Setting | Budget | Run | Token-F1 (n, invalid) | Evidence strict / lenient / recall (n scored, invalid) | F1 run | Evidence run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grace-no-bm25` | (a) | 1024 | `e85b` | 0.4367 (1232, 30) | 0.6733 / 0.6833 / 0.7261 (1200, 29) | `a189` | `e5cb` |
+| `grace-no-bm25` | (b) | 1024 | `e337` | 0.4442 (1232, 4) | 0.6620 / 0.6710 / 0.7206 (1225, 4) | `2284` | `d8b8` |
+| `grace-no-dense` | (a) | 1024 | `a615` | 0.3871 (1232, 35) | 0.5540 / 0.5632 / 0.6045 (1195, 34) | `2fa5` | `bd42` |
+| `grace-no-dense` | (b) | 1024 | `f2f5` | 0.4084 (1232, 2) | 0.5534 / 0.5623 / 0.6056 (1227, 2) | `802a` | `5a50` |
+| `grace-no-graph-channel` | (a) | 1024 | `0c4e` | 0.4552 (1232, 34) | 0.6778 / 0.7029 / 0.7337 (1195, 34) | `7028` | `8593` |
+| `grace-no-graph-channel` | (b) | 1024 | `0631` | 0.4712 (1232, 3) | 0.6697 / 0.6917 / 0.7298 (1226, 3) | `6ccd` | `6c9b` |
+| `grace-no-graph` | (a) | 1024 | `e79d` | 0.4493 (1232, 31) | 0.6845 / 0.6845 / 0.7421 (1198, 31) | `9df7` | `952d` |
+| `grace-no-graph` | (b) | 1024 | `a086` | 0.4751 (1232, 0) | 0.6737 / 0.6737 / 0.7350 (1229, 0) | `e429` | `053e` |
+
+Cell 14, blind judge (judge run / judge-score run; accuracy from `metrics.json` of the judge-score run, overall stratum, 1,232 reads per run; "Judged" is the number of judge calls, `judgements.jsonl`; predictions answered "unknown" and invalid predictions are not sent to the judge and count as wrong, so judged + unknown + invalid predictions = 1,232; invalid judgements count as wrong):
+
+| System | Setting | Read | Judge / score run | Accuracy | Judged | Unknown | Invalid judgements |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| `grace-append-only` | (a) | `f361` | `bfe7` / `d0cc` | 0.4273 | 944 | 258 | 1 |
+| `grace-append-only` | (b) | `2cc2` | `2ada` / `4aec` | 0.4058 | 1045 | 185 | 0 |
+| `grace-template` | (a) | `01c8` | `7688` / `28d2` | 0.4318 | 948 | 251 | 0 |
+| `grace-template` | (b) | `50ff` | `bcf1` / `c482` | 0.4091 | 1035 | 195 | 0 |
+| `rrf` | (a) | `2e07` | `ae64` / `4ef3` | 0.4367 | 957 | 243 | 0 |
+| `rrf` | (b) | `ecbd` | `bbe0` / `5d2b` | 0.4200 | 1050 | 180 | 1 |
+| `summary-rewrite` | (a) | `080c` | `8fe4` / `3c53` | 0.0195 | 91 | 1140 | 1 |
+| `summary-rewrite` | (b) | `7d44` | `eae7` / `c6f0` | 0.0235 | 129 | 1103 | 0 |
+| `summary-reuse` | (a) | `bd93` | `5fae` / `67e9` | 0.0682 | 210 | 1020 | 0 |
+| `summary-reuse` | (b) | `2062` | `22c6` / `f797` | 0.0528 | 264 | 968 | 1 |
+| `mem0` | (a) | `bb69` | `5bd0` / `b353` | 0.4642 | 969 | 236 | 2 |
+| `mem0` | (b) | `e0f6` | `0109` / `e5ef` | 0.3879 | 1005 | 224 | 5 |
+| `full-history-cached` | (a) | `67d5` | `77fd` / `ac67` | 0.4415 | 970 | 246 | 2 |
+| `full-history-cached` | (b) | `f820` | `0bfd` / `6aa3` | 0.4148 | 1023 | 153 | 0 |
+| `slot-table` | (a) | `a979` | `672f` / `8970` | 0.0130 | 73 | 1157 | 0 |
+| `slot-table` | (b) | `f52d` | `1977` / `292e` | 0.0106 | 78 | 1153 | 0 |
+
+**Deviation of cell 14 from the frozen judge config.** Cell 14 used the E019 B-12 judge server (GPUs 6 and 7, port 8254; compute reservation `m04-E019-partB`, later renamed `s01-integration-judge`), shared with E019's blind-judge pass. It served DeepSeek-V4-Flash-0731 at the frozen revision `7872f01b1d1fe23eabc4c98b48bffcef5a386062` with `--gpu-memory-utilization 0.57 --max-num-seqs 16`, instead of the frozen serve block of `configs/models/deepseek-v4-flash-0731.yaml` (`--gpu-memory-utilization 0.80`, no `--max-num-seqs`). Reason: the GPUs are shared with other users' jobs; these are the settings of the user decision of 2026-12-02 (T037), recorded as the same deviation in E019 (`docs/work/experiments/E019-formal-longmemeval.md`, deviation "Blind judge served with `--gpu-memory-utilization 0.57 --max-num-seqs 16`"). Scheduling and memory settings only: model, revision, judge config, prompt and decoding (temperature 0, max_tokens 10, seed 0) are unchanged. Evidence: the server log `runs/E019/artifacts/logs/B12-serve-deepseek-8254-20261204T151159Z.log` (vLLM "non-default args": `gpu_memory_utilization` 0.57, `max_num_seqs` 16); every cell 14 judge run records `--gpus 6,7` and these server arguments in its `formal-run.json`. Cell 7 also deviated from the frozen 0.80: GPUs 7 and 2, port 8257, `--gpu-memory-utilization 0.56`, no `--max-num-seqs` (cell 7 Log entry). Neither server is the frozen serve block.
+
+**Streaming** (`grace.cli.streaming`, code `de7b057`, outputs under `runs/E018/analysis/streaming-*`; logs `runs/E018/artifacts/logs/analysis-streaming-*-m03.log`). Answer consistency: each question with a read point is answered at its read point v(q) and again at the end N; of the 1,225 questions with a read point, 1,187 are paired (read at v(q) < N and at N) and 38 have v(q) = N and are counted but not paired; the mean token-F1 at v(q), the mean at N and their mean difference are all taken over the 1,187 paired questions (`summary.all` of `consistency.json`; `grace.eval.analysis.metrics.streaming`); the 40 questions reported separately (the audit's evidence errors) are in `consistency.json`.
+
+| Run | System | Setting | Mean F1 at v(q) | Mean F1 at N | Mean difference | Answer changed | Worse at N / better at N |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `fb34` | `grace` | (a) | 0.4886 | 0.4565 | -0.0321 | 507 (0.427) | 234 / 173 |
+| `001c` | `grace` | (b) | 0.4974 | 0.4657 | -0.0317 | 462 (0.389) | 196 / 144 |
+| `3953` | `rrf` | (b) | 0.5100 | 0.4835 | -0.0265 | 413 (0.348) | 175 / 130 |
+
+Over-marking at the read points (`over-marking`; the instances are the replay's template views, not the views the engine held, see "What the over-marking instances are" in Design): over-marked instances among the fresh ones.
+
+| Run | Setting | Fresh instances | `used_claims` | `used_claims_patterns` | `claim_pattern_filters` | `filter` | `predicate_level` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fb34` | (a) | 19,463 | 0 | 0 | 0 | 0 | 2,754 |
+| `001c` | (b) | 19,847 | 0 | 0 | 0 | 0 | 2,517 |
+
+View maintenance at read time (`rebuilds`; the engine's own read-time decisions and stale marks): `fb34` 2,386 rebuilds and 516 patches over 2,412 reads (stale marks: 3,372 answer, 218 citation); `001c` 1,998 rebuilds and 496 patches (3,420 and 141); `3953` (`rrf`, no views) none. Rebuild LLM tokens: 0 by construction (template rendering, `render_calls` 0 in both GRACE runs). The `rrf` consistency and rebuild outputs were first written at `a897993` (14:00Z) and written again at `de7b057` (`streaming-*-rrf-b-3953-de7b057`), after the reader fix of D012 Log (40); summaries and `pairs.jsonl` are identical.
+
+**Cost** (`grace.cli.formal_locomo_report cost`, code `de7b057`, clean worktree; `grace.cli.quality_cost` once per setting on the registered runs; config `configs/experiments/E018/cost.yaml`, SHA-256 `aaa07a66...b9cbdc`; probes `plan,repair,answer` from `grace` (a) `8b9d` and `external` from the `mem0` (a) ingest; output `runs/E018/analysis/cost-20261204T200705Z/`, `result.json` and per setting `a/`, `b/` with `quality.csv`, `ledgers.csv`, `similar-quality.csv`, `success.csv`, `cumulative.csv`, `crossings.json`, `break-even.csv`, `c-star.json`, `cache.json`, `inputs.json`; log `runs/E018/artifacts/logs/report-cost-m03.log`). Kind `formal`: 96 runs, none missing; 20:07:04Z to 20:25:05Z, exit 0. Totals over the 1,232 reads at the budget of the row, reported accounting, token weighting (`ledgers.csv`; W write side including the ingest, U planning, verification and repair, A answering, plan section 8), logical ledger (every input token counted) and computed ledger (cached input tokens left out):
+
+| System | Budget | (a) logical | (a) computed | (b) logical | (b) computed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `grace` | 1024 | 8,443,781 | 2,748,293 | 8,963,169 | 7,869,089 |
+| `grace-slots` | 1024 | 5,821,403 | 1,963,995 | 6,178,661 | 6,018,853 |
+| `slot-table` | 1024 | 4,710,413 | 702,285 | 4,658,959 | 4,658,959 |
+| `grace-append-only` | 1024 | 8,459,845 | 2,674,629 | 9,086,525 | 7,976,765 |
+| `grace-template` | 1024 | 8,429,112 | 2,669,368 | 8,958,143 | 7,864,063 |
+| `grace-no-bm25` | 1024 | 8,496,639 | 2,645,759 | 9,030,320 | 7,936,240 |
+| `grace-no-dense` | 1024 | 8,527,403 | 2,680,235 | 8,996,065 | 7,901,985 |
+| `grace-no-graph-channel` | 1024 | 8,438,193 | 2,670,577 | 8,964,149 | 7,870,069 |
+| `grace-no-graph` | 1024 | 8,552,736 | 2,677,152 | 9,116,997 | 8,022,917 |
+| `rrf` | 1024 | 1,987,334 | 1,306,502 | 1,849,443 | 1,849,443 |
+| `summary-rewrite` | 1024 | 8,121,062 | 3,228,710 | 5,332,691 | 5,332,691 |
+| `summary-reuse` | 1024 | 2,378,426 | 452,026 | 2,358,352 | 2,358,352 |
+| `mem0` | 1024 | 45,946,012 | 5,581,404 | 45,273,271 | 45,273,271 |
+| `full-history-cached` | full | 39,440,860 | 360,092 | 40,107,876 | 40,107,876 |
+
+In setting (b) the computed ledger equals the logical one for every token the Qwen3-8B server served, because that server reports no cached tokens (open point 8); the writer passes of `grace` and `grace-slots` ran on Qwen3-32B in both settings, so their W is the same in (a) and (b). `full-history-cached` is truncated to the 32,768-token window in 7 of 8 conversations (part 1b notes), so its cost, and every break-even point and crossing against it, is a lower bound. Logical tokens per read at the cheapest budget within 0.03 of the `grace` F1 (`similar-quality.csv`): `grace` 6,853.7 (a) and 7,275.3 (b), `rrf` 1,613.1 and 1,501.2, `mem0` 37,293.8 and 36,747.8, `full-history-cached` 32,555.1 in (b) and below the margin in (a). The break-even analysis (M*(c) per history, `c-star.json`, crossings) is in the output directory and is not summarised here.
+
+
 ## Conclusion
 
-H1a is supported in both model settings, and every sensitivity version agrees in direction. Part 2 cells are not run.
+H1a is supported in both model settings, and every sensitivity version agrees in direction. Cells 8 to 14 and the part 2 cells under D012 Log (38) are run and reported descriptively (Results); no hypothesis is tested on them.
 
 ## Log
 
@@ -393,3 +658,6 @@ H1a is supported in both model settings, and every sensitivity version agrees in
 - 2026-12-04: part 2 design (session `m03-E018`, branch `task/E018-part2` from `9eb3c27`), on the user decisions recorded as D012 Log (38), before any part 2 run. (1) Channel ablation: `accuracy.yaml` gets the systems `grace-no-bm25`, `grace-no-dense`, `grace-no-graph-channel` and `grace-no-graph` (stage `read`, `ingest: {of: grace}`, budget 1,024), engine configs under `configs/experiments/E018/arms/` (`configs/engines/grace.yaml` with the frozen retrieval and assembly configs of the E012 arms swapped in; the harness accepts each on the ingest of `grace`: same write side or a read-side-only difference). (2) Reporting: `grace.cli.formal_locomo_report tables` (token-F1 per system and category, blind-judge accuracy where judged, paired differences GRACE minus every other system per setting with the registered interval, judge pairs under reading (24e), view hit rate from the read traces) and `cost` (one `grace.cli.quality_cost` analysis per setting on the registered runs; probe runs named in the cost config). (3) The E018 cost config is not committed until the user has reviewed its text. (4) Streaming: not run; what blocks over-marking and rebuild tokens is reported to the coordinator first.
 - 2026-12-04: further user decisions on part 2, relayed in writing by the integration owner `s01-integration`, before any part 2 run and before any formal cost number was read (D012 Log (38), (v) to (vii)). (A) The cost config is approved as drafted and committed as `configs/experiments/E018/cost.yaml`: the E014 cost block unchanged, with the models of the two settings, no exempt run, and the cache probe taken from registered runs of setting (a) (`plan,repair,answer` from the `grace` read, `external` from the ingest of the `mem0` read); it notes that the `full-history-cached` baseline is truncated to the 32,768-token window in 7 of 8 conversations, so its cost is a lower bound (also in Results). (B) Streaming over-marking: analysis code only in `grace.cli.streaming`, replaying each streaming run's change sets through the E009 natural-staleness probe at the read-point versions; no engine change. (C) Rebuild tokens are reported as 0 LLM tokens by construction (template rendering, `configs/views/default.yaml`), with the rebuild counts. Streaming scope: `grace` in settings (a) and (b) and `rrf` in setting (b), the 1,225 held-out questions with a read point at v(q) and at N; answer consistency, over-marking and rebuild counts. Review of PR #285 at `c3eaa98` (approve, nothing blocking) addressed in the same PR: missing judge and judge score runs count as missing (`formal-partial`, judge column "pending"; the channel-ablation arms have no judge planned); the view hit rate is reported only for engines whose config has views ("no views" otherwise); the cost output is written to `<out>.partial` and renamed only when both settings succeed; the report checks the judge run and the read's ingest upstream as the driver does, reads the formal run root only and stops on a completed attempt without post-run counts.
 - 2026-12-04: streaming code (session `m03-E018`, branch `task/E018-streaming`, on the decisions of D012 Log (38) (ii), (vi), (vii)), before any streaming run. (1) Driver command `stream --system S --reader R`: `drive.run_system` on the streaming schedule of the binding with the state probe, budget 1,024; `accuracy.yaml` section `streaming` names the cells (`grace` x2, `rrf` (b)); the cell of a streaming run is that of a system run plus `schedule: streaming` (`cell_of` reads it from `read_tasks`), so it is never an attempt of an end-of-history cell. (2) `drive.run_system(snapshot=True)` saves each history's engine state after its last read into `snapshot/<history>/` with a manifest, as an ingest does (off by default; harness code, no engine change): a streaming run records no writer vocabulary otherwise, and the replay needs it (which predicates are exclusive decides which views exist). (3) `grace.cli.streaming over-marking`: the run's change sets (an empty change set at every version without a flush) replayed with the E009 probe procedure; instances are (read point, view) at the run's read versions, marks accumulate between read points, every view is re-queried at a read point; over-marking rate per strategy (`claim_pattern_filters` is the mark step of the main configuration) with the registered interval over conversations; soundness violations of the candidate filter counted (expected 0). With read points at every version the counts equal those of `measure_history` (unit test on the scripted histories of the probe tests). (4) `grace.cli.streaming rebuilds`: read-time decisions by action, write-time marks by trigger, render calls and their tokens (0 by construction with template rendering).
+- 2026-12-04: formal runs of part 2 (session `m03-E018`), on the decisions of D012 Log (38), every command detached (`setsid nohup`), logs and chain scripts in `runs/E018/artifacts/logs/` (`part2-arms-m03.sh`, `stream-m03.sh`, `part2-cont-m03.sh`, `launch-cont-m03.sh`; chain logs `chain-m03-arms-{A,B}.log`, `chain-m03-stream-rrf-qwen3-8b.log`, `chain-m03-cont-{A,B}.log`). Servers: the shared Qwen3-32B (8253), Qwen3-8B (8252) and Qwen3-Embedding-0.6B (8251) of `s00-super`, checked by the driver's `GET /models` before every model command; load as set by the integration owner (at most two runs of this session on each of 8253 and 8252, three on 8251). (1) Channel ablation, chains A (setting (a)) and B (setting (b)), from a clean worktree detached at `7e9e2d1853ab7856c501af0c4581623d4588f8cf` (merge of PR #285; `make setup`; `grace.cli.preregistration check`: 0 problems in 155 frozen files): the reads of `grace-no-bm25`, `grace-no-dense` and `grace-no-graph-channel` with their F1 and evidence scores, 13:04:21Z to 14:19:37Z. (2) Streaming `rrf` (b), from a clean worktree detached at `a8979938ed451443142bcb0f9645f3e207fad73c` (merge of PR #286), 13:23:26Z to 13:59:42Z, run `3953`. (3) To run the two GRACE streaming cells between two arms without editing a running script, chains A and B were stopped at a step boundary (a `STOP` file read between steps; 14:17:35Z and 14:19:37Z, after the `grace-no-graph-channel` reads) and continued by `part2-cont-m03.sh` from a clean worktree detached at `f2cfe2718fac1e21ce3444d9e732f7fc1cfa31d7` (`main` at the integration owner's go-ahead; the reads already running stayed on `7e9e2d1`): the scores of the `grace-no-graph-channel` reads, the streaming cells `grace` (b) `001c` (14:18:00Z to 16:55:11Z) and `grace` (a) `fb34` (14:20:00Z to 16:52:35Z), then the reads of `grace-no-graph` (`e79d` (a), `a086` (b)) and their scores, until 17:19:48Z. All 27 runs of part 2 completed on their first attempt; post-run counts: no write-side or read-side call failed all its transport attempts in any read or system run (D012 readings 26 and 32: no infrastructure failure, no rerun). The two GRACE streaming runs saved their engine state (`snapshot/`, 8 histories each; D012 Log (38) (viii)); write side 5,186 calls in `fb34` and 5,184 in `001c`, 0 failed attempts. No embedding call failed or was retried during the period of three runs on 8251.
+- 2026-12-04: cell 14 (session `m03-E018`), on the integration owner's go-ahead, from a clean worktree detached at `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` (merge of PR #289, the reader fix of D012 Log (40); `make setup`; `grace.cli.preregistration check`: 0 problems in 155 frozen files). Judge server: the reservation `s01-integration-judge` of `runs/compute.yaml`, DeepSeek-V4-Flash-0731 (`deepseek-ai/DeepSeek-V4-Flash-0731`, max_model_len 16,384) on GPUs 6 and 7, port 8254, started by the integration owner with the arguments of the frozen serve block (revision `7872f01b1d1fe23eabc4c98b48bffcef5a386062`, `--tokenizer-mode deepseek_v4`, tensor parallel 2, `--kv-cache-dtype fp8`, `--block-size 256`, `--max-model-len 16384`) except `--gpu-memory-utilization 0.57 --max-num-seqs 16` in place of the frozen 0.80; `scripts/serve-model.sh` adds prefix caching and prompt-token details. Deviation from the frozen judge config (`configs/models/deepseek-v4-flash-0731.yaml`: `--gpu-memory-utilization 0.80`, no `--max-num-seqs`), recorded here and in Results: the server is the E019 B-12 judge server (compute reservation `m04-E019-partB`, later renamed `s01-integration-judge`), shared with E019's blind-judge pass, with 0.57 and `--max-num-seqs 16`, the settings of the user decision of 2026-12-02 (T037) for GPUs shared with other users' jobs, as in E019; scheduling and memory settings only (model, revision, judge config, prompt and decoding unchanged); evidence `runs/E019/artifacts/logs/B12-serve-deepseek-8254-20261204T151159Z.log` and `formal-run.json` of every judge run. Cell 7 (GPUs 7 and 2, port 8257, 0.56, no `--max-num-seqs`) was itself a deviation from 0.80; neither is the frozen serve block. Each judge run was given `--gpus 6,7 --server-args "--gpu-memory-utilization 0.57 --max-num-seqs 16"`, recorded in its `formal-run.json`. Script `runs/E018/artifacts/logs/cell14-m03.sh`, one run after another with 16 parallel judge calls (as fixed in `accuracy.yaml`), 16:07:21Z to 16:09:55Z; 16 judge runs and 16 judge-score runs, all completed on their first attempt; every judge call completed on its first transport attempt; 13 invalid judgements in 7 runs, counted as wrong. The server was left running for the integration owner, who stops it and frees the reservation.
+- 2026-12-04: reporting of part 2 and cell 14 (session `m03-E018`), from the clean worktree at `de7b057` (D012 Log (40): every formal report and new analysis at that commit or later). Streaming analyses of `fb34` and `001c` (consistency, over-marking, rebuilds) and the `rrf` analyses written again (Results); `formal_locomo_report tables`, kind `formal`, 96 runs, none missing; `formal_locomo_report cost` (Results). Read-only scan of every text file under `runs/E018/` for the separators `str.splitlines()` splits on (U+2028, U+2029, U+0085, U+001C to U+001E, U+000B, U+000C): 1,273 files at 14:25Z and 1,752 files after the last run, none with any of them, so no record of E018 is affected by the reader defect of D012 Log (40). Reports (`report.yaml`, experiment-report skill) in all 59 run directories of part 2 and cell 14, written by `runs/E018/artifacts/logs/m03-reports-p2.py`; the rows of Runs and Attempts by `m03-table-p2.py` in the same directory, both copies of the part 1b scripts. Idle gap, no effect on any run: the session's watcher for the end of chains A and B matched `cont .* done`, which the chain line `continuation A done` does not contain, so the end at 17:19:48Z went unnoticed until the integration owner asked at 20:05Z; nothing was started or changed in between, and the reporting began then (about 2 h 45 min later than possible).
