@@ -105,6 +105,30 @@ systems:
     stage: read
     ingest: {of: grace}       # read-side variant of the main configuration (E014)
     budgets: [1024]
+  # Part 2, channel ablation (user decision 2026-12-04, D012 Log (38)): GRACE with and without
+  # each retrieval channel, read-side variants of the main configuration on the ingest of
+  # `grace` (cell 1), at 1,024, both settings. Engine configs: configs/experiments/E018/arms/,
+  # each configs/engines/grace.yaml with frozen component configs swapped in.
+  grace-no-bm25:
+    engine: configs/experiments/E018/arms/grace-no-bm25.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-dense:
+    engine: configs/experiments/E018/arms/grace-no-dense.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-graph-channel:
+    engine: configs/experiments/E018/arms/grace-no-graph-channel.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
+  grace-no-graph:
+    engine: configs/experiments/E018/arms/grace-no-graph.yaml
+    stage: read
+    ingest: {of: grace}
+    budgets: [1024]
   rrf:                        # hybrid retrieval: BM25 and dense, reciprocal rank fusion, top 20
     engine: configs/engines/rrf.yaml
     stage: system
