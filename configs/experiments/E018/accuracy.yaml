@@ -30,7 +30,11 @@ benchmark:
   expected: {histories: 8, messages: 4954, read_tasks: 1232}
 
 # Memory budgets of the answer prompt (configs/common/budgets.yaml, `answer.memory_levels`).
-# Hypotheses on accuracy are tested at 1,024 (protocol section 4); the other levels are reported.
+# Hypotheses on accuracy are tested at 1,024 (protocol section 4). User decision of 2026-12-04
+# (D012 Log (36) (i), taken before any run of part 1b or part 2 existed): the budgeted systems
+# are run at 1,024 only; 256, 512 and `full` are not run for them and are reported as not run (a
+# disclosed deviation from protocol section 4). The full-history rows stay at `full`, their only
+# level. Each system's `budgets` below lists what is run; part 1a ran at 1,024 only.
 budgets: [256, 512, 1024, full]
 
 # Model settings of protocol section 3 (no primary): (a) reader qwen3-32b, (b) reader qwen3-8b.
@@ -80,46 +84,46 @@ systems:
     engine: configs/engines/grace.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-slots:                # fixed slot table inside the GRACE assembly (H1a comparator)
     engine: configs/engines/grace-slots.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   slot-table:                 # standalone fixed slot table (reported alongside H1a)
     engine: configs/engines/slot-table.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-append-only:          # query-time resolution: append-only memory without views
     engine: configs/engines/grace-append-only.yaml
     stage: read
     ingest: shared
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   grace-template:             # template serialisation at every read (no stored views)
     engine: configs/engines/grace-template.yaml
     stage: read
     ingest: {of: grace}       # read-side variant of the main configuration (E014)
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   rrf:                        # hybrid retrieval: BM25 and dense, reciprocal rank fusion, top 20
     engine: configs/engines/rrf.yaml
     stage: system
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   summary-rewrite:            # rolling summary plus recent raw text, rewritten at every update
     engine: configs/engines/summary-rewrite.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   summary-reuse:              # rolling summary reused without rewriting
     engine: configs/engines/summary-reuse.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   mem0:                       # Mem0 (mem0ai 2.2.1) with the corrected JSON response format
     engine: configs/engines/mem0.yaml
     stage: read
     ingest: per-reader
-    budgets: [256, 512, 1024, full]
+    budgets: [1024]
   full-history:               # full history without prefix caching
     engine: configs/engines/full-history.yaml
     stage: system
