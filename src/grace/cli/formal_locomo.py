@@ -52,7 +52,7 @@ command
 - checks the run a command builds on (the ingest run of a `read` or `staleness`, the read or
   system run of a score or judge command, the judge run of `judge-score`): experiment E018,
   completed, committed code, the bound held-out data, a formal run of this entry point (its
-  `formal-run.json`), not a smoke run, lying in the run root and the first completed run of
+  `formal-run.json`), not a smoke run, lying in the run root and the first registered run of
   its cell there (so nothing is built on an additional attempt, and the reads of both model
   settings and the staleness probe sit on the same ingest run). For a `read`: the ingest run
   is of the engine config the system reads from (its own; `accuracy.yaml` names the one
@@ -62,7 +62,7 @@ command
   configuration;
 - lists the earlier runs of the same cell in the run root and refuses when there is one, unless
   `--another-attempt "<reason>"` is given. A run is repeated only after an infrastructure
-  failure (protocol section 7); the first completed run is the registered one. A directory
+  failure (protocol section 7); the first registered run is the one reported (below). A directory
   that holds a `formal-run.json` and no records counts as an attempt of the cell it names;
 - for a command that calls a server (also in smoke mode, unless `--fake-backend`): asks every
   endpoint it will use (the run's model, the writer, the embedding server, the judge) for its
@@ -98,6 +98,21 @@ ingest ends with `finish()`, which retries or gives up every pending unit; its c
 written all the same and show no write-side call. A system run (`run`) writes inside the run
 (the embeddings of `rrf`) and is counted the same way. The read-side calls are counted alongside
 and are not covered by reading (26). No result is read.
+
+D012 reading (32), fixed after the runs of part 1a: in a read or system run started after it, a
+read-side call (planning, repair, answering, embedding at read) that failed all its transport
+attempts also makes the run an infrastructure failure (`postrun_verdict`; the counts are those
+of `postrun_counts`, unchanged, which the E019 part B driver reuses). The runs of part 1a keep
+the `formal-postrun.json` written when they ended (reading 26; none of them had a read-side call
+that failed in transport) and are never counted again: the `postrun --run <dir>` command writes
+the counts of a completed formal E018 run that has none, and refuses one that has them, one
+that is not a formal E018 run, and a read or system run started before reading (32)
+(`READING_32_FROM`, the time of the commit that fixed it). The registered run of a cell
+is its first completed run that, for an ingest, read or system run, has its post-run counts
+without an infrastructure failure; an upstream run must be that run, a further run of a cell
+with a registered run needs `--another-attempt`, and a new run of a cell is refused while a
+completed earlier attempt of an ingest, read or system cell has no post-run counts. A command
+whose run is an infrastructure failure exits with status 1.
 
 `--smoke-root DIR` is the dry run of the same code path on development data: the split is the
 development split of the same binding, the run is written under `DIR`, which must lie outside
@@ -153,6 +168,11 @@ SMOKE_NOTE = ("Smoke run of grace.cli.formal_locomo on development data (dry run
 CPU = "none (CPU only)"
 MODEL_COMMANDS = ("ingest", "read", "run", "judge")   # they call a model server
 COUNTED_COMMANDS = ("ingest", "read", "run")          # post-run counts of reading (26)
+COUNTED_STAGES = ("ingest", "read", "system")         # their stages
+READING_32_STAGES = ("read", "system")                # read-side failures count (reading 32)
+# D012 reading (32) was committed at 1d30cec (2026-12-02T18:38:35Z); it covers read and system
+# runs started after it, and the runs started before keep the verdict of reading (26).
+READING_32_FROM = "2026-12-02T18:38:35Z"
 WRITER_STATE = "writer.json"                          # the GRACE writer state per history
 ACCURACY_KEYS = ("experiment", "seed", "run_worker", "benchmark", "budgets", "readers",
                  "servers", "workers", "judge", "shared_ingest_reader", "systems")
@@ -442,9 +462,12 @@ def attempts(root: Path, cell: Mapping[str, Any]) -> list[dict[str, Any]]:
             continue
         run = _run_json(run_dir) or {}
         sidecar = run_dir / SIDECAR
+        counts = _postrun(run_dir)
         found.append({"run_id": run.get("run_id") or run_dir.name,
                       "started_at": run.get("started_at"),
                       "status": run.get("status") or NO_RECORDS, "failure": run.get("failure"),
+                      "stage": cell.get("stage"),
+                      "infrastructure_failure": (counts or {}).get("infrastructure_failure"),
                       "_created": sidecar.stat().st_mtime_ns if sidecar.is_file() else 0})
     # Run IDs start with their creation second; two attempts of the same second are ordered by
     # `started_at` of run.json and then by the time the sidecar was written (ns).
@@ -461,18 +484,42 @@ def _stamp(run_id: str) -> str:
     return parts[1] if len(parts) == 3 else run_id
 
 
+def _postrun(run_dir: Path) -> dict[str, Any] | None:
+    path = Path(run_dir) / POSTRUN
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def registered(attempt: Mapping[str, Any]) -> bool:
+    """A completed run; an ingest, read or system run also needs its post-run counts without an
+    infrastructure failure (D012 readings 26 and 32)."""
+    if attempt["status"] != "completed":
+        return False
+    if attempt.get("stage") in COUNTED_STAGES:
+        return attempt.get("infrastructure_failure") is False
+    return True
+
+
 def check_attempts(earlier: list[dict[str, Any]], reason: str | None) -> None:
     for a in earlier:
+        infra = (" (infrastructure failure, D012 Log readings 26 and 32: not registered)"
+                 if a.get("infrastructure_failure") else "")
         print(f"earlier attempt: {a['run_id']} started {a['started_at']} status {a['status']}"
-              + (f" ({a['failure']})" if a.get("failure") else ""))
-    if any(a["status"] == "completed" for a in earlier) and not reason:
-        raise FormalRunError("a completed run of this cell exists; the first completed run is "
-                             "the registered one. A further run needs --another-attempt "
+              + (f" ({a['failure']})" if a.get("failure") else "") + infra)
+    uncounted = [a for a in earlier if a.get("stage") in COUNTED_STAGES
+                 and a["status"] == "completed" and a.get("infrastructure_failure") is None]
+    if uncounted:
+        raise FormalRunError(
+            f"completed attempts of this cell without {POSTRUN}: "
+            + ", ".join(a["run_id"] for a in uncounted) + ". Write their post-run counts "
+            "first: python -m grace.cli.formal_locomo postrun --run <run dir>")
+    if any(registered(a) for a in earlier) and not reason:
+        raise FormalRunError("a registered run of this cell exists; the first registered run "
+                             "is the one reported. A further run needs --another-attempt "
                              "\"<reason>\" and is reported as additional")
     if earlier and not reason:
-        raise FormalRunError("earlier attempts of this cell exist and none completed; a rerun "
-                             "is allowed only after an infrastructure failure: pass "
-                             "--another-attempt \"<reason>\"")
+        raise FormalRunError("earlier attempts of this cell exist and none is registered; a "
+                             "rerun is allowed only after an infrastructure failure (D012 Log "
+                             "readings 26 and 32): pass --another-attempt \"<reason>\"")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -483,7 +530,7 @@ def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool,
                    root: Path | None = None) -> dict[str, Any]:
     """The run a command builds on. Formal: a completed formal E018 run of one of the stages
     `wanted`, of committed code, on the bound held-out data, lying in the run root `root` and
-    the first completed run of its cell there (the registered one: nothing is built on an
+    the first registered run of its cell there (`registered`: nothing is built on an
     additional attempt, and all runs that read from a cell read from the same run). Smoke: a
     completed run of one of these stages on a development split (never a held-out run)."""
     run_dir = Path(run_dir)
@@ -514,10 +561,10 @@ def check_upstream(run_dir: Path, wanted: tuple[str, ...], *, smoke: bool,
         checks.append((f"not a run directory of the run root {Path(root) / EXPERIMENT}", inside))
         if inside:
             done = [a["run_id"] for a in attempts(root, cell_of(run_dir) or {})
-                    if a["status"] == "completed"]
-            checks.append((f"not the first completed run of its cell, which is {done[:1]}: "
-                           "the first completed run is the registered one",
-                           done[:1] == [run.get("run_id")]))
+                    if registered(a)]
+            checks.append((f"not the first registered run of its cell, which is {done[:1]}: "
+                           "the first completed run without an infrastructure failure is the "
+                           "registered one", done[:1] == [run.get("run_id")]))
     problems = [name for name, ok in checks if not ok]
     if problems:
         raise FormalRunError(f"{run_dir}: " + "; ".join(problems))
@@ -773,9 +820,34 @@ def postrun_counts(run_dir: Path) -> dict[str, Any]:
             "infrastructure_failure": bool(reasons), "reasons": reasons}
 
 
+def reading_32_applies(run: Mapping[str, Any]) -> bool:
+    """A read or system run started after reading (32) (a run without a start time is taken as
+    a new one). ISO times of the harness (`...Z`) compare as strings."""
+    started = run.get("started_at")
+    return (run.get("stage") in READING_32_STAGES
+            and (started is None or str(started) >= READING_32_FROM))
+
+
+def postrun_verdict(run_dir: Path) -> dict[str, Any]:
+    """The counts of `postrun_counts` with the verdict of D012 reading (26) and, for a read or
+    system run, reading (32): a read-side call that failed all its transport attempts makes the
+    run an infrastructure failure too (in the harness a planning or answering call that fails
+    every attempt does not stop the read: the planner takes its fallback demand and the answer
+    becomes an `invalid` prediction, so without this rule such a read would be registered)."""
+    counts = postrun_counts(run_dir)
+    if reading_32_applies(_run_json(run_dir) or {}):
+        counts["reading"] = "D012 (26) and (32)"
+        failed = counts["read_side"]["transport_failed_calls"]
+        if failed:
+            counts["reasons"].append(f"{failed} read-side call(s) failed all their transport "
+                                     "attempts (D012 reading 32)")
+            counts["infrastructure_failure"] = True
+    return counts
+
+
 def report_postrun(run_dir: Path) -> dict[str, Any]:
     """Write `formal-postrun.json` into the run directory and print the counts."""
-    counts = postrun_counts(run_dir)
+    counts = postrun_verdict(run_dir)
     (Path(run_dir) / POSTRUN).write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
     w, g = counts["write_side"], counts["units_given_up"]
     print(f"write side: {w['calls']} calls, {w['failed_attempts']} failed attempts, "
@@ -785,10 +857,12 @@ def report_postrun(run_dir: Path) -> dict[str, Any]:
              f"{g['max_unit_failures']}; {g['given_up_with_transport_failure']} with a call "
              f"failed in transport; information only)"))
     r = counts["read_side"]
-    print(f"read side (not covered by reading 26): {r['calls']} calls, "
+    covered = ("covered by reading 32" if counts["reading"] == "D012 (26) and (32)"
+               else "not covered by reading 26")
+    print(f"read side ({covered}): {r['calls']} calls, "
           f"{r['transport_failed_calls']} failed in transport, {r['invalid_outputs']} invalid "
           "outputs")
-    print("infrastructure failure under D012 reading (26): "
+    print(f"infrastructure failure under {counts['reading']}: "
           + ("yes: " + "; ".join(counts["reasons"]) + " (not registered; rerun with "
              "--another-attempt)" if counts["infrastructure_failure"] else "no"))
     return counts
@@ -952,6 +1026,8 @@ def main(argv: list[str] | None = None) -> int:
     js = command("judge-score")
     js.add_argument("--run", type=Path, required=True)
     js.add_argument("--judge-run", type=Path, required=True)
+    pr = sub.add_parser("postrun", help="write the post-run counts of a run that has none")
+    pr.add_argument("--run", type=Path, required=True)
     s = command("staleness", "staleness")
     s.add_argument("--ingest", type=Path, required=True,
                    help="the completed E018 ingest run of the main configuration")
@@ -960,6 +1036,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     line = " ".join(["python", "-m", "grace.cli.formal_locomo",
                      *(shlex.quote(a) for a in (argv if argv is not None else sys.argv[1:]))])
+    if args.command == "postrun":
+        run = _run_json(args.run) or {}
+        if run.get("stage") not in COUNTED_STAGES:
+            raise FormalRunError(f"{args.run}: not an ingest, read or system run")
+        if (run.get("experiment") != EXPERIMENT or run.get("status") != "completed"
+                or not (Path(args.run) / SIDECAR).is_file()
+                or (Path(args.run) / SMOKE_FILE).exists()):
+            raise FormalRunError(f"{args.run}: not a completed formal {EXPERIMENT} run")
+        if run.get("stage") in READING_32_STAGES and not reading_32_applies(run):
+            raise FormalRunError(f"{args.run}: started before D012 reading (32) "
+                                 f"({READING_32_FROM}); its counts are not written again")
+        if (Path(args.run) / POSTRUN).exists():
+            raise FormalRunError(f"{args.run}: has its {POSTRUN} already; the counts written "
+                                 "when a run ended are not replaced")
+        return 1 if report_postrun(args.run)["infrastructure_failure"] else 0
     smoke = args.smoke_root is not None
     command_name = args.command
     fake = getattr(args, "fake_backend", False)
@@ -1011,11 +1102,13 @@ def main(argv: list[str] | None = None) -> int:
     with marked_run_dirs(smoke, sidecar) as created, recorded_command(line):
         run_dir, status, failure = execute(args, config, root, line, smoke=smoke,
                                            created=created)
+    infrastructure = False
     if command_name in COUNTED_COMMANDS and run_dir is not None:
-        report_postrun(run_dir)
+        infrastructure = report_postrun(run_dir)["infrastructure_failure"]
     print(f"{run_dir}: {status}" + (f" ({failure})" if failure else "")
+          + (" (infrastructure failure: not registered)" if infrastructure else "")
           + (" (smoke run, not a formal run)" if smoke else ""))
-    return 0 if status == "completed" else 1
+    return 0 if status == "completed" and not infrastructure else 1
 
 
 if __name__ == "__main__":

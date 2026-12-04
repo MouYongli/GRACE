@@ -72,8 +72,8 @@ class ConfigsAreBuiltFromFrozenFiles(unittest.TestCase):
             "grace", "full-history", "full-history-cached", "rrf", "summary-rewrite",
             "summary-reuse", "slot-table", "grace-slots", "grace-append-only", "grace-template",
             "mem0"})
-        for name in ("full-history", "full-history-cached"):
-            self.assertEqual(self.config["systems"][name]["budgets"], ["full"])
+        self.assertEqual(self.config["systems"]["full-history-cached"]["budgets"], ["full"])
+        self.assertEqual(self.config["systems"]["full-history"]["budgets"], [])   # D012 (37)
 
     def test_h1a_systems_read_from_an_ingest_of_their_own_engine_config(self):
         grace, slots = report.ENGINES["H1a"]
@@ -141,8 +141,15 @@ class Cells(unittest.TestCase):
 
     def test_budget(self):
         self.assertEqual(fl.budget_of(self.config, "grace", "1024"), 1024)
-        self.assertIsNone(fl.budget_of(self.config, "full-history", "full"))
-        for system, budget in (("full-history", "1024"), ("grace", "2048")):
+        self.assertIsNone(fl.budget_of(self.config, "full-history-cached", "full"))
+        # D012 Log (36) (i): the budgeted systems at 1,024 only, the cached full-history row at
+        # full; (37): the full-history row without prefix caching is not run
+        expected = {"full-history": [], "full-history-cached": ["full"]}
+        for name, spec in self.config["systems"].items():
+            self.assertEqual(spec["budgets"], expected.get(name, [1024]), name)
+        for system, budget in (("full-history", "full"), ("full-history", "1024"),
+                               ("full-history-cached", "1024"), ("grace", "2048"), ("grace", "256"),
+                               ("mem0", "512"), ("rrf", "full")):
             with self.assertRaises(fl.FormalRunError):
                 fl.budget_of(self.config, system, budget)
 
@@ -253,10 +260,11 @@ class Cells(unittest.TestCase):
 
 def write_run(parent: Path, name: str, *, stage: str, resolved: dict | None = None,
               formal: bool = True, calls: list[dict] | None = None, shared: bool = False,
-              **changes) -> Path:
+              infrastructure: bool | None = False, **changes) -> Path:
     """A run directory `<run root>/E018/<name>`. Each run gets a run root of its own
     (`<parent>/<name>.root`), so that it is the only run of its cell there, unless `shared`:
-    then the run root is `parent`. `root_of` gives the run root back."""
+    then the run root is `parent`. `root_of` gives the run root back. An ingest, read or system
+    run gets its post-run counts with the verdict `infrastructure` (none when it is None)."""
     bound = load(fl.BOUND_CONFIG)
     run = {"run_id": name, "experiment": "E018", "stage": stage, "status": "completed",
            "code_dirty": False, "upstream": [],
@@ -271,6 +279,8 @@ def write_run(parent: Path, name: str, *, stage: str, resolved: dict | None = No
         (path / fl.SIDECAR).write_text("{}")
     if calls is not None:
         (path / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+    if stage in fl.COUNTED_STAGES and infrastructure is not None:
+        (path / fl.POSTRUN).write_text(json.dumps({"infrastructure_failure": infrastructure}))
     return path
 
 
@@ -337,7 +347,7 @@ class UpstreamChecks(unittest.TestCase):
                 fl.check_upstream(run_dir, ("ingest",), smoke=False, root=root)
             with self.assertRaisesRegex(fl.FormalRunError, "not completed"):
                 fl.check_upstream(failed, ("ingest",), smoke=False, root=root)
-            with self.assertRaisesRegex(fl.FormalRunError, r"first completed run .*E018-2"):
+            with self.assertRaisesRegex(fl.FormalRunError, r"first registered run .*E018-2"):
                 fl.check_upstream(again, ("ingest",), smoke=False, root=root)
             # a completed formal run somewhere else is not a run of this run root
             elsewhere = write_run(tmp, "E018-2", stage="ingest", resolved=cell)
@@ -345,6 +355,41 @@ class UpstreamChecks(unittest.TestCase):
                 fl.check_upstream(elsewhere, ("ingest",), smoke=False, root=root)
             with self.assertRaises(ValueError):
                 fl.check_upstream(first, ("ingest",), smoke=False)
+
+    def test_an_infrastructure_failure_is_not_registered_and_not_built_on(self):
+        cell = {"engine_config": "e.yaml", "model": {"model_config": "m.yaml"},
+                "budget_tokens": 1024}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            failed = write_run(root, "E018-1", stage="read", resolved=cell, shared=True,
+                               infrastructure=True)
+            second = write_run(root, "E018-2", stage="read", resolved=cell, shared=True)
+            with self.assertRaisesRegex(fl.FormalRunError, r"first registered run .*E018-2"):
+                fl.check_upstream(failed, ("read",), smoke=False, root=root)
+            fl.check_upstream(second, ("read",), smoke=False, root=root)
+            found = fl.attempts(root, fl.cell_of(failed))
+            self.assertEqual([(a["run_id"], fl.registered(a)) for a in found],
+                             [("E018-1", False), ("E018-2", True)])
+            with contextlib.redirect_stdout(io.StringIO()) as out, \
+                    self.assertRaisesRegex(fl.FormalRunError, "registered run of this cell"):
+                fl.check_attempts(found[:2], None)
+            self.assertIn("infrastructure failure", out.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(fl.FormalRunError, "none is registered"):
+                fl.check_attempts(found[:1], None)         # the only attempt: a rerun is named
+            # a completed run without post-run counts can be neither registered nor repeated
+            uncounted = write_run(Path(tmp) / "u", "E018-3", stage="read", resolved=cell,
+                                  shared=True, infrastructure=None)
+            with self.assertRaisesRegex(fl.FormalRunError, "first registered run"):
+                fl.check_upstream(uncounted, ("read",), smoke=False, root=root_of(uncounted))
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(fl.FormalRunError, "postrun --run"):
+                fl.check_attempts(fl.attempts(root_of(uncounted), fl.cell_of(uncounted)),
+                                  "a reason")
+            # score runs have no post-run counts and are registered when completed
+            score = write_run(Path(tmp) / "s", "E018-4", stage="score", shared=True,
+                              resolved={"system_run": "r"})
+            fl.check_upstream(score, ("score",), smoke=False, root=root_of(score))
 
     def test_a_directory_with_a_sidecar_and_no_records_is_an_attempt(self):
         cell = {"stage": "ingest", "engine_config": "e.yaml", "model_config": "m.yaml"}
@@ -355,9 +400,10 @@ class UpstreamChecks(unittest.TestCase):
             (Path(tmp) / "E018" / "E018-0-empty").mkdir()        # no sidecar: not an attempt
             found = fl.attempts(Path(tmp), cell)
             self.assertEqual(found, [{"run_id": "E018-1", "started_at": None,
-                                      "status": fl.NO_RECORDS, "failure": None}])
+                                      "status": fl.NO_RECORDS, "failure": None,
+                                      "stage": "ingest", "infrastructure_failure": None}])
             with contextlib.redirect_stdout(io.StringIO()), \
-                    self.assertRaisesRegex(fl.FormalRunError, "none completed"):
+                    self.assertRaisesRegex(fl.FormalRunError, "none is registered"):
                 fl.check_attempts(found, None)
             with contextlib.redirect_stdout(io.StringIO()):
                 fl.check_attempts(found, "the process was killed")
@@ -547,7 +593,7 @@ class PostRunCounts(unittest.TestCase):
                          load("configs/common/writer.yaml")["max_unit_failures"])
         self.assertEqual(counts["write_side"]["invalid_outputs"], 2)
         self.assertEqual((counts["infrastructure_failure"], counts["reasons"]), (False, []))
-        self.assertIn("infrastructure failure under D012 reading (26): no", out.getvalue())
+        self.assertIn("infrastructure failure under D012 (26): no", out.getvalue())
 
     def test_transport_failed_calls_are_attributed_to_the_units_given_up(self):
         def exhausted(history, version):
@@ -585,13 +631,87 @@ class PostRunCounts(unittest.TestCase):
                           counts["write_side"]["transport_failed_calls"]), (1, 2, 1))
         self.assertTrue(counts["infrastructure_failure"])
 
+    def test_reading_32_a_read_side_transport_failure_fails_a_read_or_system_run(self):
+        rows = [row("plan", READER, trigger="read", read="q1"),
+                row("answer", READER, "failed", trigger="read", read="q1"),
+                row("answer", READER, "failed", 2, trigger="read", read="q1"),
+                row("embed", EMBED, "invalid_output", trigger="read", read="q2")]
+        for stage, failure in (("read", True), ("system", True), ("ingest", False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                run_dir = self.run_dir(tmp, rows, writer=None)
+                (run_dir / "run.json").write_text(json.dumps(
+                    {"run_id": run_dir.name, "status": "completed", "stage": stage}))
+                plain = fl.postrun_counts(run_dir)          # reading (26) only, unchanged
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    counts = fl.report_postrun(run_dir)
+                written = json.loads((run_dir / fl.POSTRUN).read_text())
+            self.assertFalse(plain["infrastructure_failure"])
+            self.assertEqual((counts["infrastructure_failure"], written), (failure, counts),
+                             stage)
+            self.assertEqual(counts["read_side"]["transport_failed_calls"], 1)
+            if failure:
+                self.assertEqual(counts["reading"], "D012 (26) and (32)")
+                self.assertEqual(counts["reasons"], ["1 read-side call(s) failed all their "
+                                                     "transport attempts (D012 reading 32)"])
+                self.assertIn("under D012 (26) and (32): yes", out.getvalue())
+            else:
+                self.assertEqual((counts["reading"], counts["reasons"]), ("D012 (26)", []))
+
+    def test_the_postrun_command_writes_missing_counts_and_never_replaces_them(self):
+        new = {"experiment": "E018", "status": "completed", "stage": "read",
+               "started_at": "2026-12-04T01:00:00Z"}
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = self.run_dir(tmp, [row("answer", READER, "failed", trigger="read",
+                                             read="q1")], writer=None)
+
+            def record(**changes):
+                (run_dir / "run.json").write_text(json.dumps(
+                    {"run_id": run_dir.name, **new, **changes}))
+
+            record()
+            with self.assertRaisesRegex(fl.FormalRunError, "not a completed formal E018"):
+                quiet_main(["postrun", "--run", str(run_dir)])      # no sidecar
+            (run_dir / fl.SIDECAR).write_text("{}")
+            for changes in ({"experiment": "E019"}, {"status": "failed"}):
+                record(**changes)
+                with self.assertRaisesRegex(fl.FormalRunError, "not a completed formal E018"):
+                    quiet_main(["postrun", "--run", str(run_dir)])
+            record(started_at="2026-12-02T01:53:12Z")               # a part 1a read
+            with self.assertRaisesRegex(fl.FormalRunError, "before D012 reading"):
+                quiet_main(["postrun", "--run", str(run_dir)])
+            self.assertFalse((run_dir / fl.POSTRUN).exists())
+            record()
+            code, out = quiet_main(["postrun", "--run", str(run_dir)])
+            self.assertEqual(code, 1)
+            self.assertTrue(json.loads((run_dir / fl.POSTRUN).read_text())
+                            ["infrastructure_failure"])
+            with self.assertRaisesRegex(fl.FormalRunError, "already"):
+                quiet_main(["postrun", "--run", str(run_dir)])
+            record(stage="score")
+            (run_dir / fl.POSTRUN).unlink()
+            with self.assertRaisesRegex(fl.FormalRunError, "not an ingest, read or system"):
+                quiet_main(["postrun", "--run", str(run_dir)])
+
+    def test_reading_32_covers_the_runs_started_after_it_only(self):
+        rows = [row("answer", READER, "failed", trigger="read", read="q1")]
+        for started, failure in (("2026-12-02T01:53:12Z", False), (fl.READING_32_FROM, True),
+                                 ("2026-12-04T01:00:00Z", True), (None, True)):
+            with tempfile.TemporaryDirectory() as tmp:
+                run_dir = self.run_dir(tmp, rows, writer=None)
+                (run_dir / "run.json").write_text(json.dumps(
+                    {"run_id": run_dir.name, "status": "completed", "stage": "read",
+                     "started_at": started}))
+                counts = fl.postrun_verdict(run_dir)
+            self.assertEqual(counts["infrastructure_failure"], failure, started)
+            self.assertEqual(counts["reading"], "D012 (26) and (32)" if failure else "D012 (26)")
+
     def test_the_counts_are_written_next_to_the_sidecar_and_printed(self):
         with tempfile.TemporaryDirectory() as tmp:
             run_dir = self.run_dir(tmp, ROWS_CLEAN)
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 fl.report_postrun(run_dir)
             self.assertEqual(json.loads((run_dir / fl.POSTRUN).read_text()),
-                             fl.postrun_counts(run_dir))
+                             fl.postrun_verdict(run_dir))
         self.assertIn("1 invalid outputs", out.getvalue())
         self.assertIn("units given up: no writer state", out.getvalue())
 
@@ -730,12 +850,35 @@ class Main(unittest.TestCase):
                 code, out, _ = self.formal(tmp, argv, ledger=ledger)
                 (run_dir,) = (Path(tmp) / "E018").iterdir()
                 counts = json.loads((run_dir / fl.POSTRUN).read_text())
-                self.assertEqual(code, 0)
+                self.assertEqual(code, 1 if failure == "yes" else 0)
                 self.assertEqual(counts["infrastructure_failure"], failure == "yes")
-                self.assertIn(f"infrastructure failure under D012 reading (26): {failure}", out)
+                self.assertIn(f"infrastructure failure under D012 (26): {failure}", out)
                 self.assertEqual(sorted(p.name for p in run_dir.iterdir()),
                                  sorted([fl.SIDECAR, fl.POSTRUN, "calls.jsonl", "run.json",
                                          "resolved-config.yaml"]))
+
+    def test_a_read_that_is_an_infrastructure_failure_under_reading_32_exits_with_1(self):
+        def fake_read(mapping, benchmark, system, reader, *, out_root, **kwargs):
+            run_dir = rundir.create(Path(out_root), "E018")
+            (run_dir / "resolved-config.yaml").write_text(yaml.safe_dump({}))
+            (run_dir / "run.json").write_text(json.dumps({
+                "run_id": run_dir.name, "experiment": "E018", "stage": "read",
+                "status": "completed", "started_at": "2026-12-04T01:00:00Z"}))
+            (run_dir / "calls.jsonl").write_text(json.dumps(
+                row("answer", READER, "failed", trigger="read", read="q1")) + "\n")
+            return stages.StageRun(run_dir, run_dir.name, "completed", None, 0)
+
+        argv = ["read", "--system", "mem0", "--reader", "qwen3-8b", "--budget", "1024",
+                "--ingest", "unused", *self.COMPUTE]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(reader_scale, "run", fake_read), \
+                mock.patch.object(fl, "check_ingest", lambda *a, **k: None):
+            code, out, _ = self.formal(tmp, argv)
+            (run_dir,) = (Path(tmp) / "E018").iterdir()
+            counts = json.loads((run_dir / fl.POSTRUN).read_text())
+        self.assertEqual(code, 1)
+        self.assertTrue(counts["infrastructure_failure"])
+        self.assertIn("infrastructure failure: not registered", out)
 
     def test_every_server_must_answer_with_the_expected_model_before_a_run_exists(self):
         base = ["ingest", "--system", "grace", *self.COMPUTE]
