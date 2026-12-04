@@ -309,7 +309,7 @@ def cache_ratio_marks(config: Sequence[Mapping[str, Any]]) -> list[dict[str, Any
         elif "regime" in entry:
             path = runs_path(entry["run"])
             rows = [json.loads(line) for line in
-                    (path / "trials.jsonl").read_text(encoding="utf-8").splitlines()]
+                    (path / "trials.jsonl").read_text(encoding="utf-8").split("\n") if line]
             marks.append({"label": entry["label"],
                           "c": regime_ratio(rows, int(entry["regime"]["cached"]),
                                             int(entry["regime"]["new"])),

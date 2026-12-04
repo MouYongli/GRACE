@@ -111,7 +111,9 @@ def write_judgements(path: Path, judgements: list[Judgement]) -> None:
 def read_judgements(path: Path, judge: str) -> dict[str, Judgement]:
     """read_id -> judgement of one judge; duplicates and unknown fields abort."""
     out: dict[str, Judgement] = {}
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
+        if not line:
+            continue
         try:
             judgement = Judgement(**json.loads(line))
         except (json.JSONDecodeError, TypeError, ValueError) as exc:

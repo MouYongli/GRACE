@@ -50,7 +50,7 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         raise RecordError(f"missing {path}")
     rows = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
         if line.strip():
             try:
                 rows.append(json.loads(line))

@@ -38,7 +38,9 @@ class EvaluationError(ValueError):
 def read_jsonl(path: Path) -> list[dict]:
     """Read JSON Lines; any unparsable or non-object line aborts, naming the line."""
     rows, bad = [], []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), start=1):
+        if not line:
+            continue
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
