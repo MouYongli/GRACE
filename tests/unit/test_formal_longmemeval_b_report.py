@@ -444,6 +444,8 @@ class Cost(unittest.TestCase):
             full = by_out["full-history-official"]
             self.assertNotIn("--probe", full)
             self.assertEqual(full[full.index("--weightings") + 1], "tokens")
+            self.assertEqual(full[full.index("--accountings") + 1], "reported")
+            self.assertNotIn("--accountings", by_out["a-official"])
             self.assertTrue((runs / "cost" / "b-official").is_dir())
             self.assertFalse((runs / "cost.partial").exists())
             with mock.patch.object(fr.quality_cost, "main", side_effect=SystemExit("boom")), \

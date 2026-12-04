@@ -1,6 +1,7 @@
-"""`metrics.score_field` of `grace.cli.quality_cost` (D012 Log (41)): F1 stays the default, so the
-E014 and E018 analyses are unchanged; a judged metric can be the quality column. Synthetic run
-directories only; no tokenizer is loaded (`--counter none`)."""
+"""Options of `grace.cli.quality_cost` added for E019 (D012 Log (41)): `metrics.score_field` (F1
+stays the default, so the E014 and E018 analyses are unchanged; a judged metric can be the quality
+column), `--weightings`, `--accountings`, and the cumulative curves without a break-even baseline.
+Synthetic run directories only; no tokenizer is loaded (`--counter none`)."""
 
 import csv
 import json
@@ -57,6 +58,24 @@ class ScoreField(unittest.TestCase):
         self.manifest = self.runs / "manifest.yaml"
         self.manifest.write_text(yaml.safe_dump({"target": "t", "entries": [
             {"system": "grace", "budget": 1024, "runs": ["E0/R-1"], "scores": ["E0/S-1"]}]}))
+
+    def add_baseline(self, cached: int) -> None:
+        """A full-history-cached run of the same reads (its calls report `cached` tokens) and
+        its manifest entry."""
+        run = self.runs / "E0" / "R-2"
+        run.mkdir()
+        (run / "run.json").write_text(json.dumps({"run_id": "R-2", "status": "completed",
+                                                  "stage": "system", "code_sha": "0" * 40}))
+        calls = [asdict(rec(f"d{i}", "answer", run="R-2", read=r, history=r.split("@")[0],
+                            inp=5000, cached=cached))
+                 for i, r in enumerate(READS)]
+        (run / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+        for name in ("predictions.jsonl", "contexts.jsonl"):
+            (run / name).write_bytes((self.runs / "E0" / "R-1" / name).read_bytes())
+        entries = yaml.safe_load(self.manifest.read_text())["entries"]
+        entries.append({"system": "full-history-cached", "budget": "full",
+                        "runs": ["E0/R-2"], "scores": ["E0/S-1"]})
+        self.manifest.write_text(yaml.safe_dump({"target": "t", "entries": entries}))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -123,6 +142,53 @@ class ScoreField(unittest.TestCase):
         self.assertEqual(quality[1][7], "1")
         self.assertNotIn("n_judge_invalid", self.table(self.run_main("f1", config()),
                                                        "quality.csv")[0])
+
+    def test_accountings_can_be_restricted_and_similar_quality_follows(self):
+        self.add_baseline(cached=0)                              # no cached token reported
+        full = self.run_main("all", config())
+        self.assertIn("imputed", {row[7] for row in self.table(full, "quality.csv")[1:]})
+        out = self.run_main("reported", config(), "--accountings", "reported")
+        self.assertEqual({row[7] for row in self.table(out, "quality.csv")[1:]}, {"reported"})
+        self.assertEqual({row[2] for row in self.table(out, "ledgers.csv")[1:]}, {"reported"})
+        self.assertEqual({row[2] for row in self.table(out, "success.csv")[1:]}, {"reported"})
+        self.assertEqual({row[3] for row in self.table(out, "cumulative.csv")[1:]},
+                         {"reported"})
+        # the logical ledger does not depend on the accounting: same similar-quality points
+        self.assertEqual(self.table(out, "similar-quality.csv"),
+                         self.table(full, "similar-quality.csv"))
+        self.assertGreater(len(self.table(out, "similar-quality.csv")), 1)
+        with self.assertRaises(SystemExit):
+            self.run_main("probe", config(), "--accountings", "probe")   # no probe given
+
+    def test_cumulative_curves_without_a_baseline(self):
+        out = self.run_main("nobase", config())
+        rows = self.table(out, "cumulative.csv")
+        self.assertEqual(rows[0][:3], ["system", "budget", "history_id"])
+        self.assertEqual({(r[0], r[1]) for r in rows[1:]}, {("grace", "1024")})
+        self.assertEqual({r[7] for r in rows[1:]}, {"run", "seed=0"})
+        self.assertEqual({r[2] for r in rows[1:]}, {"h1", "h2", "h3"})
+        self.assertEqual(json.loads((out / "crossings.json").read_text()), [])
+        self.assertEqual(len(self.table(out, "break-even.csv")), 1)          # header only
+        self.assertEqual(json.loads((out / "c-star.json").read_text()), {})
+
+    def test_a_named_baseline_keeps_its_curves_crossings_and_break_even(self):
+        named = config()
+        named["cost"]["baseline_for_break_even"] = "full-history-cached"
+        missing = self.run_main("missing-base", named)       # baseline not in the manifest
+        self.assertEqual(len(self.table(missing, "cumulative.csv")), 1)       # header only
+        self.assertEqual(json.loads((missing / "crossings.json").read_text()), [])
+        self.add_baseline(cached=4000)
+        named["metrics"]["cumulative_over_reads"]["budgets"] = [1024, "full"]
+        out = self.run_main("base", named)
+        rows = self.table(out, "cumulative.csv")[1:]
+        self.assertEqual({(r[0], r[7]) for r in rows},
+                         {("grace", "run"), ("grace", "seed=0"),
+                          ("full-history-cached", "run")})               # baseline: run order
+        crossings = json.loads((out / "crossings.json").read_text())
+        self.assertTrue(crossings)
+        self.assertEqual({c["system"] for c in crossings}, {"grace"})
+        self.assertIn("grace@1024", json.loads((out / "c-star.json").read_text()))
+
 
 if __name__ == "__main__":
     unittest.main()

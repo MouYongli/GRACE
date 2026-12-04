@@ -20,7 +20,8 @@ the score runs of the same reads, paths relative to the runs root:
 Quality is the score records' `f1` unless the config's `metrics.score_field` (or `--score-field`)
 names another field of them, such as a judged accuracy (E019, D012 Log (41)); its column carries
 that name. `--weightings` restricts the weightings of `cost.weights` (E019: tokens only for the
-full-history rows).
+full-history rows); `--accountings` restricts the cached-token accountings (E019: `reported`
+only for the full-history rows, whose readers have no measured static prefix).
 
 Pricing and the three accountings of cached tokens are those of
 `grace.eval.analysis.metrics.cost.quality_cost` and the `cost` section of the config. Writes into
@@ -33,7 +34,8 @@ Pricing and the three accountings of cached tokens are those of
   margin;
 - `success.csv`: cost per successful read (total cost including failures over successes);
 - `cumulative.csv` and `crossings.json`: cumulative cost over reads per history at the c marks,
-  ingestion paid before the first read; crossing read counts against the break-even baseline;
+  ingestion paid before the first read; crossing read counts against the break-even baseline
+  (with `baseline_for_break_even: null` the curves only; crossings and break-even stay empty);
 - `break-even.csv` and `c-star.json`: M*(c) per history over the c grid and the smallest c from
   which payback stays within the history's own reads;
 - `cache.json`: unreported runs, the static prefix per prompt and the probe's cached tokens;
@@ -122,6 +124,9 @@ def main(argv: list[str] | None = None) -> int:
                              "metrics.score_field, else f1)")
     parser.add_argument("--weightings", default=None,
                         help="comma-separated subset of the config's cost.weights (default: all)")
+    parser.add_argument("--accountings", default=None,
+                        help="comma-separated subset of the cached-token accountings "
+                             "(default: all that apply)")
     parser.add_argument("--counter", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     config = yaml.safe_load(args.config.read_text())
@@ -218,6 +223,14 @@ def main(argv: list[str] | None = None) -> int:
                          {t: v["mean_cached"] for t, v in probe.items()})
 
     accountings = [a for a in qc.ACCOUNTINGS if a != "probe" or probe]
+    if args.accountings:
+        chosen = args.accountings.split(",")
+        if set(chosen) - set(accountings):
+            raise SystemExit(f"--accountings {args.accountings}: not in {accountings}")
+        accountings = [a for a in accountings if a in chosen]
+    # The similar-quality points use the logical ledger, where the accounting does not matter;
+    # imputed as before, or the first accounting kept when imputed is excluded.
+    point_accounting = "imputed" if "imputed" in accountings else accountings[0]
     pricers = {(a, w): pricer(a, w) for a in accountings for w in weightings}
     dump(out / "cache.json", {
         "unreported_runs": sorted([list(k) for k in unreported]),
@@ -247,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
                                      summary["n_success"],
                                      None if not summary["n_success"]
                                      else round(total / summary["n_success"], 3)))
-                if (accounting, weighting, ledger) == ("imputed", "tokens", "logical"):
+                if (accounting, weighting, ledger) == (point_accounting, "tokens", "logical"):
                     points.setdefault(name, []).append(
                         {"budget": budget, "f1": summary["f1"], "tokens": per_read})
     header = ("system", "budget", "reads", field, "n_success", "n_unknown", "n_invalid",
@@ -277,17 +290,20 @@ def main(argv: list[str] | None = None) -> int:
                                             "logical_tokens_per_read"), sq_rows)
 
     # Cumulative curves and break-even against the baseline ---------------------------------
+    # With `baseline_for_break_even: null` (E019) the curves are written without crossings or
+    # break-even; a named baseline missing from the manifest writes nothing (as before).
     base_name = cost["baseline_for_break_even"]
     base_key = next((k for k in systems if k[0] == base_name), None)
+    baseline = systems[base_key] if base_key is not None else None
     cum_rows, crossings, be_rows, cstars = [], [], [], {}
     cum_config = config["metrics"]["cumulative_over_reads"]
     seed = cum_config.get("seed")
     cum_budgets = {budget_key(b) for b in cum_config.get("budgets", ["1024", "full"])}
-    if base_key is not None:
-        baseline = systems[base_key]
+    if baseline is not None or base_name is None:
         for (accounting, weighting), p in pricers.items():
             for mark, c in [("logical", 1.0), ("computed", 0.0), *marks.items()]:
-                base_curves = qc.cumulative(baseline, p, c, upfront_writes=True)
+                base_curves = ({} if baseline is None
+                               else qc.cumulative(baseline, p, c, upfront_writes=True))
                 for key, system in systems.items():
                     if key[1] not in cum_budgets:
                         continue
@@ -311,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
                                     "final_system": round(pts[-1], 1),
                                     "final_baseline": round(base_curves[h][-1], 1)})
             for key, system in systems.items():
-                if key == base_key or not key[0].startswith("grace"):
+                if baseline is None or key == base_key or not key[0].startswith("grace"):
                     continue
                 be = qc.break_even(system, baseline, p, p, grid)
                 be_rows += [(key[0], key[1], accounting, weighting, *b.to_row()) for b in be]

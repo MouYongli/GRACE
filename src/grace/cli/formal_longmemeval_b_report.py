@@ -214,9 +214,10 @@ FILES = {"run": ("predictions.jsonl",), "official_judge": (), "blind_judge": (),
 
 
 def check_inputs(found: Mapping[Key, Mapping[str, Path | None]], config: Mapping[str, Any], *,
-                 smoke: bool, root: Path) -> dict[str, dict]:
+                 smoke: bool, root: Path, evidence: bool = True) -> dict[str, dict]:
     """The driver's checks on every run used (module docstring); the record of each: SHA-256 of
-    run.json and of the files read."""
+    run.json and of the files read. `evidence=False` (the `cost` command, which reads no
+    evidence score) skips the upstream check of the evidence-score runs."""
     histories = None if smoke else lb.population(config)
     out = {}
     for key, chosen in sorted(found.items()):
@@ -231,7 +232,7 @@ def check_inputs(found: Mapping[Key, Mapping[str, Path | None]], config: Mapping
                     wanted = JUDGE_OF[kind.split("_")[0]]
                     if lb._resolved(path).get("judge") != wanted:
                         raise lb.FormalRunError(f"{path}: not a run of the {wanted} judge")
-                if kind.endswith("_score") or kind == "evidence":
+                if kind.endswith("_score") or (kind == "evidence" and evidence):
                     built_on = [chosen["run"]] + ([chosen[kind.replace("_score", "_judge")]]
                                                   if kind.endswith("_score") else [])
                     named = {u.get("run_id"): u.get("run_json_sha256")
@@ -551,7 +552,8 @@ def run_cost(args: argparse.Namespace, found: Mapping[Key, Mapping[str, Path | N
             path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
             argv = ["--config", config_path.as_posix(), "--manifest", path.as_posix(),
                     "--out", (work / name).as_posix(), "--score-field", fields[short],
-                    *(["--weightings", "tokens"] if group == TOKENS_ONLY else probes),
+                    *(["--weightings", "tokens", "--accountings", "reported"]
+                      if group == TOKENS_ONLY else probes),
                     *(["--counter", args.counter] if args.counter else [])]
             try:
                 code = quality_cost.main(argv)
@@ -627,7 +629,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     found, listing, missing = discover(root, config)
     if not found:
         raise ReportError(f"no registered run under {root}")
-    inputs = check_inputs(found, config, smoke=args.smoke, root=root)
+    inputs = check_inputs(found, config, smoke=args.smoke, root=root,
+                          evidence=args.command == "tables")
     result: dict[str, Any] = {
         "experiment": lb.EXPERIMENT, "command_kind": args.command,
         "kind": "smoke" if args.smoke else ("formal-partial" if missing else "formal"),
