@@ -263,6 +263,37 @@ def move_messages():
                     "Madrid, and I like tapas.", timestamp="2023-07-01T10:00:00")]
 
 
+TEAM = "e016-team"
+# The shape of the case that stopped the E016 append-only run E016-20261204T005722Z-f575
+# (synthetic text): a claim already ended by an exclusive replacement is ended again by two
+# stances of one message with different kinds. Both stances share one attribution; at write
+# time neither ends anything (the claim is not current), and the deferred log used to refuse
+# the second hint ("ending ... already noted with other inputs").
+TEAM_SCRIPT = [{"claims": [
+    {"id": "n1", "message": 1, "subject": "user", "predicate": "worksIn", "object": "Alpha",
+     "object_type": "entity", "function": "inform", "exclusive": True,
+     "quote": "I work in Team Alpha"},
+    {"message": 2, "subject": "user", "predicate": "worksIn", "object": "Beta",
+     "object_type": "entity", "function": "inform", "exclusive": True,
+     "valid_from": "2023-05-01", "quote": "I work in Team Beta"},
+    {"message": 3, "subject": "user", "predicate": "worksIn", "object": "Gamma",
+     "object_type": "entity", "function": "inform", "exclusive": True, "correction": True,
+     "quote": "I'm in Team Gamma"}],
+    "stances": [{"message": 3, "claim": "n1", "function": "inform", "polarity": "negative",
+                 "ends": "correction", "quote": "not Team Alpha"},
+                {"message": 3, "claim": "n1", "function": "inform", "polarity": "negative",
+                 "ends": "change", "valid_until": "2023-06-01", "quote": "not Team Alpha"}]}]
+
+
+def team_messages():
+    from tests.integration.writer_fixture import message
+    return [message(TEAM, 1, "user", "I work in Team Alpha.", timestamp="2023-01-01T10:00:00"),
+            message(TEAM, 2, "user", "Since May I work in Team Beta.",
+                    timestamp="2023-06-01T10:00:00"),
+            message(TEAM, 3, "user", "Oops, my mistake! I'm in Team Gamma, not Team Alpha.",
+                    timestamp="2023-07-01T10:00:00")]
+
+
 class WriteTimeEquivalenceTest(unittest.TestCase):
     """Main config (supersessions committed at write) and append-only (derived at read) give the
     same supersessions at every version: exclusive replacement without correction, an offer
@@ -312,6 +343,20 @@ class WriteTimeEquivalenceTest(unittest.TestCase):
         self.assertIn(("change", True, True), kinds)    # piano ended, valid end 2023-06-01
         (loose, _), _ = self.run_pair(MOVE_SCRIPT, move_messages(), False)
         self.assertGreater(len(loose[4]), len(main[4]))  # guard off: the offer supersedes too
+
+    def test_two_endings_of_a_claim_that_is_not_current(self):
+        """E016 (D012 Log decision (39)): two ending stances with different kinds on a claim
+        that is no longer current share one attribution and end nothing at write time; the
+        deferred path keeps one hint and derives the same supersessions."""
+        for guard in (True, False):
+            with self.subTest(guard=guard):
+                (main, main_claims), (deferred, deferred_claims) = self.run_pair(
+                    TEAM_SCRIPT, team_messages(), guard)
+                self.assertEqual(main_claims, deferred_claims)
+                self.assertEqual(main, deferred)
+                ended = [k for k in main[3] if k[0] == "c1.1"]
+                self.assertEqual(len(ended), 1)              # only the replacement by Beta
+                self.assertEqual(ended[0][3], "c2.1")
 
 
 class DeferredNotesTest(unittest.TestCase):

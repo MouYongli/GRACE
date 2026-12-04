@@ -570,6 +570,23 @@ class Updater:
                 if cid in lost:
                     del local_ids[local]
 
+    def _note_ending(self, attribution_id: str, kind, valid_end: str | None,
+                     applied: bool) -> None:
+        """Deferred mode: one ending hint per attribution, the one the write-time guard used.
+        Several ending stances of one message on the same claim and speaker share one
+        attribution (`_stance`). Once one of them ends the claim, the others return early, so a
+        second hint arises only after a stance that ended nothing (claim not current, or the
+        removal blocked); the hint of the stance that ends the claim is kept, otherwise the
+        first. The replay's outcome for an attribution that ends nothing does not depend on
+        the hint, since `Guard.removal` blocks on the attribution, not on kind or valid end
+        (E016, D012 Log decision (39))."""
+        for i, note in enumerate(self._notes):
+            if note[0] == "ending" and note[1] == attribution_id:
+                if applied:
+                    self._notes[i] = ("ending", attribution_id, kind, valid_end)
+                return
+        self._notes.append(("ending", attribution_id, kind, valid_end))
+
     def _record_notes(self, cs: ChangeSet | None) -> None:
         """Deferred mode: log the guard inputs of the entries the store actually committed, so
         that a rejected change set leaves no hint behind (and a retry cannot meet one)."""
@@ -652,9 +669,8 @@ class Updater:
             a = builder.attribution(claim_id, rs.speaker, rs.stance, rs.message.message_id)
             attributed[key] = a
             builder.evidence_link(claim_id, rs.message.message_id, rs.span)
-        if rs.ends is not None and self.deferred is not None:
-            self._notes.append(("ending", a.attribution_id, rs.ends, rs.valid_end))
         if rs.ends is not None:
+            applied = False
             current = claim_id not in pending.superseded and (
                 claim_id not in state.claims or state.is_current(claim_id))
             if not current:
@@ -671,6 +687,9 @@ class Updater:
                         builder.supersession(s.claim_id, s.kind, s.valid_end, None,
                                              a.attribution_id)
                     pending.superseded.add(s.claim_id)
+                    applied = True
+            if self.deferred is not None:
+                self._note_ending(a.attribution_id, rs.ends, rs.valid_end, applied)
         if earlier is None:
             pending.add_attribution(a)
         result.notes["stances"] += 1
