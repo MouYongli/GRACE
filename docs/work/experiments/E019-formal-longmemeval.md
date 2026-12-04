@@ -211,6 +211,336 @@ Critical path: steps 3 and 5 on the Qwen3-32B servers (about 3.3 + 35 h of setti
 | --- | --- | --- | --- | --- |
 | `E019-20261202T012058Z-66b4` (A-1, ingest, 277 held-out histories) | 2026-12-02 | completed; no infrastructure failure (reading 26) | `71e2171a5b60c0651ff9f4ecf647712597705adc` | `runs/E019/artifacts/m01-E019/E019/E019-20261202T012058Z-66b4/report.yaml` |
 | `E019-20261202T043836Z-9163` (A-2, natural-staleness probe on A-1) | 2026-12-02 | completed | `71e2171a5b60c0651ff9f4ecf647712597705adc` | `runs/E019/artifacts/m01-E019/E019/E019-20261202T043836Z-9163/report.yaml` |
+| `E019-20261202T192101Z-3563` (B-1 R `grace` setting (a), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192101Z-3563/report.yaml` |
+| `E019-20261202T192101Z-ca99` (B-1 R `grace` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192101Z-ca99/report.yaml` |
+| `E019-20261202T192156Z-a87f` (B-3 W `grace-append-only` (shared)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192156Z-a87f/report.yaml` |
+| `E019-20261202T192156Z-d10f` (B-2 W `grace-slots` (shared)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192156Z-d10f/report.yaml` |
+| `E019-20261202T192330Z-d947` (B-6 W `slot-table` setting (b)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192330Z-d947/report.yaml` |
+| `E019-20261202T192331Z-8e0b` (B-7 W `summary-rewrite` setting (b)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192331Z-8e0b/report.yaml` |
+| `E019-20261202T192930Z-27cd` (B-1 R `grace` setting (a), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T192930Z-27cd/report.yaml` |
+| `E019-20261202T193221Z-7daf` (B-13 official judge of `3563` (USD 0.0131)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193221Z-7daf/report.yaml` |
+| `E019-20261202T193234Z-3e03` (B-13 judge-score of `3563`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193234Z-3e03/report.yaml` |
+| `E019-20261202T193300Z-12b9` (B-14 evidence-score of `3563`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193300Z-12b9/report.yaml` |
+| `E019-20261202T193833Z-286c` (B-1 R `grace` setting (a), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193833Z-286c/report.yaml` |
+| `E019-20261202T193842Z-5811` (B-13 official judge of `27cd` (USD 0.0158)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193842Z-5811/report.yaml` |
+| `E019-20261202T193854Z-4979` (B-13 judge-score of `27cd`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193854Z-4979/report.yaml` |
+| `E019-20261202T193920Z-c21c` (B-14 evidence-score of `27cd`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T193920Z-c21c/report.yaml` |
+| `E019-20261202T194153Z-534c` (B-5 S `rrf` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T194153Z-534c/report.yaml` |
+| `E019-20261202T194153Z-fd0e` (B-5 S `rrf` setting (a), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T194153Z-fd0e/report.yaml` |
+| `E019-20261202T194841Z-56e9` (B-4 R `grace-template` setting (a), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T194841Z-56e9/report.yaml` |
+| `E019-20261202T195013Z-ad89` (B-13 official judge of `286c` (USD 0.0151)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195013Z-ad89/report.yaml` |
+| `E019-20261202T195026Z-f468` (B-13 judge-score of `286c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195026Z-f468/report.yaml` |
+| `E019-20261202T195052Z-4644` (B-14 evidence-score of `286c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195052Z-4644/report.yaml` |
+| `E019-20261202T195715Z-2f19` (B-4 R `grace-template` setting (a), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195715Z-2f19/report.yaml` |
+| `E019-20261202T195746Z-6409` (B-13 official judge of `56e9` (USD 0.0132)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195746Z-6409/report.yaml` |
+| `E019-20261202T195757Z-9b74` (B-13 judge-score of `56e9`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195757Z-9b74/report.yaml` |
+| `E019-20261202T195823Z-912e` (B-14 evidence-score of `56e9`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T195823Z-912e/report.yaml` |
+| `E019-20261202T200624Z-0110` (B-4 R `grace-template` setting (a), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T200624Z-0110/report.yaml` |
+| `E019-20261202T200716Z-4f28` (B-13 official judge of `2f19` (USD 0.0159)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T200716Z-4f28/report.yaml` |
+| `E019-20261202T200728Z-b6c2` (B-13 judge-score of `2f19`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T200728Z-b6c2/report.yaml` |
+| `E019-20261202T200755Z-41b4` (B-14 evidence-score of `2f19`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T200755Z-41b4/report.yaml` |
+| `E019-20261202T200801Z-2823` (B-5 S `rrf` setting (b), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T200801Z-2823/report.yaml` |
+| `E019-20261202T201049Z-409e` (B-13 official judge of `534c` (USD 0.0160)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201049Z-409e/report.yaml` |
+| `E019-20261202T201102Z-5c42` (B-13 judge-score of `534c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201102Z-5c42/report.yaml` |
+| `E019-20261202T201129Z-afe8` (B-14 evidence-score of `534c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201129Z-afe8/report.yaml` |
+| `E019-20261202T201131Z-79c3` (B-5 S `rrf` setting (a), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201131Z-79c3/report.yaml` |
+| `E019-20261202T201339Z-3e3b` (B-8 W `summary-reuse` setting (b)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201339Z-3e3b/report.yaml` |
+| `E019-20261202T201354Z-e57f` (B-6 R `slot-table` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201354Z-e57f/report.yaml` |
+| `E019-20261202T201424Z-85d4` (B-13 official judge of `fd0e` (USD 0.0141)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201424Z-85d4/report.yaml` |
+| `E019-20261202T201436Z-163a` (B-13 judge-score of `fd0e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201436Z-163a/report.yaml` |
+| `E019-20261202T201501Z-046e` (B-6 R `slot-table` setting (b), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201501Z-046e/report.yaml` |
+| `E019-20261202T201502Z-88d9` (B-14 evidence-score of `fd0e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201502Z-88d9/report.yaml` |
+| `E019-20261202T201610Z-245b` (B-6 R `slot-table` setting (b), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201610Z-245b/report.yaml` |
+| `E019-20261202T201756Z-42e8` (B-13 official judge of `0110` (USD 0.0150)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201756Z-42e8/report.yaml` |
+| `E019-20261202T201808Z-4136` (B-13 judge-score of `0110`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201808Z-4136/report.yaml` |
+| `E019-20261202T201834Z-6001` (B-14 evidence-score of `0110`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201834Z-6001/report.yaml` |
+| `E019-20261202T201927Z-1475` (B-13 official judge of `e57f` (USD 0.0004)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201927Z-1475/report.yaml` |
+| `E019-20261202T201929Z-a659` (B-13 judge-score of `e57f`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201929Z-a659/report.yaml` |
+| `E019-20261202T201955Z-b884` (B-14 evidence-score of `e57f`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T201955Z-b884/report.yaml` |
+| `E019-20261202T202047Z-b66b` (B-13 official judge of `046e` (USD 0.0005)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202047Z-b66b/report.yaml` |
+| `E019-20261202T202049Z-b597` (B-13 judge-score of `046e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202049Z-b597/report.yaml` |
+| `E019-20261202T202115Z-2955` (B-14 evidence-score of `046e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202115Z-2955/report.yaml` |
+| `E019-20261202T202209Z-1679` (B-13 official judge of `245b` (USD 0.0010)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202209Z-1679/report.yaml` |
+| `E019-20261202T202211Z-3e19` (B-13 judge-score of `245b`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202211Z-3e19/report.yaml` |
+| `E019-20261202T202237Z-5c2b` (B-14 evidence-score of `245b`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T202237Z-5c2b/report.yaml` |
+| `E019-20261202T203333Z-f47e` (B-5 S `rrf` setting (b), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T203333Z-f47e/report.yaml` |
+| `E019-20261202T203530Z-2d78` (B-13 official judge of `2823` (USD 0.0173)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T203530Z-2d78/report.yaml` |
+| `E019-20261202T203544Z-1bae` (B-13 judge-score of `2823`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T203544Z-1bae/report.yaml` |
+| `E019-20261202T203610Z-febb` (B-14 evidence-score of `2823`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T203610Z-febb/report.yaml` |
+| `E019-20261202T204124Z-1a67` (B-5 S `rrf` setting (a), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T204124Z-1a67/report.yaml` |
+| `E019-20261202T204304Z-6e7e` (B-13 official judge of `79c3` (USD 0.0161)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T204304Z-6e7e/report.yaml` |
+| `E019-20261202T204317Z-cb3a` (B-13 judge-score of `79c3`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T204317Z-cb3a/report.yaml` |
+| `E019-20261202T204343Z-4281` (B-14 evidence-score of `79c3`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T204343Z-4281/report.yaml` |
+| `E019-20261202T205837Z-699a` (B-13 official judge of `f47e` (USD 0.0173)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T205837Z-699a/report.yaml` |
+| `E019-20261202T205935Z-86ed` (B-13 judge-score of `f47e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T205935Z-86ed/report.yaml` |
+| `E019-20261202T210001Z-e480` (B-14 evidence-score of `f47e`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210001Z-e480/report.yaml` |
+| `E019-20261202T210434Z-6a99` (B-9 W `mem0` setting (b)) | 2026-12-02 | failed: AttributeError: 'str' object has no attribute 'get' | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210434Z-6a99/report.yaml` |
+| `E019-20261202T210454Z-65d7` (B-8 R `summary-reuse` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210454Z-65d7/report.yaml` |
+| `E019-20261202T210558Z-8cda` (B-8 R `summary-reuse` setting (b), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210558Z-8cda/report.yaml` |
+| `E019-20261202T210656Z-b5ab` (B-13 official judge of `65d7` (USD 0.0004)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210656Z-b5ab/report.yaml` |
+| `E019-20261202T210658Z-bd75` (B-13 judge-score of `65d7`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210658Z-bd75/report.yaml` |
+| `E019-20261202T210704Z-af4c` (B-8 R `summary-reuse` setting (b), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210704Z-af4c/report.yaml` |
+| `E019-20261202T210724Z-2081` (B-14 evidence-score of `65d7`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T210724Z-2081/report.yaml` |
+| `E019-20261202T211018Z-4e52` (B-13 official judge of `8cda` (USD 0.0010)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211018Z-4e52/report.yaml` |
+| `E019-20261202T211020Z-3cfb` (B-13 judge-score of `8cda`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211020Z-3cfb/report.yaml` |
+| `E019-20261202T211047Z-2f30` (B-14 evidence-score of `8cda`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211047Z-2f30/report.yaml` |
+| `E019-20261202T211144Z-afa7` (B-13 official judge of `af4c` (USD 0.0007)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211144Z-afa7/report.yaml` |
+| `E019-20261202T211147Z-c52b` (B-13 judge-score of `af4c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211147Z-c52b/report.yaml` |
+| `E019-20261202T211214Z-9d77` (B-14 evidence-score of `af4c`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211214Z-9d77/report.yaml` |
+| `E019-20261202T211506Z-9d04` (B-13 official judge of `1a67` (USD 0.0157)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211506Z-9d04/report.yaml` |
+| `E019-20261202T211521Z-ae65` (B-13 judge-score of `1a67`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211521Z-ae65/report.yaml` |
+| `E019-20261202T211547Z-1b6c` (B-14 evidence-score of `1a67`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T211547Z-1b6c/report.yaml` |
+| `E019-20261202T214654Z-ebb2` (B-2 R `grace-slots` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T214654Z-ebb2/report.yaml` |
+| `E019-20261202T214655Z-db25` (B-2 R `grace-slots` setting (a), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T214655Z-db25/report.yaml` |
+| `E019-20261202T214942Z-9113` (B-2 R `grace-slots` setting (b), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T214942Z-9113/report.yaml` |
+| `E019-20261202T215044Z-a5f8` (B-13 official judge of `ebb2` (USD 0.0084)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215044Z-a5f8/report.yaml` |
+| `E019-20261202T215052Z-f034` (B-13 judge-score of `ebb2`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215052Z-f034/report.yaml` |
+| `E019-20261202T215120Z-3aab` (B-14 evidence-score of `ebb2`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215120Z-3aab/report.yaml` |
+| `E019-20261202T215125Z-d3bb` (B-2 R `grace-slots` setting (a), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215125Z-d3bb/report.yaml` |
+| `E019-20261202T215232Z-7818` (B-2 R `grace-slots` setting (b), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215232Z-7818/report.yaml` |
+| `E019-20261202T215418Z-f3f7` (B-13 official judge of `db25` (USD 0.0076)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215418Z-f3f7/report.yaml` |
+| `E019-20261202T215426Z-a8a2` (B-13 judge-score of `db25`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215426Z-a8a2/report.yaml` |
+| `E019-20261202T215455Z-b3a6` (B-14 evidence-score of `db25`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215455Z-b3a6/report.yaml` |
+| `E019-20261202T215550Z-f86c` (B-13 official judge of `9113` (USD 0.0095)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215550Z-f86c/report.yaml` |
+| `E019-20261202T215600Z-fa3f` (B-13 judge-score of `9113`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215600Z-fa3f/report.yaml` |
+| `E019-20261202T215605Z-209b` (B-2 R `grace-slots` setting (a), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215605Z-209b/report.yaml` |
+| `E019-20261202T215626Z-4c8b` (B-14 evidence-score of `9113`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215626Z-4c8b/report.yaml` |
+| `E019-20261202T215920Z-f734` (B-13 official judge of `d3bb` (USD 0.0088)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T215920Z-f734/report.yaml` |
+| `E019-20261202T220026Z-f588` (B-13 judge-score of `d3bb`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220026Z-f588/report.yaml` |
+| `E019-20261202T220053Z-52a7` (B-14 evidence-score of `d3bb`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220053Z-52a7/report.yaml` |
+| `E019-20261202T220058Z-cdb5` (B-6 W `slot-table` setting (a)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220058Z-cdb5/report.yaml` |
+| `E019-20261202T220146Z-3910` (B-13 official judge of `7818` (USD 0.0100)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220146Z-3910/report.yaml` |
+| `E019-20261202T220156Z-e090` (B-13 judge-score of `7818`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220156Z-e090/report.yaml` |
+| `E019-20261202T220223Z-c2d7` (B-14 evidence-score of `7818`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220223Z-c2d7/report.yaml` |
+| `E019-20261202T220517Z-df01` (B-13 official judge of `209b` (USD 0.0089)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220517Z-df01/report.yaml` |
+| `E019-20261202T220526Z-d6c1` (B-13 judge-score of `209b`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220526Z-d6c1/report.yaml` |
+| `E019-20261202T220552Z-2fc4` (B-14 evidence-score of `209b`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T220552Z-2fc4/report.yaml` |
+| `E019-20261202T225554Z-878e` (B-9 W `mem0` setting (a)) | 2026-12-02 | failed: AttributeError: 'str' object has no attribute 'get' | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T225554Z-878e/report.yaml` |
+| `E019-20261202T225555Z-aec0` (B-3 R `grace-append-only` setting (a), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T225555Z-aec0/report.yaml` |
+| `E019-20261202T225555Z-beed` (B-3 R `grace-append-only` setting (b), budget 256) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T225555Z-beed/report.yaml` |
+| `E019-20261202T230434Z-c5ee` (B-3 R `grace-append-only` setting (a), budget 512) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T230434Z-c5ee/report.yaml` |
+| `E019-20261202T230446Z-d93f` (B-13 official judge of `aec0` (USD 0.0125)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T230446Z-d93f/report.yaml` |
+| `E019-20261202T230457Z-b0eb` (B-13 judge-score of `aec0`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T230457Z-b0eb/report.yaml` |
+| `E019-20261202T230524Z-d6c8` (B-14 evidence-score of `aec0`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T230524Z-d6c8/report.yaml` |
+| `E019-20261202T231358Z-03ca` (B-3 R `grace-append-only` setting (a), budget 1024) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T231358Z-03ca/report.yaml` |
+| `E019-20261202T231419Z-f642` (B-13 official judge of `c5ee` (USD 0.0159)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T231419Z-f642/report.yaml` |
+| `E019-20261202T231433Z-e3a0` (B-13 judge-score of `c5ee`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T231433Z-e3a0/report.yaml` |
+| `E019-20261202T231500Z-ac9c` (B-14 evidence-score of `c5ee`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T231500Z-ac9c/report.yaml` |
+| `E019-20261202T232358Z-e575` (B-8 W `summary-reuse` setting (a)) | 2026-12-02 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T232358Z-e575/report.yaml` |
+| `E019-20261202T232555Z-a05b` (B-13 official judge of `03ca` (USD 0.0152)) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T232555Z-a05b/report.yaml` |
+| `E019-20261202T232608Z-6baa` (B-13 judge-score of `03ca`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T232608Z-6baa/report.yaml` |
+| `E019-20261202T232635Z-d34c` (B-14 evidence-score of `03ca`) | 2026-12-02 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261202T232635Z-d34c/report.yaml` |
+| `E019-20261203T001856Z-4870` (B-6 R `slot-table` setting (a), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T001856Z-4870/report.yaml` |
+| `E019-20261203T002016Z-d6d5` (B-6 R `slot-table` setting (a), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002016Z-d6d5/report.yaml` |
+| `E019-20261203T002130Z-84a0` (B-13 official judge of `4870` (USD 0.0005)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002130Z-84a0/report.yaml` |
+| `E019-20261203T002132Z-fa7d` (B-13 judge-score of `4870`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002132Z-fa7d/report.yaml` |
+| `E019-20261203T002142Z-fbd9` (B-6 R `slot-table` setting (a), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002142Z-fbd9/report.yaml` |
+| `E019-20261203T002200Z-e54a` (B-14 evidence-score of `4870`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002200Z-e54a/report.yaml` |
+| `E019-20261203T002455Z-2a54` (B-13 official judge of `d6d5` (USD 0.0007)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002455Z-2a54/report.yaml` |
+| `E019-20261203T002457Z-f5b8` (B-13 judge-score of `d6d5`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002457Z-f5b8/report.yaml` |
+| `E019-20261203T002524Z-cc83` (B-14 evidence-score of `d6d5`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002524Z-cc83/report.yaml` |
+| `E019-20261203T002619Z-8fe5` (B-13 official judge of `fbd9` (USD 0.0012)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002619Z-8fe5/report.yaml` |
+| `E019-20261203T002622Z-a095` (B-13 judge-score of `fbd9`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002622Z-a095/report.yaml` |
+| `E019-20261203T002650Z-a2fc` (B-14 evidence-score of `fbd9`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T002650Z-a2fc/report.yaml` |
+| `E019-20261203T021623Z-d9c4` (B-1 R `grace` setting (b), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T021623Z-d9c4/report.yaml` |
+| `E019-20261203T021744Z-6b65` (B-13 official judge of `ca99` (USD 0.0147)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T021744Z-6b65/report.yaml` |
+| `E019-20261203T021758Z-0c30` (B-13 judge-score of `ca99`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T021758Z-0c30/report.yaml` |
+| `E019-20261203T021824Z-ddc7` (B-14 evidence-score of `ca99`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T021824Z-ddc7/report.yaml` |
+| `E019-20261203T022055Z-8995` (B-8 R `summary-reuse` setting (a), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022055Z-8995/report.yaml` |
+| `E019-20261203T022212Z-6cd8` (B-8 R `summary-reuse` setting (a), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022212Z-6cd8/report.yaml` |
+| `E019-20261203T022318Z-60d3` (B-13 official judge of `8995` (USD 0.0005)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022318Z-60d3/report.yaml` |
+| `E019-20261203T022320Z-d6ff` (B-13 judge-score of `8995`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022320Z-d6ff/report.yaml` |
+| `E019-20261203T022331Z-2489` (B-8 R `summary-reuse` setting (a), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022331Z-2489/report.yaml` |
+| `E019-20261203T022347Z-7a6a` (B-14 evidence-score of `8995`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022347Z-7a6a/report.yaml` |
+| `E019-20261203T022639Z-c60a` (B-13 official judge of `6cd8` (USD 0.0007)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022639Z-c60a/report.yaml` |
+| `E019-20261203T022642Z-df05` (B-13 judge-score of `6cd8`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022642Z-df05/report.yaml` |
+| `E019-20261203T022708Z-7bcb` (B-14 evidence-score of `6cd8`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022708Z-7bcb/report.yaml` |
+| `E019-20261203T022801Z-cdc8` (B-13 official judge of `2489` (USD 0.0012)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022801Z-cdc8/report.yaml` |
+| `E019-20261203T022804Z-613b` (B-13 judge-score of `2489`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022804Z-613b/report.yaml` |
+| `E019-20261203T022830Z-5059` (B-14 evidence-score of `2489`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T022830Z-5059/report.yaml` |
+| `E019-20261203T031456Z-701f` (B-7 R `summary-rewrite` setting (b), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031456Z-701f/report.yaml` |
+| `E019-20261203T031555Z-8cdd` (B-7 R `summary-rewrite` setting (b), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031555Z-8cdd/report.yaml` |
+| `E019-20261203T031655Z-eccd` (B-7 R `summary-rewrite` setting (b), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031655Z-eccd/report.yaml` |
+| `E019-20261203T031724Z-7910` (B-13 official judge of `701f` (USD 0.0003)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031724Z-7910/report.yaml` |
+| `E019-20261203T031726Z-fb68` (B-13 judge-score of `701f`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031726Z-fb68/report.yaml` |
+| `E019-20261203T031752Z-ee3b` (B-14 evidence-score of `701f`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031752Z-ee3b/report.yaml` |
+| `E019-20261203T031846Z-4a97` (B-13 official judge of `8cdd` (USD 0.0004)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031846Z-4a97/report.yaml` |
+| `E019-20261203T031848Z-c339` (B-13 judge-score of `8cdd`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031848Z-c339/report.yaml` |
+| `E019-20261203T031914Z-85c2` (B-14 evidence-score of `8cdd`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T031914Z-85c2/report.yaml` |
+| `E019-20261203T032207Z-4372` (B-13 official judge of `eccd` (USD 0.0004)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T032207Z-4372/report.yaml` |
+| `E019-20261203T032210Z-5438` (B-13 judge-score of `eccd`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T032210Z-5438/report.yaml` |
+| `E019-20261203T032236Z-e7bf` (B-14 evidence-score of `eccd`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T032236Z-e7bf/report.yaml` |
+| `E019-20261203T081028Z-1a10` (B-9 W `mem0` setting (a)) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T081028Z-1a10/report.yaml` |
+| `E019-20261203T081028Z-3936` (B-9 W `mem0` setting (b)) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T081028Z-3936/report.yaml` |
+| `E019-20261203T091517Z-ecad` (B-1 R `grace` setting (b), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T091517Z-ecad/report.yaml` |
+| `E019-20261203T091534Z-c54a` (B-13 official judge of `d9c4` (USD 0.0164)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T091534Z-c54a/report.yaml` |
+| `E019-20261203T091550Z-705e` (B-13 judge-score of `d9c4`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T091550Z-705e/report.yaml` |
+| `E019-20261203T091617Z-44a9` (B-14 evidence-score of `d9c4`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T091617Z-44a9/report.yaml` |
+| `E019-20261203T112708Z-1d23` (B-3 R `grace-append-only` setting (b), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T112708Z-1d23/report.yaml` |
+| `E019-20261203T112714Z-3f06` (B-13 official judge of `beed` (USD 0.0148)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T112714Z-3f06/report.yaml` |
+| `E019-20261203T112734Z-e298` (B-13 judge-score of `beed`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T112734Z-e298/report.yaml` |
+| `E019-20261203T112803Z-23b2` (B-14 evidence-score of `beed`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T112803Z-23b2/report.yaml` |
+| `E019-20261203T164438Z-cc97` (B-9 R `mem0` setting (b), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164438Z-cc97/report.yaml` |
+| `E019-20261203T164808Z-d656` (B-9 R `mem0` setting (b), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164808Z-d656/report.yaml` |
+| `E019-20261203T164901Z-1ff7` (B-13 official judge of `cc97` (USD 0.0157)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164901Z-1ff7/report.yaml` |
+| `E019-20261203T164916Z-50d0` (B-13 judge-score of `cc97`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164916Z-50d0/report.yaml` |
+| `E019-20261203T164944Z-f698` (B-14 evidence-score of `cc97`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164944Z-f698/report.yaml` |
+| `E019-20261203T164946Z-2051` (B-4 R `grace-template` setting (b), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T164946Z-2051/report.yaml` |
+| `E019-20261203T165152Z-efb0` (B-9 R `mem0` setting (b), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165152Z-efb0/report.yaml` |
+| `E019-20261203T165241Z-8bbd` (B-13 official judge of `ecad` (USD 0.0175)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165241Z-8bbd/report.yaml` |
+| `E019-20261203T165257Z-e704` (B-13 judge-score of `ecad`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165257Z-e704/report.yaml` |
+| `E019-20261203T165325Z-dff6` (B-14 evidence-score of `ecad`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165325Z-dff6/report.yaml` |
+| `E019-20261203T165423Z-05d8` (B-13 official judge of `d656` (USD 0.0184)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165423Z-05d8/report.yaml` |
+| `E019-20261203T165440Z-1627` (B-13 judge-score of `d656`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165440Z-1627/report.yaml` |
+| `E019-20261203T165508Z-7824` (B-14 evidence-score of `d656`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165508Z-7824/report.yaml` |
+| `E019-20261203T165803Z-7528` (B-13 official judge of `efb0` (USD 0.0180)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165803Z-7528/report.yaml` |
+| `E019-20261203T165820Z-9517` (B-13 judge-score of `efb0`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165820Z-9517/report.yaml` |
+| `E019-20261203T165847Z-0835` (B-14 evidence-score of `efb0`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T165847Z-0835/report.yaml` |
+| `E019-20261203T230611Z-27fb` (B-3 R `grace-append-only` setting (b), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T230611Z-27fb/report.yaml` |
+| `E019-20261203T230744Z-8f74` (B-13 official judge of `1d23` (USD 0.0164)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T230744Z-8f74/report.yaml` |
+| `E019-20261203T230759Z-5cb5` (B-13 judge-score of `1d23`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T230759Z-5cb5/report.yaml` |
+| `E019-20261203T230826Z-ca40` (B-14 evidence-score of `1d23`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T230826Z-ca40/report.yaml` |
+| `E019-20261203T234334Z-7cc2` (B-4 R `grace-template` setting (b), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T234334Z-7cc2/report.yaml` |
+| `E019-20261203T234521Z-a5fc` (B-13 official judge of `2051` (USD 0.0146)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T234521Z-a5fc/report.yaml` |
+| `E019-20261203T234535Z-7ed5` (B-13 judge-score of `2051`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T234535Z-7ed5/report.yaml` |
+| `E019-20261203T234603Z-287e` (B-14 evidence-score of `2051`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T234603Z-287e/report.yaml` |
+| `E019-20261203T235025Z-8ec6` (B-9 R `mem0` setting (a), budget 256) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235025Z-8ec6/report.yaml` |
+| `E019-20261203T235407Z-8030` (B-9 R `mem0` setting (a), budget 512) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235407Z-8030/report.yaml` |
+| `E019-20261203T235458Z-889c` (B-13 official judge of `8ec6` (USD 0.0147)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235458Z-889c/report.yaml` |
+| `E019-20261203T235511Z-1a95` (B-13 judge-score of `8ec6`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235511Z-1a95/report.yaml` |
+| `E019-20261203T235539Z-9b9c` (B-14 evidence-score of `8ec6`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235539Z-9b9c/report.yaml` |
+| `E019-20261203T235804Z-e288` (B-9 R `mem0` setting (a), budget 1024) | 2026-12-03 | completed; post-run: no infrastructure failure | `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235804Z-e288/report.yaml` |
+| `E019-20261203T235835Z-1c45` (B-13 official judge of `8030` (USD 0.0170)) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235835Z-1c45/report.yaml` |
+| `E019-20261203T235849Z-9762` (B-13 judge-score of `8030`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235849Z-9762/report.yaml` |
+| `E019-20261203T235916Z-bc66` (B-14 evidence-score of `8030`) | 2026-12-03 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261203T235916Z-bc66/report.yaml` |
+| `E019-20261204T000409Z-b7f5` (B-13 official judge of `e288` (USD 0.0174)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T000409Z-b7f5/report.yaml` |
+| `E019-20261204T000424Z-d52e` (B-13 judge-score of `e288`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T000424Z-d52e/report.yaml` |
+| `E019-20261204T000450Z-0a62` (B-14 evidence-score of `e288`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T000450Z-0a62/report.yaml` |
+| `E019-20261204T002553Z-01be` (B-10 S `full-history-cached` qwen3.5-27b, budget full) | 2026-12-04 | completed; post-run: no infrastructure failure | `321c0c39c41dbc432968073a80cc60d70e3d7ba5` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T002553Z-01be/report.yaml` |
+| `E019-20261204T010544Z-a1e6` (B-13 official judge of `01be` (USD 0.0105)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T010544Z-a1e6/report.yaml` |
+| `E019-20261204T010555Z-d965` (B-13 judge-score of `01be`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T010555Z-d965/report.yaml` |
+| `E019-20261204T010621Z-2ceb` (B-14 evidence-score of `01be`) | 2026-12-04 | failed: EvaluationError: unparsable_line: 71 | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T010621Z-2ceb/report.yaml` |
+| `E019-20261204T063527Z-f4ab` (B-4 R `grace-template` setting (b), budget 1024) | 2026-12-04 | completed; post-run: no infrastructure failure | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T063527Z-f4ab/report.yaml` |
+| `E019-20261204T063720Z-3a4f` (B-13 official judge of `7cc2` (USD 0.0167)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T063720Z-3a4f/report.yaml` |
+| `E019-20261204T063737Z-06a0` (B-13 judge-score of `7cc2`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T063737Z-06a0/report.yaml` |
+| `E019-20261204T063805Z-9ec4` (B-14 evidence-score of `7cc2`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T063805Z-9ec4/report.yaml` |
+| `E019-20261204T103701Z-1ca8` (B-13 official judge of `27fb` (USD 0.0176)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T103701Z-1ca8/report.yaml` |
+| `E019-20261204T103719Z-6b74` (B-13 judge-score of `27fb`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T103719Z-6b74/report.yaml` |
+| `E019-20261204T103745Z-d528` (B-14 evidence-score of `27fb`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T103745Z-d528/report.yaml` |
+| `E019-20261204T132841Z-f704` (B-13 official judge of `f4ab` (USD 0.0177)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T132841Z-f704/report.yaml` |
+| `E019-20261204T132910Z-5133` (B-13 judge-score of `f4ab`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T132910Z-5133/report.yaml` |
+| `E019-20261204T132937Z-8c9c` (B-14 evidence-score of `f4ab`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T132937Z-8c9c/report.yaml` |
+| `E019-20261204T140440Z-37cc` (B-11 S `full-history-cached` gemma-4-31b-it, budget full) | 2026-12-04 | completed; post-run: no infrastructure failure | `321c0c39c41dbc432968073a80cc60d70e3d7ba5` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T140440Z-37cc/report.yaml` |
+| `E019-20261204T145733Z-5d34` (B-14 evidence-score of `01be`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T145733Z-5d34/report.yaml` |
+| `E019-20261204T151033Z-cfef` (B-13 official judge of `37cc` (USD 0.0204)) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151033Z-cfef/report.yaml` |
+| `E019-20261204T151101Z-a931` (B-13 judge-score of `37cc`) | 2026-12-04 | completed | `f8f7255e3421a078501bf090a1cad53884c60b47` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151101Z-a931/report.yaml` |
+| `E019-20261204T151128Z-03ba` (B-14 evidence-score of `37cc`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151128Z-03ba/report.yaml` |
+| `E019-20261204T151556Z-a3bb` (B-12 blind judge of `3563`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151556Z-a3bb/report.yaml` |
+| `E019-20261204T151559Z-d0d0` (B-12 judge-score of `3563`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151559Z-d0d0/report.yaml` |
+| `E019-20261204T151652Z-232b` (B-12 blind judge of `ca99`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151652Z-232b/report.yaml` |
+| `E019-20261204T151655Z-c9b5` (B-12 judge-score of `ca99`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151655Z-c9b5/report.yaml` |
+| `E019-20261204T151747Z-5256` (B-12 blind judge of `27cd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151747Z-5256/report.yaml` |
+| `E019-20261204T151751Z-88a1` (B-12 judge-score of `27cd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151751Z-88a1/report.yaml` |
+| `E019-20261204T151843Z-3769` (B-12 blind judge of `286c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151843Z-3769/report.yaml` |
+| `E019-20261204T151847Z-6ef1` (B-12 judge-score of `286c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151847Z-6ef1/report.yaml` |
+| `E019-20261204T151939Z-fcbf` (B-12 blind judge of `534c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151939Z-fcbf/report.yaml` |
+| `E019-20261204T151943Z-8b79` (B-12 judge-score of `534c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T151943Z-8b79/report.yaml` |
+| `E019-20261204T152035Z-f490` (B-12 blind judge of `fd0e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152035Z-f490/report.yaml` |
+| `E019-20261204T152038Z-22e9` (B-12 judge-score of `fd0e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152038Z-22e9/report.yaml` |
+| `E019-20261204T152130Z-57f3` (B-12 blind judge of `56e9`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152130Z-57f3/report.yaml` |
+| `E019-20261204T152134Z-5639` (B-12 judge-score of `56e9`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152134Z-5639/report.yaml` |
+| `E019-20261204T152227Z-6d96` (B-12 blind judge of `2f19`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152227Z-6d96/report.yaml` |
+| `E019-20261204T152231Z-4731` (B-12 judge-score of `2f19`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152231Z-4731/report.yaml` |
+| `E019-20261204T152324Z-d132` (B-12 blind judge of `0110`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152324Z-d132/report.yaml` |
+| `E019-20261204T152327Z-4937` (B-12 judge-score of `0110`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152327Z-4937/report.yaml` |
+| `E019-20261204T152419Z-07dd` (B-12 blind judge of `2823`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152419Z-07dd/report.yaml` |
+| `E019-20261204T152423Z-8e5f` (B-12 judge-score of `2823`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152423Z-8e5f/report.yaml` |
+| `E019-20261204T152516Z-175c` (B-12 blind judge of `79c3`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152516Z-175c/report.yaml` |
+| `E019-20261204T152520Z-bec4` (B-12 judge-score of `79c3`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152520Z-bec4/report.yaml` |
+| `E019-20261204T152613Z-c10f` (B-12 blind judge of `e57f`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152613Z-c10f/report.yaml` |
+| `E019-20261204T152615Z-09a7` (B-12 judge-score of `e57f`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152615Z-09a7/report.yaml` |
+| `E019-20261204T152708Z-e006` (B-12 blind judge of `046e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152708Z-e006/report.yaml` |
+| `E019-20261204T152710Z-dd01` (B-12 judge-score of `046e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152710Z-dd01/report.yaml` |
+| `E019-20261204T152802Z-2feb` (B-12 blind judge of `245b`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152802Z-2feb/report.yaml` |
+| `E019-20261204T152804Z-043c` (B-12 judge-score of `245b`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152804Z-043c/report.yaml` |
+| `E019-20261204T152858Z-e6d8` (B-12 blind judge of `f47e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152858Z-e6d8/report.yaml` |
+| `E019-20261204T152901Z-fc79` (B-12 judge-score of `f47e`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152901Z-fc79/report.yaml` |
+| `E019-20261204T152954Z-d545` (B-12 blind judge of `1a67`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152954Z-d545/report.yaml` |
+| `E019-20261204T152957Z-717c` (B-12 judge-score of `1a67`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T152957Z-717c/report.yaml` |
+| `E019-20261204T153049Z-3601` (B-12 blind judge of `65d7`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153049Z-3601/report.yaml` |
+| `E019-20261204T153052Z-06bf` (B-12 judge-score of `65d7`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153052Z-06bf/report.yaml` |
+| `E019-20261204T153143Z-e828` (B-12 blind judge of `8cda`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153143Z-e828/report.yaml` |
+| `E019-20261204T153146Z-e6fc` (B-12 judge-score of `8cda`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153146Z-e6fc/report.yaml` |
+| `E019-20261204T153237Z-15f5` (B-12 blind judge of `af4c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153237Z-15f5/report.yaml` |
+| `E019-20261204T153239Z-1d16` (B-12 judge-score of `af4c`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153239Z-1d16/report.yaml` |
+| `E019-20261204T153331Z-7d88` (B-12 blind judge of `ebb2`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153331Z-7d88/report.yaml` |
+| `E019-20261204T153334Z-44ff` (B-12 judge-score of `ebb2`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153334Z-44ff/report.yaml` |
+| `E019-20261204T153426Z-bde9` (B-12 blind judge of `db25`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153426Z-bde9/report.yaml` |
+| `E019-20261204T153429Z-d460` (B-12 judge-score of `db25`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153429Z-d460/report.yaml` |
+| `E019-20261204T153521Z-2048` (B-12 blind judge of `9113`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153521Z-2048/report.yaml` |
+| `E019-20261204T153524Z-2444` (B-12 judge-score of `9113`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153524Z-2444/report.yaml` |
+| `E019-20261204T153616Z-2ec8` (B-12 blind judge of `d3bb`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153616Z-2ec8/report.yaml` |
+| `E019-20261204T153619Z-ff71` (B-12 judge-score of `d3bb`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153619Z-ff71/report.yaml` |
+| `E019-20261204T153710Z-5341` (B-12 blind judge of `7818`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153710Z-5341/report.yaml` |
+| `E019-20261204T153713Z-09b9` (B-12 judge-score of `7818`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153713Z-09b9/report.yaml` |
+| `E019-20261204T153805Z-5351` (B-12 blind judge of `209b`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153805Z-5351/report.yaml` |
+| `E019-20261204T153808Z-43a3` (B-12 judge-score of `209b`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153808Z-43a3/report.yaml` |
+| `E019-20261204T153901Z-d232` (B-12 blind judge of `aec0`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153901Z-d232/report.yaml` |
+| `E019-20261204T153904Z-d315` (B-12 judge-score of `aec0`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153904Z-d315/report.yaml` |
+| `E019-20261204T153957Z-04d9` (B-12 blind judge of `beed`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T153957Z-04d9/report.yaml` |
+| `E019-20261204T154001Z-b60f` (B-12 judge-score of `beed`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154001Z-b60f/report.yaml` |
+| `E019-20261204T154053Z-b9f6` (B-12 blind judge of `c5ee`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154053Z-b9f6/report.yaml` |
+| `E019-20261204T154057Z-e016` (B-12 judge-score of `c5ee`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154057Z-e016/report.yaml` |
+| `E019-20261204T154149Z-0fc2` (B-12 blind judge of `03ca`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154149Z-0fc2/report.yaml` |
+| `E019-20261204T154153Z-4079` (B-12 judge-score of `03ca`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154153Z-4079/report.yaml` |
+| `E019-20261204T154245Z-6236` (B-12 blind judge of `4870`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154245Z-6236/report.yaml` |
+| `E019-20261204T154248Z-33ea` (B-12 judge-score of `4870`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154248Z-33ea/report.yaml` |
+| `E019-20261204T154340Z-ce54` (B-12 blind judge of `d6d5`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154340Z-ce54/report.yaml` |
+| `E019-20261204T154343Z-2772` (B-12 judge-score of `d6d5`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154343Z-2772/report.yaml` |
+| `E019-20261204T154435Z-68b8` (B-12 blind judge of `fbd9`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154435Z-68b8/report.yaml` |
+| `E019-20261204T154437Z-45cc` (B-12 judge-score of `fbd9`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154437Z-45cc/report.yaml` |
+| `E019-20261204T154530Z-b0a9` (B-12 blind judge of `d9c4`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154530Z-b0a9/report.yaml` |
+| `E019-20261204T154534Z-c136` (B-12 judge-score of `d9c4`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154534Z-c136/report.yaml` |
+| `E019-20261204T154627Z-ce69` (B-12 blind judge of `8995`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154627Z-ce69/report.yaml` |
+| `E019-20261204T154630Z-110a` (B-12 judge-score of `8995`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154630Z-110a/report.yaml` |
+| `E019-20261204T154723Z-e298` (B-12 blind judge of `6cd8`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154723Z-e298/report.yaml` |
+| `E019-20261204T154726Z-7813` (B-12 judge-score of `6cd8`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154726Z-7813/report.yaml` |
+| `E019-20261204T154818Z-32f8` (B-12 blind judge of `2489`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154818Z-32f8/report.yaml` |
+| `E019-20261204T154821Z-4d3c` (B-12 judge-score of `2489`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154821Z-4d3c/report.yaml` |
+| `E019-20261204T154912Z-cfd8` (B-12 blind judge of `701f`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154912Z-cfd8/report.yaml` |
+| `E019-20261204T154915Z-3410` (B-12 judge-score of `701f`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T154915Z-3410/report.yaml` |
+| `E019-20261204T155008Z-18f0` (B-12 blind judge of `8cdd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155008Z-18f0/report.yaml` |
+| `E019-20261204T155011Z-6345` (B-12 judge-score of `8cdd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155011Z-6345/report.yaml` |
+| `E019-20261204T155103Z-edb4` (B-12 blind judge of `eccd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155103Z-edb4/report.yaml` |
+| `E019-20261204T155106Z-dbd9` (B-12 judge-score of `eccd`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155106Z-dbd9/report.yaml` |
+| `E019-20261204T155157Z-a0f0` (B-12 blind judge of `ecad`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155157Z-a0f0/report.yaml` |
+| `E019-20261204T155201Z-b5da` (B-12 judge-score of `ecad`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155201Z-b5da/report.yaml` |
+| `E019-20261204T155253Z-e35d` (B-12 blind judge of `1d23`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155253Z-e35d/report.yaml` |
+| `E019-20261204T155256Z-6ac7` (B-12 judge-score of `1d23`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155256Z-6ac7/report.yaml` |
+| `E019-20261204T155348Z-1f33` (B-12 blind judge of `cc97`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155348Z-1f33/report.yaml` |
+| `E019-20261204T155352Z-8d5f` (B-12 judge-score of `cc97`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155352Z-8d5f/report.yaml` |
+| `E019-20261204T155443Z-3c3c` (B-12 blind judge of `d656`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155443Z-3c3c/report.yaml` |
+| `E019-20261204T155447Z-d9bb` (B-12 judge-score of `d656`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155447Z-d9bb/report.yaml` |
+| `E019-20261204T155540Z-c8b5` (B-12 blind judge of `2051`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155540Z-c8b5/report.yaml` |
+| `E019-20261204T155543Z-d715` (B-12 judge-score of `2051`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155543Z-d715/report.yaml` |
+| `E019-20261204T155635Z-4288` (B-12 blind judge of `efb0`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155635Z-4288/report.yaml` |
+| `E019-20261204T155639Z-f709` (B-12 judge-score of `efb0`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155639Z-f709/report.yaml` |
+| `E019-20261204T155730Z-80f3` (B-12 blind judge of `27fb`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155730Z-80f3/report.yaml` |
+| `E019-20261204T155734Z-8970` (B-12 judge-score of `27fb`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155734Z-8970/report.yaml` |
+| `E019-20261204T155826Z-bba1` (B-12 blind judge of `7cc2`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155826Z-bba1/report.yaml` |
+| `E019-20261204T155830Z-9eec` (B-12 judge-score of `7cc2`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155830Z-9eec/report.yaml` |
+| `E019-20261204T155922Z-2341` (B-12 blind judge of `8ec6`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155922Z-2341/report.yaml` |
+| `E019-20261204T155926Z-0e66` (B-12 judge-score of `8ec6`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T155926Z-0e66/report.yaml` |
+| `E019-20261204T160018Z-13ab` (B-12 blind judge of `8030`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160018Z-13ab/report.yaml` |
+| `E019-20261204T160022Z-7d66` (B-12 judge-score of `8030`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160022Z-7d66/report.yaml` |
+| `E019-20261204T160115Z-d177` (B-12 blind judge of `e288`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160115Z-d177/report.yaml` |
+| `E019-20261204T160119Z-528c` (B-12 judge-score of `e288`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160119Z-528c/report.yaml` |
+| `E019-20261204T160211Z-55e9` (B-12 blind judge of `01be`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160211Z-55e9/report.yaml` |
+| `E019-20261204T160215Z-deef` (B-12 judge-score of `01be`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160215Z-deef/report.yaml` |
+| `E019-20261204T160307Z-0f16` (B-12 blind judge of `f4ab`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160307Z-0f16/report.yaml` |
+| `E019-20261204T160311Z-ccbd` (B-12 judge-score of `f4ab`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160311Z-ccbd/report.yaml` |
+| `E019-20261204T160405Z-653e` (B-12 blind judge of `37cc`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160405Z-653e/report.yaml` |
+| `E019-20261204T160409Z-79bc` (B-12 judge-score of `37cc`) | 2026-12-04 | completed | `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` | `runs/E019/artifacts/m02-E019/E019/E019-20261204T160409Z-79bc/report.yaml` |
 
 ### Attempts
 
@@ -220,6 +550,341 @@ Every attempt of every formal run is listed here, completed or failed. A cell is
 | --- | --- | --- | --- | --- |
 | `E019-20261202T012058Z-66b4` | A-1 (ingest, shard 1/1) | 2026-12-02 01:20:58 | completed, registered | first attempt |
 | `E019-20261202T043836Z-9163` | A-2 (probe) | 2026-12-02 04:38:36 | completed | first attempt |
+
+Part B (formal root `runs/E019/artifacts/m02-E019/E019/`; all 330 run directories, final state 2026-12-04, generated from `run.json`, `formal-run.json` and `formal-postrun.json` of each run). Code: `f8f7255e3421a078501bf090a1cad53884c60b47` for every run up to the B-9 write sides and their official judges; `06f18624ec5d073db8f3510dcfe4dd47b5d589f8` for the `mem0` reruns and their reads (D012 (34), (35)); `321c0c39c41dbc432968073a80cc60d70e3d7ba5` for B-10 and B-11; `de7b0575cdcc284b22cfb07d2d34c19f554d96d2` for the B-12 blind judge and judge-score runs and the evidence-scores of B-10 and B-11 (D012 (40)); the Runs table gives the SHA of each run. "Post-run" is the verdict of `formal-postrun.json` (D012 Log readings 26 and 32). Short IDs (the last four characters) name runs of this root.
+
+| Run ID | Cell | Started (UTC) | Status | Reason, if not the first attempt |
+| --- | --- | --- | --- | --- |
+| `E019-20261202T192101Z-3563` | B-1 R `grace` setting (a), budget 256 | 2026-12-02 19:21:01 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192101Z-ca99` | B-1 R `grace` setting (b), budget 256 | 2026-12-02 19:21:01 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192156Z-a87f` | B-3 W `grace-append-only` (shared) | 2026-12-02 19:21:56 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192156Z-d10f` | B-2 W `grace-slots` (shared) | 2026-12-02 19:21:56 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192330Z-d947` | B-6 W `slot-table` setting (b) | 2026-12-02 19:23:30 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192331Z-8e0b` | B-7 W `summary-rewrite` setting (b) | 2026-12-02 19:23:31 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T192930Z-27cd` | B-1 R `grace` setting (a), budget 512 | 2026-12-02 19:29:30 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T193221Z-7daf` | B-13 official judge of `3563` (USD 0.0131) | 2026-12-02 19:32:22 | completed | first attempt |
+| `E019-20261202T193234Z-3e03` | B-13 judge-score of `3563` | 2026-12-02 19:32:34 | completed | first attempt |
+| `E019-20261202T193300Z-12b9` | B-14 evidence-score of `3563` | 2026-12-02 19:33:00 | completed | first attempt |
+| `E019-20261202T193833Z-286c` | B-1 R `grace` setting (a), budget 1024 | 2026-12-02 19:38:33 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T193842Z-5811` | B-13 official judge of `27cd` (USD 0.0158) | 2026-12-02 19:38:42 | completed | first attempt |
+| `E019-20261202T193854Z-4979` | B-13 judge-score of `27cd` | 2026-12-02 19:38:54 | completed | first attempt |
+| `E019-20261202T193920Z-c21c` | B-14 evidence-score of `27cd` | 2026-12-02 19:39:20 | completed | first attempt |
+| `E019-20261202T194153Z-534c` | B-5 S `rrf` setting (b), budget 256 | 2026-12-02 19:41:53 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T194153Z-fd0e` | B-5 S `rrf` setting (a), budget 256 | 2026-12-02 19:41:53 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T194841Z-56e9` | B-4 R `grace-template` setting (a), budget 256 | 2026-12-02 19:48:41 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T195013Z-ad89` | B-13 official judge of `286c` (USD 0.0151) | 2026-12-02 19:50:13 | completed | first attempt |
+| `E019-20261202T195026Z-f468` | B-13 judge-score of `286c` | 2026-12-02 19:50:26 | completed | first attempt |
+| `E019-20261202T195052Z-4644` | B-14 evidence-score of `286c` | 2026-12-02 19:50:52 | completed | first attempt |
+| `E019-20261202T195715Z-2f19` | B-4 R `grace-template` setting (a), budget 512 | 2026-12-02 19:57:15 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T195746Z-6409` | B-13 official judge of `56e9` (USD 0.0132) | 2026-12-02 19:57:46 | completed | first attempt |
+| `E019-20261202T195757Z-9b74` | B-13 judge-score of `56e9` | 2026-12-02 19:57:57 | completed | first attempt |
+| `E019-20261202T195823Z-912e` | B-14 evidence-score of `56e9` | 2026-12-02 19:58:23 | completed | first attempt |
+| `E019-20261202T200624Z-0110` | B-4 R `grace-template` setting (a), budget 1024 | 2026-12-02 20:06:25 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T200716Z-4f28` | B-13 official judge of `2f19` (USD 0.0159) | 2026-12-02 20:07:16 | completed | first attempt |
+| `E019-20261202T200728Z-b6c2` | B-13 judge-score of `2f19` | 2026-12-02 20:07:28 | completed | first attempt |
+| `E019-20261202T200755Z-41b4` | B-14 evidence-score of `2f19` | 2026-12-02 20:07:55 | completed | first attempt |
+| `E019-20261202T200801Z-2823` | B-5 S `rrf` setting (b), budget 512 | 2026-12-02 20:08:01 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201049Z-409e` | B-13 official judge of `534c` (USD 0.0160) | 2026-12-02 20:10:49 | completed | first attempt |
+| `E019-20261202T201102Z-5c42` | B-13 judge-score of `534c` | 2026-12-02 20:11:03 | completed | first attempt |
+| `E019-20261202T201129Z-afe8` | B-14 evidence-score of `534c` | 2026-12-02 20:11:29 | completed | first attempt |
+| `E019-20261202T201131Z-79c3` | B-5 S `rrf` setting (a), budget 512 | 2026-12-02 20:11:31 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201339Z-3e3b` | B-8 W `summary-reuse` setting (b) | 2026-12-02 20:13:39 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201354Z-e57f` | B-6 R `slot-table` setting (b), budget 256 | 2026-12-02 20:13:54 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201424Z-85d4` | B-13 official judge of `fd0e` (USD 0.0141) | 2026-12-02 20:14:24 | completed | first attempt |
+| `E019-20261202T201436Z-163a` | B-13 judge-score of `fd0e` | 2026-12-02 20:14:36 | completed | first attempt |
+| `E019-20261202T201501Z-046e` | B-6 R `slot-table` setting (b), budget 512 | 2026-12-02 20:15:01 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201502Z-88d9` | B-14 evidence-score of `fd0e` | 2026-12-02 20:15:02 | completed | first attempt |
+| `E019-20261202T201610Z-245b` | B-6 R `slot-table` setting (b), budget 1024 | 2026-12-02 20:16:10 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T201756Z-42e8` | B-13 official judge of `0110` (USD 0.0150) | 2026-12-02 20:17:56 | completed | first attempt |
+| `E019-20261202T201808Z-4136` | B-13 judge-score of `0110` | 2026-12-02 20:18:08 | completed | first attempt |
+| `E019-20261202T201834Z-6001` | B-14 evidence-score of `0110` | 2026-12-02 20:18:34 | completed | first attempt |
+| `E019-20261202T201927Z-1475` | B-13 official judge of `e57f` (USD 0.0004) | 2026-12-02 20:19:27 | completed | first attempt |
+| `E019-20261202T201929Z-a659` | B-13 judge-score of `e57f` | 2026-12-02 20:19:29 | completed | first attempt |
+| `E019-20261202T201955Z-b884` | B-14 evidence-score of `e57f` | 2026-12-02 20:19:55 | completed | first attempt |
+| `E019-20261202T202047Z-b66b` | B-13 official judge of `046e` (USD 0.0005) | 2026-12-02 20:20:47 | completed | first attempt |
+| `E019-20261202T202049Z-b597` | B-13 judge-score of `046e` | 2026-12-02 20:20:49 | completed | first attempt |
+| `E019-20261202T202115Z-2955` | B-14 evidence-score of `046e` | 2026-12-02 20:21:15 | completed | first attempt |
+| `E019-20261202T202209Z-1679` | B-13 official judge of `245b` (USD 0.0010) | 2026-12-02 20:22:09 | completed | first attempt |
+| `E019-20261202T202211Z-3e19` | B-13 judge-score of `245b` | 2026-12-02 20:22:11 | completed | first attempt |
+| `E019-20261202T202237Z-5c2b` | B-14 evidence-score of `245b` | 2026-12-02 20:22:37 | completed | first attempt |
+| `E019-20261202T203333Z-f47e` | B-5 S `rrf` setting (b), budget 1024 | 2026-12-02 20:33:33 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T203530Z-2d78` | B-13 official judge of `2823` (USD 0.0173) | 2026-12-02 20:35:30 | completed | first attempt |
+| `E019-20261202T203544Z-1bae` | B-13 judge-score of `2823` | 2026-12-02 20:35:44 | completed | first attempt |
+| `E019-20261202T203610Z-febb` | B-14 evidence-score of `2823` | 2026-12-02 20:36:10 | completed | first attempt |
+| `E019-20261202T204124Z-1a67` | B-5 S `rrf` setting (a), budget 1024 | 2026-12-02 20:41:24 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T204304Z-6e7e` | B-13 official judge of `79c3` (USD 0.0161) | 2026-12-02 20:43:04 | completed | first attempt |
+| `E019-20261202T204317Z-cb3a` | B-13 judge-score of `79c3` | 2026-12-02 20:43:17 | completed | first attempt |
+| `E019-20261202T204343Z-4281` | B-14 evidence-score of `79c3` | 2026-12-02 20:43:43 | completed | first attempt |
+| `E019-20261202T205837Z-699a` | B-13 official judge of `f47e` (USD 0.0173) | 2026-12-02 20:58:37 | completed | first attempt |
+| `E019-20261202T205935Z-86ed` | B-13 judge-score of `f47e` | 2026-12-02 20:59:35 | completed | first attempt |
+| `E019-20261202T210001Z-e480` | B-14 evidence-score of `f47e` | 2026-12-02 21:00:02 | completed | first attempt |
+| `E019-20261202T210434Z-6a99` | B-9 W `mem0` setting (b) | 2026-12-02 21:04:34 | failed: AttributeError: 'str' object has no attribute 'get' | first attempt |
+| `E019-20261202T210454Z-65d7` | B-8 R `summary-reuse` setting (b), budget 256 | 2026-12-02 21:04:54 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T210558Z-8cda` | B-8 R `summary-reuse` setting (b), budget 512 | 2026-12-02 21:05:58 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T210656Z-b5ab` | B-13 official judge of `65d7` (USD 0.0004) | 2026-12-02 21:06:56 | completed | first attempt |
+| `E019-20261202T210658Z-bd75` | B-13 judge-score of `65d7` | 2026-12-02 21:06:58 | completed | first attempt |
+| `E019-20261202T210704Z-af4c` | B-8 R `summary-reuse` setting (b), budget 1024 | 2026-12-02 21:07:04 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T210724Z-2081` | B-14 evidence-score of `65d7` | 2026-12-02 21:07:24 | completed | first attempt |
+| `E019-20261202T211018Z-4e52` | B-13 official judge of `8cda` (USD 0.0010) | 2026-12-02 21:10:18 | completed | first attempt |
+| `E019-20261202T211020Z-3cfb` | B-13 judge-score of `8cda` | 2026-12-02 21:10:20 | completed | first attempt |
+| `E019-20261202T211047Z-2f30` | B-14 evidence-score of `8cda` | 2026-12-02 21:10:47 | completed | first attempt |
+| `E019-20261202T211144Z-afa7` | B-13 official judge of `af4c` (USD 0.0007) | 2026-12-02 21:11:44 | completed | first attempt |
+| `E019-20261202T211147Z-c52b` | B-13 judge-score of `af4c` | 2026-12-02 21:11:47 | completed | first attempt |
+| `E019-20261202T211214Z-9d77` | B-14 evidence-score of `af4c` | 2026-12-02 21:12:14 | completed | first attempt |
+| `E019-20261202T211506Z-9d04` | B-13 official judge of `1a67` (USD 0.0157) | 2026-12-02 21:15:06 | completed | first attempt |
+| `E019-20261202T211521Z-ae65` | B-13 judge-score of `1a67` | 2026-12-02 21:15:21 | completed | first attempt |
+| `E019-20261202T211547Z-1b6c` | B-14 evidence-score of `1a67` | 2026-12-02 21:15:47 | completed | first attempt |
+| `E019-20261202T214654Z-ebb2` | B-2 R `grace-slots` setting (b), budget 256 | 2026-12-02 21:46:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T214655Z-db25` | B-2 R `grace-slots` setting (a), budget 256 | 2026-12-02 21:46:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T214942Z-9113` | B-2 R `grace-slots` setting (b), budget 512 | 2026-12-02 21:49:42 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T215044Z-a5f8` | B-13 official judge of `ebb2` (USD 0.0084) | 2026-12-02 21:50:44 | completed | first attempt |
+| `E019-20261202T215052Z-f034` | B-13 judge-score of `ebb2` | 2026-12-02 21:50:52 | completed | first attempt |
+| `E019-20261202T215120Z-3aab` | B-14 evidence-score of `ebb2` | 2026-12-02 21:51:20 | completed | first attempt |
+| `E019-20261202T215125Z-d3bb` | B-2 R `grace-slots` setting (a), budget 512 | 2026-12-02 21:51:25 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T215232Z-7818` | B-2 R `grace-slots` setting (b), budget 1024 | 2026-12-02 21:52:32 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T215418Z-f3f7` | B-13 official judge of `db25` (USD 0.0076) | 2026-12-02 21:54:18 | completed | first attempt |
+| `E019-20261202T215426Z-a8a2` | B-13 judge-score of `db25` | 2026-12-02 21:54:26 | completed | first attempt |
+| `E019-20261202T215455Z-b3a6` | B-14 evidence-score of `db25` | 2026-12-02 21:54:55 | completed | first attempt |
+| `E019-20261202T215550Z-f86c` | B-13 official judge of `9113` (USD 0.0095) | 2026-12-02 21:55:50 | completed | first attempt |
+| `E019-20261202T215600Z-fa3f` | B-13 judge-score of `9113` | 2026-12-02 21:56:00 | completed | first attempt |
+| `E019-20261202T215605Z-209b` | B-2 R `grace-slots` setting (a), budget 1024 | 2026-12-02 21:56:05 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T215626Z-4c8b` | B-14 evidence-score of `9113` | 2026-12-02 21:56:26 | completed | first attempt |
+| `E019-20261202T215920Z-f734` | B-13 official judge of `d3bb` (USD 0.0088) | 2026-12-02 21:59:20 | completed | first attempt |
+| `E019-20261202T220026Z-f588` | B-13 judge-score of `d3bb` | 2026-12-02 22:00:26 | completed | first attempt |
+| `E019-20261202T220053Z-52a7` | B-14 evidence-score of `d3bb` | 2026-12-02 22:00:53 | completed | first attempt |
+| `E019-20261202T220058Z-cdb5` | B-6 W `slot-table` setting (a) | 2026-12-02 22:00:58 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T220146Z-3910` | B-13 official judge of `7818` (USD 0.0100) | 2026-12-02 22:01:46 | completed | first attempt |
+| `E019-20261202T220156Z-e090` | B-13 judge-score of `7818` | 2026-12-02 22:01:56 | completed | first attempt |
+| `E019-20261202T220223Z-c2d7` | B-14 evidence-score of `7818` | 2026-12-02 22:02:23 | completed | first attempt |
+| `E019-20261202T220517Z-df01` | B-13 official judge of `209b` (USD 0.0089) | 2026-12-02 22:05:17 | completed | first attempt |
+| `E019-20261202T220526Z-d6c1` | B-13 judge-score of `209b` | 2026-12-02 22:05:26 | completed | first attempt |
+| `E019-20261202T220552Z-2fc4` | B-14 evidence-score of `209b` | 2026-12-02 22:05:52 | completed | first attempt |
+| `E019-20261202T225554Z-878e` | B-9 W `mem0` setting (a) | 2026-12-02 22:55:54 | failed: AttributeError: 'str' object has no attribute 'get' | first attempt |
+| `E019-20261202T225555Z-aec0` | B-3 R `grace-append-only` setting (a), budget 256 | 2026-12-02 22:55:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T225555Z-beed` | B-3 R `grace-append-only` setting (b), budget 256 | 2026-12-02 22:55:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T230434Z-c5ee` | B-3 R `grace-append-only` setting (a), budget 512 | 2026-12-02 23:04:34 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T230446Z-d93f` | B-13 official judge of `aec0` (USD 0.0125) | 2026-12-02 23:04:46 | completed | first attempt |
+| `E019-20261202T230457Z-b0eb` | B-13 judge-score of `aec0` | 2026-12-02 23:04:57 | completed | first attempt |
+| `E019-20261202T230524Z-d6c8` | B-14 evidence-score of `aec0` | 2026-12-02 23:05:24 | completed | first attempt |
+| `E019-20261202T231358Z-03ca` | B-3 R `grace-append-only` setting (a), budget 1024 | 2026-12-02 23:13:59 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T231419Z-f642` | B-13 official judge of `c5ee` (USD 0.0159) | 2026-12-02 23:14:19 | completed | first attempt |
+| `E019-20261202T231433Z-e3a0` | B-13 judge-score of `c5ee` | 2026-12-02 23:14:33 | completed | first attempt |
+| `E019-20261202T231500Z-ac9c` | B-14 evidence-score of `c5ee` | 2026-12-02 23:15:00 | completed | first attempt |
+| `E019-20261202T232358Z-e575` | B-8 W `summary-reuse` setting (a) | 2026-12-02 23:23:58 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261202T232555Z-a05b` | B-13 official judge of `03ca` (USD 0.0152) | 2026-12-02 23:25:55 | completed | first attempt |
+| `E019-20261202T232608Z-6baa` | B-13 judge-score of `03ca` | 2026-12-02 23:26:08 | completed | first attempt |
+| `E019-20261202T232635Z-d34c` | B-14 evidence-score of `03ca` | 2026-12-02 23:26:35 | completed | first attempt |
+| `E019-20261203T001856Z-4870` | B-6 R `slot-table` setting (a), budget 256 | 2026-12-03 00:18:56 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T002016Z-d6d5` | B-6 R `slot-table` setting (a), budget 512 | 2026-12-03 00:20:16 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T002130Z-84a0` | B-13 official judge of `4870` (USD 0.0005) | 2026-12-03 00:21:30 | completed | first attempt |
+| `E019-20261203T002132Z-fa7d` | B-13 judge-score of `4870` | 2026-12-03 00:21:32 | completed | first attempt |
+| `E019-20261203T002142Z-fbd9` | B-6 R `slot-table` setting (a), budget 1024 | 2026-12-03 00:21:42 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T002200Z-e54a` | B-14 evidence-score of `4870` | 2026-12-03 00:22:00 | completed | first attempt |
+| `E019-20261203T002455Z-2a54` | B-13 official judge of `d6d5` (USD 0.0007) | 2026-12-03 00:24:55 | completed | first attempt |
+| `E019-20261203T002457Z-f5b8` | B-13 judge-score of `d6d5` | 2026-12-03 00:24:57 | completed | first attempt |
+| `E019-20261203T002524Z-cc83` | B-14 evidence-score of `d6d5` | 2026-12-03 00:25:24 | completed | first attempt |
+| `E019-20261203T002619Z-8fe5` | B-13 official judge of `fbd9` (USD 0.0012) | 2026-12-03 00:26:19 | completed | first attempt |
+| `E019-20261203T002622Z-a095` | B-13 judge-score of `fbd9` | 2026-12-03 00:26:22 | completed | first attempt |
+| `E019-20261203T002650Z-a2fc` | B-14 evidence-score of `fbd9` | 2026-12-03 00:26:50 | completed | first attempt |
+| `E019-20261203T021623Z-d9c4` | B-1 R `grace` setting (b), budget 512 | 2026-12-03 02:16:24 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T021744Z-6b65` | B-13 official judge of `ca99` (USD 0.0147) | 2026-12-03 02:17:44 | completed | first attempt |
+| `E019-20261203T021758Z-0c30` | B-13 judge-score of `ca99` | 2026-12-03 02:17:58 | completed | first attempt |
+| `E019-20261203T021824Z-ddc7` | B-14 evidence-score of `ca99` | 2026-12-03 02:18:24 | completed | first attempt |
+| `E019-20261203T022055Z-8995` | B-8 R `summary-reuse` setting (a), budget 256 | 2026-12-03 02:20:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T022212Z-6cd8` | B-8 R `summary-reuse` setting (a), budget 512 | 2026-12-03 02:22:12 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T022318Z-60d3` | B-13 official judge of `8995` (USD 0.0005) | 2026-12-03 02:23:18 | completed | first attempt |
+| `E019-20261203T022320Z-d6ff` | B-13 judge-score of `8995` | 2026-12-03 02:23:20 | completed | first attempt |
+| `E019-20261203T022331Z-2489` | B-8 R `summary-reuse` setting (a), budget 1024 | 2026-12-03 02:23:31 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T022347Z-7a6a` | B-14 evidence-score of `8995` | 2026-12-03 02:23:47 | completed | first attempt |
+| `E019-20261203T022639Z-c60a` | B-13 official judge of `6cd8` (USD 0.0007) | 2026-12-03 02:26:39 | completed | first attempt |
+| `E019-20261203T022642Z-df05` | B-13 judge-score of `6cd8` | 2026-12-03 02:26:42 | completed | first attempt |
+| `E019-20261203T022708Z-7bcb` | B-14 evidence-score of `6cd8` | 2026-12-03 02:27:08 | completed | first attempt |
+| `E019-20261203T022801Z-cdc8` | B-13 official judge of `2489` (USD 0.0012) | 2026-12-03 02:28:01 | completed | first attempt |
+| `E019-20261203T022804Z-613b` | B-13 judge-score of `2489` | 2026-12-03 02:28:04 | completed | first attempt |
+| `E019-20261203T022830Z-5059` | B-14 evidence-score of `2489` | 2026-12-03 02:28:30 | completed | first attempt |
+| `E019-20261203T031456Z-701f` | B-7 R `summary-rewrite` setting (b), budget 256 | 2026-12-03 03:14:56 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T031555Z-8cdd` | B-7 R `summary-rewrite` setting (b), budget 512 | 2026-12-03 03:15:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T031655Z-eccd` | B-7 R `summary-rewrite` setting (b), budget 1024 | 2026-12-03 03:16:55 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T031724Z-7910` | B-13 official judge of `701f` (USD 0.0003) | 2026-12-03 03:17:24 | completed | first attempt |
+| `E019-20261203T031726Z-fb68` | B-13 judge-score of `701f` | 2026-12-03 03:17:26 | completed | first attempt |
+| `E019-20261203T031752Z-ee3b` | B-14 evidence-score of `701f` | 2026-12-03 03:17:52 | completed | first attempt |
+| `E019-20261203T031846Z-4a97` | B-13 official judge of `8cdd` (USD 0.0004) | 2026-12-03 03:18:46 | completed | first attempt |
+| `E019-20261203T031848Z-c339` | B-13 judge-score of `8cdd` | 2026-12-03 03:18:48 | completed | first attempt |
+| `E019-20261203T031914Z-85c2` | B-14 evidence-score of `8cdd` | 2026-12-03 03:19:14 | completed | first attempt |
+| `E019-20261203T032207Z-4372` | B-13 official judge of `eccd` (USD 0.0004) | 2026-12-03 03:22:07 | completed | first attempt |
+| `E019-20261203T032210Z-5438` | B-13 judge-score of `eccd` | 2026-12-03 03:22:10 | completed | first attempt |
+| `E019-20261203T032236Z-e7bf` | B-14 evidence-score of `eccd` | 2026-12-03 03:22:36 | completed | first attempt |
+| `E019-20261203T081028Z-1a10` | B-9 W `mem0` setting (a) | 2026-12-03 08:10:28 | completed; post-run: no infrastructure failure | attempt 2; earlier: `878e` failed; reason: D012 Log decisions 34 and 35: rerun after code defects in E019-20261202T225554Z-878e (mem0 extraction entries that are not objects; adapter not thread-safe), corrected code |
+| `E019-20261203T081028Z-3936` | B-9 W `mem0` setting (b) | 2026-12-03 08:10:28 | completed; post-run: no infrastructure failure | attempt 2; earlier: `6a99` failed; reason: D012 Log decisions 34 and 35: rerun after code defects in E019-20261202T210434Z-6a99 (mem0 extraction entries that are not objects; adapter not thread-safe), corrected code |
+| `E019-20261203T091517Z-ecad` | B-1 R `grace` setting (b), budget 1024 | 2026-12-03 09:15:17 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T091534Z-c54a` | B-13 official judge of `d9c4` (USD 0.0164) | 2026-12-03 09:15:34 | completed | first attempt |
+| `E019-20261203T091550Z-705e` | B-13 judge-score of `d9c4` | 2026-12-03 09:15:50 | completed | first attempt |
+| `E019-20261203T091617Z-44a9` | B-14 evidence-score of `d9c4` | 2026-12-03 09:16:17 | completed | first attempt |
+| `E019-20261203T112708Z-1d23` | B-3 R `grace-append-only` setting (b), budget 512 | 2026-12-03 11:27:08 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T112714Z-3f06` | B-13 official judge of `beed` (USD 0.0148) | 2026-12-03 11:27:14 | completed | first attempt |
+| `E019-20261203T112734Z-e298` | B-13 judge-score of `beed` | 2026-12-03 11:27:34 | completed | first attempt |
+| `E019-20261203T112803Z-23b2` | B-14 evidence-score of `beed` | 2026-12-03 11:28:03 | completed | first attempt |
+| `E019-20261203T164438Z-cc97` | B-9 R `mem0` setting (b), budget 256 | 2026-12-03 16:44:38 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T164808Z-d656` | B-9 R `mem0` setting (b), budget 512 | 2026-12-03 16:48:08 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T164901Z-1ff7` | B-13 official judge of `cc97` (USD 0.0157) | 2026-12-03 16:49:01 | completed | first attempt |
+| `E019-20261203T164916Z-50d0` | B-13 judge-score of `cc97` | 2026-12-03 16:49:16 | completed | first attempt |
+| `E019-20261203T164944Z-f698` | B-14 evidence-score of `cc97` | 2026-12-03 16:49:44 | completed | first attempt |
+| `E019-20261203T164946Z-2051` | B-4 R `grace-template` setting (b), budget 256 | 2026-12-03 16:49:46 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T165152Z-efb0` | B-9 R `mem0` setting (b), budget 1024 | 2026-12-03 16:51:52 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T165241Z-8bbd` | B-13 official judge of `ecad` (USD 0.0175) | 2026-12-03 16:52:41 | completed | first attempt |
+| `E019-20261203T165257Z-e704` | B-13 judge-score of `ecad` | 2026-12-03 16:52:57 | completed | first attempt |
+| `E019-20261203T165325Z-dff6` | B-14 evidence-score of `ecad` | 2026-12-03 16:53:25 | completed | first attempt |
+| `E019-20261203T165423Z-05d8` | B-13 official judge of `d656` (USD 0.0184) | 2026-12-03 16:54:23 | completed | first attempt |
+| `E019-20261203T165440Z-1627` | B-13 judge-score of `d656` | 2026-12-03 16:54:40 | completed | first attempt |
+| `E019-20261203T165508Z-7824` | B-14 evidence-score of `d656` | 2026-12-03 16:55:08 | completed | first attempt |
+| `E019-20261203T165803Z-7528` | B-13 official judge of `efb0` (USD 0.0180) | 2026-12-03 16:58:03 | completed | first attempt |
+| `E019-20261203T165820Z-9517` | B-13 judge-score of `efb0` | 2026-12-03 16:58:20 | completed | first attempt |
+| `E019-20261203T165847Z-0835` | B-14 evidence-score of `efb0` | 2026-12-03 16:58:47 | completed | first attempt |
+| `E019-20261203T230611Z-27fb` | B-3 R `grace-append-only` setting (b), budget 1024 | 2026-12-03 23:06:11 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T230744Z-8f74` | B-13 official judge of `1d23` (USD 0.0164) | 2026-12-03 23:07:45 | completed | first attempt |
+| `E019-20261203T230759Z-5cb5` | B-13 judge-score of `1d23` | 2026-12-03 23:07:59 | completed | first attempt |
+| `E019-20261203T230826Z-ca40` | B-14 evidence-score of `1d23` | 2026-12-03 23:08:26 | completed | first attempt |
+| `E019-20261203T234334Z-7cc2` | B-4 R `grace-template` setting (b), budget 512 | 2026-12-03 23:43:34 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T234521Z-a5fc` | B-13 official judge of `2051` (USD 0.0146) | 2026-12-03 23:45:21 | completed | first attempt |
+| `E019-20261203T234535Z-7ed5` | B-13 judge-score of `2051` | 2026-12-03 23:45:35 | completed | first attempt |
+| `E019-20261203T234603Z-287e` | B-14 evidence-score of `2051` | 2026-12-03 23:46:03 | completed | first attempt |
+| `E019-20261203T235025Z-8ec6` | B-9 R `mem0` setting (a), budget 256 | 2026-12-03 23:50:25 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T235407Z-8030` | B-9 R `mem0` setting (a), budget 512 | 2026-12-03 23:54:07 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T235458Z-889c` | B-13 official judge of `8ec6` (USD 0.0147) | 2026-12-03 23:54:58 | completed | first attempt |
+| `E019-20261203T235511Z-1a95` | B-13 judge-score of `8ec6` | 2026-12-03 23:55:11 | completed | first attempt |
+| `E019-20261203T235539Z-9b9c` | B-14 evidence-score of `8ec6` | 2026-12-03 23:55:39 | completed | first attempt |
+| `E019-20261203T235804Z-e288` | B-9 R `mem0` setting (a), budget 1024 | 2026-12-03 23:58:04 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261203T235835Z-1c45` | B-13 official judge of `8030` (USD 0.0170) | 2026-12-03 23:58:35 | completed | first attempt |
+| `E019-20261203T235849Z-9762` | B-13 judge-score of `8030` | 2026-12-03 23:58:49 | completed | first attempt |
+| `E019-20261203T235916Z-bc66` | B-14 evidence-score of `8030` | 2026-12-03 23:59:16 | completed | first attempt |
+| `E019-20261204T000409Z-b7f5` | B-13 official judge of `e288` (USD 0.0174) | 2026-12-04 00:04:09 | completed | first attempt |
+| `E019-20261204T000424Z-d52e` | B-13 judge-score of `e288` | 2026-12-04 00:04:24 | completed | first attempt |
+| `E019-20261204T000450Z-0a62` | B-14 evidence-score of `e288` | 2026-12-04 00:04:50 | completed | first attempt |
+| `E019-20261204T002553Z-01be` | B-10 S `full-history-cached` qwen3.5-27b, budget full | 2026-12-04 00:25:53 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261204T010544Z-a1e6` | B-13 official judge of `01be` (USD 0.0105) | 2026-12-04 01:05:44 | completed | first attempt |
+| `E019-20261204T010555Z-d965` | B-13 judge-score of `01be` | 2026-12-04 01:05:55 | completed | first attempt |
+| `E019-20261204T010621Z-2ceb` | B-14 evidence-score of `01be` | 2026-12-04 01:06:21 | failed: EvaluationError: unparsable_line: 71 | first attempt |
+| `E019-20261204T063527Z-f4ab` | B-4 R `grace-template` setting (b), budget 1024 | 2026-12-04 06:35:27 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261204T063720Z-3a4f` | B-13 official judge of `7cc2` (USD 0.0167) | 2026-12-04 06:37:20 | completed | first attempt |
+| `E019-20261204T063737Z-06a0` | B-13 judge-score of `7cc2` | 2026-12-04 06:37:37 | completed | first attempt |
+| `E019-20261204T063805Z-9ec4` | B-14 evidence-score of `7cc2` | 2026-12-04 06:38:05 | completed | first attempt |
+| `E019-20261204T103701Z-1ca8` | B-13 official judge of `27fb` (USD 0.0176) | 2026-12-04 10:37:01 | completed | first attempt |
+| `E019-20261204T103719Z-6b74` | B-13 judge-score of `27fb` | 2026-12-04 10:37:19 | completed | first attempt |
+| `E019-20261204T103745Z-d528` | B-14 evidence-score of `27fb` | 2026-12-04 10:37:45 | completed | first attempt |
+| `E019-20261204T132841Z-f704` | B-13 official judge of `f4ab` (USD 0.0177) | 2026-12-04 13:28:41 | completed | first attempt |
+| `E019-20261204T132910Z-5133` | B-13 judge-score of `f4ab` | 2026-12-04 13:29:10 | completed | first attempt |
+| `E019-20261204T132937Z-8c9c` | B-14 evidence-score of `f4ab` | 2026-12-04 13:29:37 | completed | first attempt |
+| `E019-20261204T140440Z-37cc` | B-11 S `full-history-cached` gemma-4-31b-it, budget full | 2026-12-04 14:04:40 | completed; post-run: no infrastructure failure | first attempt |
+| `E019-20261204T145733Z-5d34` | B-14 evidence-score of `01be` | 2026-12-04 14:57:33 | completed | attempt 2; earlier: `2ceb` failed; reason: the earlier attempt E019-20261204T010621Z-2ceb failed on a code defect: read_jsonl split contexts.jsonl on Unicode line separators (str.splitlines); fixed by PR #289 (main de7b057), rerun as the integration owner decided, D012 Log (40) |
+| `E019-20261204T151033Z-cfef` | B-13 official judge of `37cc` (USD 0.0204) | 2026-12-04 15:10:33 | completed | first attempt |
+| `E019-20261204T151101Z-a931` | B-13 judge-score of `37cc` | 2026-12-04 15:11:01 | completed | first attempt |
+| `E019-20261204T151128Z-03ba` | B-14 evidence-score of `37cc` | 2026-12-04 15:11:28 | completed | first attempt |
+| `E019-20261204T151556Z-a3bb` | B-12 blind judge of `3563` | 2026-12-04 15:15:56 | completed | first attempt |
+| `E019-20261204T151559Z-d0d0` | B-12 judge-score of `3563` | 2026-12-04 15:15:59 | completed | first attempt |
+| `E019-20261204T151652Z-232b` | B-12 blind judge of `ca99` | 2026-12-04 15:16:52 | completed | first attempt |
+| `E019-20261204T151655Z-c9b5` | B-12 judge-score of `ca99` | 2026-12-04 15:16:55 | completed | first attempt |
+| `E019-20261204T151747Z-5256` | B-12 blind judge of `27cd` | 2026-12-04 15:17:47 | completed | first attempt |
+| `E019-20261204T151751Z-88a1` | B-12 judge-score of `27cd` | 2026-12-04 15:17:51 | completed | first attempt |
+| `E019-20261204T151843Z-3769` | B-12 blind judge of `286c` | 2026-12-04 15:18:43 | completed | first attempt |
+| `E019-20261204T151847Z-6ef1` | B-12 judge-score of `286c` | 2026-12-04 15:18:47 | completed | first attempt |
+| `E019-20261204T151939Z-fcbf` | B-12 blind judge of `534c` | 2026-12-04 15:19:39 | completed | first attempt |
+| `E019-20261204T151943Z-8b79` | B-12 judge-score of `534c` | 2026-12-04 15:19:43 | completed | first attempt |
+| `E019-20261204T152035Z-f490` | B-12 blind judge of `fd0e` | 2026-12-04 15:20:35 | completed | first attempt |
+| `E019-20261204T152038Z-22e9` | B-12 judge-score of `fd0e` | 2026-12-04 15:20:38 | completed | first attempt |
+| `E019-20261204T152130Z-57f3` | B-12 blind judge of `56e9` | 2026-12-04 15:21:30 | completed | first attempt |
+| `E019-20261204T152134Z-5639` | B-12 judge-score of `56e9` | 2026-12-04 15:21:34 | completed | first attempt |
+| `E019-20261204T152227Z-6d96` | B-12 blind judge of `2f19` | 2026-12-04 15:22:27 | completed | first attempt |
+| `E019-20261204T152231Z-4731` | B-12 judge-score of `2f19` | 2026-12-04 15:22:31 | completed | first attempt |
+| `E019-20261204T152324Z-d132` | B-12 blind judge of `0110` | 2026-12-04 15:23:24 | completed | first attempt |
+| `E019-20261204T152327Z-4937` | B-12 judge-score of `0110` | 2026-12-04 15:23:27 | completed | first attempt |
+| `E019-20261204T152419Z-07dd` | B-12 blind judge of `2823` | 2026-12-04 15:24:19 | completed | first attempt |
+| `E019-20261204T152423Z-8e5f` | B-12 judge-score of `2823` | 2026-12-04 15:24:23 | completed | first attempt |
+| `E019-20261204T152516Z-175c` | B-12 blind judge of `79c3` | 2026-12-04 15:25:16 | completed | first attempt |
+| `E019-20261204T152520Z-bec4` | B-12 judge-score of `79c3` | 2026-12-04 15:25:20 | completed | first attempt |
+| `E019-20261204T152613Z-c10f` | B-12 blind judge of `e57f` | 2026-12-04 15:26:13 | completed | first attempt |
+| `E019-20261204T152615Z-09a7` | B-12 judge-score of `e57f` | 2026-12-04 15:26:15 | completed | first attempt |
+| `E019-20261204T152708Z-e006` | B-12 blind judge of `046e` | 2026-12-04 15:27:08 | completed | first attempt |
+| `E019-20261204T152710Z-dd01` | B-12 judge-score of `046e` | 2026-12-04 15:27:10 | completed | first attempt |
+| `E019-20261204T152802Z-2feb` | B-12 blind judge of `245b` | 2026-12-04 15:28:02 | completed | first attempt |
+| `E019-20261204T152804Z-043c` | B-12 judge-score of `245b` | 2026-12-04 15:28:04 | completed | first attempt |
+| `E019-20261204T152858Z-e6d8` | B-12 blind judge of `f47e` | 2026-12-04 15:28:58 | completed | first attempt |
+| `E019-20261204T152901Z-fc79` | B-12 judge-score of `f47e` | 2026-12-04 15:29:01 | completed | first attempt |
+| `E019-20261204T152954Z-d545` | B-12 blind judge of `1a67` | 2026-12-04 15:29:54 | completed | first attempt |
+| `E019-20261204T152957Z-717c` | B-12 judge-score of `1a67` | 2026-12-04 15:29:57 | completed | first attempt |
+| `E019-20261204T153049Z-3601` | B-12 blind judge of `65d7` | 2026-12-04 15:30:49 | completed | first attempt |
+| `E019-20261204T153052Z-06bf` | B-12 judge-score of `65d7` | 2026-12-04 15:30:52 | completed | first attempt |
+| `E019-20261204T153143Z-e828` | B-12 blind judge of `8cda` | 2026-12-04 15:31:43 | completed | first attempt |
+| `E019-20261204T153146Z-e6fc` | B-12 judge-score of `8cda` | 2026-12-04 15:31:46 | completed | first attempt |
+| `E019-20261204T153237Z-15f5` | B-12 blind judge of `af4c` | 2026-12-04 15:32:37 | completed | first attempt |
+| `E019-20261204T153239Z-1d16` | B-12 judge-score of `af4c` | 2026-12-04 15:32:39 | completed | first attempt |
+| `E019-20261204T153331Z-7d88` | B-12 blind judge of `ebb2` | 2026-12-04 15:33:31 | completed | first attempt |
+| `E019-20261204T153334Z-44ff` | B-12 judge-score of `ebb2` | 2026-12-04 15:33:34 | completed | first attempt |
+| `E019-20261204T153426Z-bde9` | B-12 blind judge of `db25` | 2026-12-04 15:34:26 | completed | first attempt |
+| `E019-20261204T153429Z-d460` | B-12 judge-score of `db25` | 2026-12-04 15:34:29 | completed | first attempt |
+| `E019-20261204T153521Z-2048` | B-12 blind judge of `9113` | 2026-12-04 15:35:21 | completed | first attempt |
+| `E019-20261204T153524Z-2444` | B-12 judge-score of `9113` | 2026-12-04 15:35:24 | completed | first attempt |
+| `E019-20261204T153616Z-2ec8` | B-12 blind judge of `d3bb` | 2026-12-04 15:36:16 | completed | first attempt |
+| `E019-20261204T153619Z-ff71` | B-12 judge-score of `d3bb` | 2026-12-04 15:36:19 | completed | first attempt |
+| `E019-20261204T153710Z-5341` | B-12 blind judge of `7818` | 2026-12-04 15:37:10 | completed | first attempt |
+| `E019-20261204T153713Z-09b9` | B-12 judge-score of `7818` | 2026-12-04 15:37:13 | completed | first attempt |
+| `E019-20261204T153805Z-5351` | B-12 blind judge of `209b` | 2026-12-04 15:38:05 | completed | first attempt |
+| `E019-20261204T153808Z-43a3` | B-12 judge-score of `209b` | 2026-12-04 15:38:08 | completed | first attempt |
+| `E019-20261204T153901Z-d232` | B-12 blind judge of `aec0` | 2026-12-04 15:39:01 | completed | first attempt |
+| `E019-20261204T153904Z-d315` | B-12 judge-score of `aec0` | 2026-12-04 15:39:04 | completed | first attempt |
+| `E019-20261204T153957Z-04d9` | B-12 blind judge of `beed` | 2026-12-04 15:39:57 | completed | first attempt |
+| `E019-20261204T154001Z-b60f` | B-12 judge-score of `beed` | 2026-12-04 15:40:01 | completed | first attempt |
+| `E019-20261204T154053Z-b9f6` | B-12 blind judge of `c5ee` | 2026-12-04 15:40:53 | completed | first attempt |
+| `E019-20261204T154057Z-e016` | B-12 judge-score of `c5ee` | 2026-12-04 15:40:57 | completed | first attempt |
+| `E019-20261204T154149Z-0fc2` | B-12 blind judge of `03ca` | 2026-12-04 15:41:49 | completed | first attempt |
+| `E019-20261204T154153Z-4079` | B-12 judge-score of `03ca` | 2026-12-04 15:41:53 | completed | first attempt |
+| `E019-20261204T154245Z-6236` | B-12 blind judge of `4870` | 2026-12-04 15:42:45 | completed | first attempt |
+| `E019-20261204T154248Z-33ea` | B-12 judge-score of `4870` | 2026-12-04 15:42:48 | completed | first attempt |
+| `E019-20261204T154340Z-ce54` | B-12 blind judge of `d6d5` | 2026-12-04 15:43:40 | completed | first attempt |
+| `E019-20261204T154343Z-2772` | B-12 judge-score of `d6d5` | 2026-12-04 15:43:43 | completed | first attempt |
+| `E019-20261204T154435Z-68b8` | B-12 blind judge of `fbd9` | 2026-12-04 15:44:35 | completed | first attempt |
+| `E019-20261204T154437Z-45cc` | B-12 judge-score of `fbd9` | 2026-12-04 15:44:37 | completed | first attempt |
+| `E019-20261204T154530Z-b0a9` | B-12 blind judge of `d9c4` | 2026-12-04 15:45:30 | completed | first attempt |
+| `E019-20261204T154534Z-c136` | B-12 judge-score of `d9c4` | 2026-12-04 15:45:34 | completed | first attempt |
+| `E019-20261204T154627Z-ce69` | B-12 blind judge of `8995` | 2026-12-04 15:46:27 | completed | first attempt |
+| `E019-20261204T154630Z-110a` | B-12 judge-score of `8995` | 2026-12-04 15:46:30 | completed | first attempt |
+| `E019-20261204T154723Z-e298` | B-12 blind judge of `6cd8` | 2026-12-04 15:47:23 | completed | first attempt |
+| `E019-20261204T154726Z-7813` | B-12 judge-score of `6cd8` | 2026-12-04 15:47:26 | completed | first attempt |
+| `E019-20261204T154818Z-32f8` | B-12 blind judge of `2489` | 2026-12-04 15:48:18 | completed | first attempt |
+| `E019-20261204T154821Z-4d3c` | B-12 judge-score of `2489` | 2026-12-04 15:48:21 | completed | first attempt |
+| `E019-20261204T154912Z-cfd8` | B-12 blind judge of `701f` | 2026-12-04 15:49:12 | completed | first attempt |
+| `E019-20261204T154915Z-3410` | B-12 judge-score of `701f` | 2026-12-04 15:49:15 | completed | first attempt |
+| `E019-20261204T155008Z-18f0` | B-12 blind judge of `8cdd` | 2026-12-04 15:50:08 | completed | first attempt |
+| `E019-20261204T155011Z-6345` | B-12 judge-score of `8cdd` | 2026-12-04 15:50:11 | completed | first attempt |
+| `E019-20261204T155103Z-edb4` | B-12 blind judge of `eccd` | 2026-12-04 15:51:03 | completed | first attempt |
+| `E019-20261204T155106Z-dbd9` | B-12 judge-score of `eccd` | 2026-12-04 15:51:06 | completed | first attempt |
+| `E019-20261204T155157Z-a0f0` | B-12 blind judge of `ecad` | 2026-12-04 15:51:57 | completed | first attempt |
+| `E019-20261204T155201Z-b5da` | B-12 judge-score of `ecad` | 2026-12-04 15:52:01 | completed | first attempt |
+| `E019-20261204T155253Z-e35d` | B-12 blind judge of `1d23` | 2026-12-04 15:52:53 | completed | first attempt |
+| `E019-20261204T155256Z-6ac7` | B-12 judge-score of `1d23` | 2026-12-04 15:52:56 | completed | first attempt |
+| `E019-20261204T155348Z-1f33` | B-12 blind judge of `cc97` | 2026-12-04 15:53:48 | completed | first attempt |
+| `E019-20261204T155352Z-8d5f` | B-12 judge-score of `cc97` | 2026-12-04 15:53:52 | completed | first attempt |
+| `E019-20261204T155443Z-3c3c` | B-12 blind judge of `d656` | 2026-12-04 15:54:43 | completed | first attempt |
+| `E019-20261204T155447Z-d9bb` | B-12 judge-score of `d656` | 2026-12-04 15:54:47 | completed | first attempt |
+| `E019-20261204T155540Z-c8b5` | B-12 blind judge of `2051` | 2026-12-04 15:55:40 | completed | first attempt |
+| `E019-20261204T155543Z-d715` | B-12 judge-score of `2051` | 2026-12-04 15:55:43 | completed | first attempt |
+| `E019-20261204T155635Z-4288` | B-12 blind judge of `efb0` | 2026-12-04 15:56:35 | completed | first attempt |
+| `E019-20261204T155639Z-f709` | B-12 judge-score of `efb0` | 2026-12-04 15:56:39 | completed | first attempt |
+| `E019-20261204T155730Z-80f3` | B-12 blind judge of `27fb` | 2026-12-04 15:57:30 | completed | first attempt |
+| `E019-20261204T155734Z-8970` | B-12 judge-score of `27fb` | 2026-12-04 15:57:34 | completed | first attempt |
+| `E019-20261204T155826Z-bba1` | B-12 blind judge of `7cc2` | 2026-12-04 15:58:26 | completed | first attempt |
+| `E019-20261204T155830Z-9eec` | B-12 judge-score of `7cc2` | 2026-12-04 15:58:30 | completed | first attempt |
+| `E019-20261204T155922Z-2341` | B-12 blind judge of `8ec6` | 2026-12-04 15:59:22 | completed | first attempt |
+| `E019-20261204T155926Z-0e66` | B-12 judge-score of `8ec6` | 2026-12-04 15:59:26 | completed | first attempt |
+| `E019-20261204T160018Z-13ab` | B-12 blind judge of `8030` | 2026-12-04 16:00:18 | completed | first attempt |
+| `E019-20261204T160022Z-7d66` | B-12 judge-score of `8030` | 2026-12-04 16:00:22 | completed | first attempt |
+| `E019-20261204T160115Z-d177` | B-12 blind judge of `e288` | 2026-12-04 16:01:15 | completed | first attempt |
+| `E019-20261204T160119Z-528c` | B-12 judge-score of `e288` | 2026-12-04 16:01:19 | completed | first attempt |
+| `E019-20261204T160211Z-55e9` | B-12 blind judge of `01be` | 2026-12-04 16:02:11 | completed | first attempt |
+| `E019-20261204T160215Z-deef` | B-12 judge-score of `01be` | 2026-12-04 16:02:15 | completed | first attempt |
+| `E019-20261204T160307Z-0f16` | B-12 blind judge of `f4ab` | 2026-12-04 16:03:07 | completed | first attempt |
+| `E019-20261204T160311Z-ccbd` | B-12 judge-score of `f4ab` | 2026-12-04 16:03:11 | completed | first attempt |
+| `E019-20261204T160405Z-653e` | B-12 blind judge of `37cc` | 2026-12-04 16:04:05 | completed | first attempt |
+| `E019-20261204T160409Z-79bc` | B-12 judge-score of `37cc` | 2026-12-04 16:04:09 | completed | first attempt |
 
 ## Results
 
@@ -234,7 +899,225 @@ Part A: runs A-1 and A-2 completed. Cell A-3, the registered analysis of H2c, ra
 | LoCoMo without conv-30 (sensitivity) | 2,733 | 0.9952 [0.9917, 0.9985] | no verdict |
 | Without the count family | | LongMemEval-S 0.9941 [0.9928, 0.9953]; LoCoMo 0.9873 [0.9739, 0.9956] | no verdict |
 
-Session clusters are not available: the 277 histories form one cluster through shared sessions (D012 reading (27)), so the instance interval is labelled a lower bound of the uncertainty. 273 of the 277 held-out histories share sessions with development histories (disclosure). Part B: not run.
+Session clusters are not available: the 277 histories form one cluster through shared sessions (D012 reading (27)), so the instance interval is labelled a lower bound of the uncertainty. 273 of the 277 held-out histories share sessions with development histories (disclosure). Part B: below.
+
+
+### Part B (descriptive; no hypothesis)
+
+All 53 answer-producing runs of the scope of D012 decision (31) completed with no infrastructure failure (45 read runs, 6 `rrf` system runs, 2 full-history system runs), and each has one registered official judge, blind judge, two judge-score and one evidence-score run (Attempts). Values below are copied from the `metrics.json` of the registered score runs (and their `report.yaml`); every run read the 277 held-out histories (277 questions). An invalid output and an answer `unknown` on an answerable question count as wrong (protocol section 2); "unknown" is the number of such answers. Judges: official, Azure OpenAI `gpt-4.1-mini-2025-04-14` with the five official templates (decision 30; total spend of E019 USD 0.5712, cap USD 10); blind, DeepSeek-V4-Flash-0731 (config version 2). Evidence recall and full-evidence hit are the `evidence_recall` and `full_evidence_hit` metrics of the evidence-score run (strict; `full_evidence_lenient` and per-type values are in its `metrics.json`); their population is the 264 questions with gold evidence (13 of the 277 have none), and reads with an invalid output are excluded and counted (policy `exclude_and_report`).
+
+**Registered reporting (D012 decision (41)).** The paired differences below come from one formal run of `grace.cli.formal_longmemeval_b_report tables` at code `f25e1796af87e95721240c51b18784cd1f0f7728` (clean worktree; 318 input runs, none missing), output `runs/E019/analysis/tables-20261204T170702Z/` (`result.json` sha256 `a53bde08784145d2670b859b339ca809e97c5c8cad0d8b8c0dc08440e94b8a3e`, `table.md` sha256 `6339fb0f2b27ff4c7a81a7700e34a88b958098b30fa6702b7d09624a4d8369e2`). Its accuracy, evidence and per-type tables agree with the copied tables below. Difference = GRACE minus the other system, same reader and budget, per read (`unknown` on an answerable question and invalid outputs count as wrong); 95% interval from the registered cluster bootstrap over instances (histories), 10,000 resamples, seed 20261129; a pair is computed only on reads judged in both runs, and when a judgement was left out (judge-invalid) the blind pair is "not computed" (D012 reading (24e)): `grace-append-only@256` (Qwen3-8B), `mem0@512` and `mem0@1024` (Qwen3-8B) each have one blind judgement left out. The full-history rows have no pair: no registered GRACE run uses Qwen3.5-27B or Gemma 4 31B IT. Descriptive; no verdict.
+
+| Reader | Contrast | Official difference | 95% interval | Blind difference | 95% interval |
+| --- | --- | ---: | --- | ---: | --- |
+| qwen3-8b | grace@256 - grace-slots@256 | 0.1516 | [0.0975, 0.2058] | 0.1444 | [0.0939, 0.1949] |
+| qwen3-8b | grace@512 - grace-slots@512 | 0.1625 | [0.1083, 0.2166] | 0.1588 | [0.1083, 0.2095] |
+| qwen3-8b | grace@1024 - grace-slots@1024 | 0.1986 | [0.1408, 0.2563] | 0.1841 | [0.1300, 0.2383] |
+| qwen3-32b | grace@256 - grace-slots@256 | 0.1733 | [0.1155, 0.2310] | 0.1661 | [0.1119, 0.2202] |
+| qwen3-32b | grace@512 - grace-slots@512 | 0.2455 | [0.1877, 0.3069] | 0.2383 | [0.1805, 0.2960] |
+| qwen3-32b | grace@1024 - grace-slots@1024 | 0.1877 | [0.1264, 0.2455] | 0.1877 | [0.1300, 0.2455] |
+| qwen3-8b | grace@256 - grace-append-only@256 | -0.0108 | [-0.0433, 0.0253] | paired difference not computed |  |
+| qwen3-8b | grace@512 - grace-append-only@512 | 0.0036 | [-0.0217, 0.0289] | 0.0072 | [-0.0181, 0.0325] |
+| qwen3-8b | grace@1024 - grace-append-only@1024 | 0.0181 | [-0.0108, 0.0469] | 0.0144 | [-0.0144, 0.0433] |
+| qwen3-32b | grace@256 - grace-append-only@256 | 0.0072 | [-0.0144, 0.0289] | 0.0108 | [-0.0108, 0.0325] |
+| qwen3-32b | grace@512 - grace-append-only@512 | -0.0072 | [-0.0325, 0.0181] | -0.0036 | [-0.0325, 0.0253] |
+| qwen3-32b | grace@1024 - grace-append-only@1024 | -0.0217 | [-0.0505, 0.0036] | -0.0217 | [-0.0505, 0.0036] |
+| qwen3-8b | grace@256 - grace-template@256 | 0.0072 | [0.0000, 0.0181] | 0.0072 | [0.0000, 0.0181] |
+| qwen3-8b | grace@512 - grace-template@512 | 0.0036 | [-0.0072, 0.0181] | 0.0000 | [-0.0108, 0.0108] |
+| qwen3-8b | grace@1024 - grace-template@1024 | 0.0072 | [0.0000, 0.0181] | 0.0036 | [-0.0072, 0.0181] |
+| qwen3-32b | grace@256 - grace-template@256 | 0.0000 | [-0.0144, 0.0144] | 0.0036 | [-0.0072, 0.0181] |
+| qwen3-32b | grace@512 - grace-template@512 | 0.0036 | [0.0000, 0.0108] | 0.0000 | [0.0000, 0.0000] |
+| qwen3-32b | grace@1024 - grace-template@1024 | -0.0144 | [-0.0289, -0.0036] | -0.0108 | [-0.0253, 0.0000] |
+| qwen3-8b | grace@256 - rrf@256 | 0.0000 | [-0.0397, 0.0397] | -0.0072 | [-0.0469, 0.0289] |
+| qwen3-8b | grace@512 - rrf@512 | -0.0072 | [-0.0361, 0.0217] | -0.0144 | [-0.0433, 0.0144] |
+| qwen3-8b | grace@1024 - rrf@1024 | 0.0000 | [-0.0361, 0.0361] | -0.0036 | [-0.0397, 0.0325] |
+| qwen3-32b | grace@256 - rrf@256 | -0.0181 | [-0.0542, 0.0181] | -0.0108 | [-0.0469, 0.0253] |
+| qwen3-32b | grace@512 - rrf@512 | -0.0181 | [-0.0578, 0.0181] | -0.0108 | [-0.0505, 0.0289] |
+| qwen3-32b | grace@1024 - rrf@1024 | -0.0253 | [-0.0650, 0.0144] | -0.0181 | [-0.0578, 0.0181] |
+| qwen3-8b | grace@256 - slot-table@256 | 0.2635 | [0.2094, 0.3177] | 0.2419 | [0.1877, 0.2960] |
+| qwen3-8b | grace@512 - slot-table@512 | 0.3032 | [0.2455, 0.3610] | 0.2780 | [0.2202, 0.3357] |
+| qwen3-8b | grace@1024 - slot-table@1024 | 0.3285 | [0.2671, 0.3863] | 0.2996 | [0.2419, 0.3574] |
+| qwen3-32b | grace@256 - slot-table@256 | 0.3177 | [0.2599, 0.3755] | 0.2888 | [0.2347, 0.3430] |
+| qwen3-32b | grace@512 - slot-table@512 | 0.4152 | [0.3538, 0.4765] | 0.3899 | [0.3285, 0.4513] |
+| qwen3-32b | grace@1024 - slot-table@1024 | 0.3610 | [0.3032, 0.4188] | 0.3430 | [0.2852, 0.4007] |
+| qwen3-8b | grace@256 - summary-reuse@256 | 0.2708 | [0.2166, 0.3249] | 0.2527 | [0.1986, 0.3032] |
+| qwen3-8b | grace@512 - summary-reuse@512 | 0.3141 | [0.2563, 0.3682] | 0.2888 | [0.2347, 0.3430] |
+| qwen3-8b | grace@1024 - summary-reuse@1024 | 0.3538 | [0.2960, 0.4116] | 0.3249 | [0.2671, 0.3827] |
+| qwen3-32b | grace@256 - summary-reuse@256 | 0.3213 | [0.2635, 0.3791] | 0.2924 | [0.2383, 0.3502] |
+| qwen3-32b | grace@512 - summary-reuse@512 | 0.4260 | [0.3646, 0.4874] | 0.4007 | [0.3394, 0.4621] |
+| qwen3-32b | grace@1024 - summary-reuse@1024 | 0.3863 | [0.3249, 0.4440] | 0.3646 | [0.3069, 0.4224] |
+| qwen3-8b | grace@256 - summary-rewrite@256 | 0.2671 | [0.2130, 0.3213] | 0.2455 | [0.1949, 0.2960] |
+| qwen3-8b | grace@512 - summary-rewrite@512 | 0.3032 | [0.2455, 0.3610] | 0.2780 | [0.2238, 0.3357] |
+| qwen3-8b | grace@1024 - summary-rewrite@1024 | 0.3430 | [0.2816, 0.4007] | 0.3141 | [0.2563, 0.3718] |
+| qwen3-8b | grace@256 - mem0@256 | -0.0758 | [-0.1264, -0.0217] | -0.0686 | [-0.1191, -0.0181] |
+| qwen3-8b | grace@512 - mem0@512 | -0.0903 | [-0.1480, -0.0360] | paired difference not computed |  |
+| qwen3-8b | grace@1024 - mem0@1024 | -0.0397 | [-0.0975, 0.0181] | paired difference not computed |  |
+| qwen3-32b | grace@256 - mem0@256 | -0.0794 | [-0.1444, -0.0181] | -0.0722 | [-0.1372, -0.0108] |
+| qwen3-32b | grace@512 - mem0@512 | -0.0144 | [-0.0758, 0.0469] | -0.0072 | [-0.0686, 0.0505] |
+| qwen3-32b | grace@1024 - mem0@1024 | -0.0758 | [-0.1372, -0.0181] | -0.0542 | [-0.1155, 0.0036] |
+| qwen3.5-27b | grace@1024 - full-history-cached@full | no pair: no registered grace run with this reader | | | |
+| gemma-4-31b-it | grace@1024 - full-history-cached@full | no pair: no registered grace run with this reader | | | |
+
+**Cost (pending, D012 decision (41)).** Cumulative tokens and cost per correct answer under the frozen cost config are computed by `formal_longmemeval_b_report cost`, which is in review in a separate PR; no cost number is reported here until it has run.
+
+**Setting (a), reader Qwen3-32B.**
+
+| System | Budget | Run | Official judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Blind judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Evidence recall (scored / total; invalid outputs excluded) | Full-evidence hit | Score runs (official, blind, evidence) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grace` | 256 | `3563` | 0.4007 (277/277; 5; 119; 0) | 0.3718 (277/277; 5; 119; 0) | 0.5471 (259/264; 5) | 0.3243 | `3e03`, `d0d0`, `12b9` |
+| `grace` | 512 | `27cd` | 0.5054 (277/277; 4; 92; 0) | 0.4801 (277/277; 4; 92; 0) | 0.6968 (260/264; 4) | 0.5654 | `4979`, `88a1`, `c21c` |
+| `grace` | 1024 | `286c` | 0.4657 (277/277; 19; 85; 0) | 0.4440 (277/277; 19; 85; 0) | 0.7816 (245/264; 19) | 0.6571 | `f468`, `6ef1`, `4644` |
+| `grace-slots` | 256 | `db25` | 0.2274 (277/277; 2; 182; 0) | 0.2058 (277/277; 2; 182; 0) | 0.1649 (262/264; 2) | 0.0420 | `a8a2`, `d460`, `b3a6` |
+| `grace-slots` | 512 | `d3bb` | 0.2599 (277/277; 7; 163; 0) | 0.2419 (277/277; 7; 163; 0) | 0.1720 (257/264; 7) | 0.0467 | `f588`, `ff71`, `52a7` |
+| `grace-slots` | 1024 | `209b` | 0.2780 (277/277; 9; 161; 0) | 0.2563 (277/277; 9; 161; 0) | 0.1864 (255/264; 9) | 0.0627 | `d6c1`, `43a3`, `2fc4` |
+| `grace-append-only` | 256 | `aec0` | 0.3935 (277/277; 4; 126; 0) | 0.3610 (277/277; 4; 126; 0) | 0.5472 (260/264; 4) | 0.3154 | `b0eb`, `d315`, `d6c8` |
+| `grace-append-only` | 512 | `c5ee` | 0.5126 (277/277; 7; 89; 0) | 0.4838 (277/277; 7; 89; 0) | 0.7045 (257/264; 7) | 0.5720 | `e3a0`, `e016`, `ac9c` |
+| `grace-append-only` | 1024 | `03ca` | 0.4874 (277/277; 14; 89; 0) | 0.4657 (277/277; 14; 89; 0) | 0.7836 (250/264; 14) | 0.6520 | `6baa`, `4079`, `d34c` |
+| `grace-template` | 256 | `56e9` | 0.4007 (277/277; 5; 117; 0) | 0.3682 (277/277; 5; 117; 0) | 0.5503 (259/264; 5) | 0.3205 | `9b74`, `5639`, `912e` |
+| `grace-template` | 512 | `2f19` | 0.5018 (277/277; 5; 90; 0) | 0.4801 (277/277; 5; 90; 0) | 0.7014 (259/264; 5) | 0.5714 | `b6c2`, `4731`, `41b4` |
+| `grace-template` | 1024 | `0110` | 0.4801 (277/277; 18; 87; 0) | 0.4549 (277/277; 18; 87; 0) | 0.7805 (246/264; 18) | 0.6545 | `4136`, `4937`, `6001` |
+| `rrf` | 256 | `fd0e` | 0.4188 (277/277; 5; 109; 0) | 0.3827 (277/277; 5; 109; 0) | 0.5662 (260/264; 4) | 0.3500 | `163a`, `22e9`, `88d9` |
+| `rrf` | 512 | `79c3` | 0.5235 (277/277; 4; 91; 0) | 0.4910 (277/277; 4; 91; 0) | 0.7211 (261/264; 3) | 0.5900 | `cb3a`, `bec4`, `4281` |
+| `rrf` | 1024 | `1a67` | 0.4910 (277/277; 11; 88; 0) | 0.4621 (277/277; 11; 88; 0) | 0.7885 (253/264; 11) | 0.6601 | `ae65`, `717c`, `1b6c` |
+| `slot-table` | 256 | `4870` | 0.0830 (277/277; 0; 271; 0) | 0.0830 (277/277; 0; 271; 0) | 0.0000 (264/264; 0) | 0.0000 | `fa7d`, `33ea`, `e54a` |
+| `slot-table` | 512 | `d6d5` | 0.0903 (277/277; 1; 267; 0) | 0.0903 (277/277; 1; 267; 0) | 0.0000 (263/264; 1) | 0.0000 | `f5b8`, `2772`, `cc83` |
+| `slot-table` | 1024 | `fbd9` | 0.1047 (277/277; 0; 262; 0) | 0.1011 (277/277; 0; 262; 0) | 0.0000 (264/264; 0) | 0.0000 | `a095`, `45cc`, `a2fc` |
+| `summary-reuse` | 256 | `8995` | 0.0794 (277/277; 0; 271; 0) | 0.0794 (277/277; 0; 271; 0) | 0.0000 (264/264; 0) | 0.0000 | `d6ff`, `110a`, `7a6a` |
+| `summary-reuse` | 512 | `6cd8` | 0.0794 (277/277; 0; 268; 0) | 0.0794 (277/277; 0; 268; 0) | 0.0000 (264/264; 0) | 0.0000 | `df05`, `7813`, `7bcb` |
+| `summary-reuse` | 1024 | `2489` | 0.0794 (277/277; 2; 260; 0) | 0.0794 (277/277; 2; 260; 0) | 0.0000 (262/264; 2) | 0.0000 | `613b`, `4d3c`, `5059` |
+| `mem0` | 256 | `8ec6` | 0.4801 (277/277; 5; 105; 0) | 0.4440 (277/277; 5; 105; 0) | 0.6227 (259/264; 5) | 0.4440 | `1a95`, `0e66`, `9b9c` |
+| `mem0` | 512 | `8030` | 0.5199 (277/277; 6; 80; 0) | 0.4874 (277/277; 6; 80; 0) | 0.7578 (258/264; 6) | 0.6047 | `9762`, `7d66`, `bc66` |
+| `mem0` | 1024 | `e288` | 0.5415 (277/277; 9; 72; 0) | 0.4982 (277/277; 9; 72; 0) | 0.8777 (255/264; 9) | 0.7686 | `d52e`, `528c`, `0a62` |
+
+**Setting (b), reader Qwen3-8B.**
+
+| System | Budget | Run | Official judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Blind judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Evidence recall (scored / total; invalid outputs excluded) | Full-evidence hit | Score runs (official, blind, evidence) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grace` | 256 | `ca99` | 0.3466 (277/277; 0; 105; 0) | 0.3249 (277/277; 0; 105; 0) | 0.5229 (264/264; 0) | 0.3295 | `0c30`, `c9b5`, `ddc7` |
+| `grace` | 512 | `d9c4` | 0.3899 (277/277; 1; 87; 0) | 0.3646 (277/277; 1; 87; 0) | 0.6776 (263/264; 1) | 0.5551 | `705e`, `c136`, `44a9` |
+| `grace` | 1024 | `ecad` | 0.4332 (277/277; 0; 76; 0) | 0.4043 (277/277; 0; 76; 0) | 0.7780 (264/264; 0) | 0.6591 | `e704`, `b5da`, `dff6` |
+| `grace-slots` | 256 | `ebb2` | 0.1949 (277/277; 0; 176; 0) | 0.1805 (277/277; 0; 176; 0) | 0.1326 (264/264; 0) | 0.0265 | `f034`, `44ff`, `3aab` |
+| `grace-slots` | 512 | `9113` | 0.2274 (277/277; 0; 164; 0) | 0.2058 (277/277; 0; 164; 0) | 0.1326 (264/264; 0) | 0.0265 | `fa3f`, `2444`, `4c8b` |
+| `grace-slots` | 1024 | `7818` | 0.2347 (277/277; 0; 158; 0) | 0.2202 (277/277; 0; 158; 0) | 0.1326 (264/264; 0) | 0.0265 | `e090`, `09b9`, `c2d7` |
+| `grace-append-only` | 256 | `beed` | 0.3574 (277/277; 0; 106; 0) | 0.3370 (276/277; 0; 106; 1) | 0.5388 (264/264; 0) | 0.3182 | `e298`, `b60f`, `23b2` |
+| `grace-append-only` | 512 | `1d23` | 0.3863 (277/277; 0; 90; 0) | 0.3574 (277/277; 0; 90; 0) | 0.6767 (264/264; 0) | 0.5492 | `5cb5`, `6ac7`, `ca40` |
+| `grace-append-only` | 1024 | `27fb` | 0.4152 (277/277; 1; 76; 0) | 0.3899 (277/277; 1; 76; 0) | 0.7896 (263/264; 1) | 0.6692 | `6b74`, `8970`, `d528` |
+| `grace-template` | 256 | `2051` | 0.3394 (277/277; 0; 107; 0) | 0.3177 (277/277; 0; 107; 0) | 0.5202 (264/264; 0) | 0.3258 | `7ed5`, `d715`, `287e` |
+| `grace-template` | 512 | `7cc2` | 0.3863 (277/277; 1; 83; 0) | 0.3646 (277/277; 1; 83; 0) | 0.6856 (263/264; 1) | 0.5665 | `06a0`, `9eec`, `9ec4` |
+| `grace-template` | 1024 | `f4ab` | 0.4260 (277/277; 0; 74; 0) | 0.4007 (277/277; 0; 74; 0) | 0.7824 (264/264; 0) | 0.6629 | `5133`, `ccbd`, `8c9c` |
+| `rrf` | 256 | `534c` | 0.3466 (277/277; 0; 94; 0) | 0.3321 (277/277; 0; 94; 0) | 0.5652 (264/264; 0) | 0.3447 | `5c42`, `8b79`, `afe8` |
+| `rrf` | 512 | `2823` | 0.3971 (277/277; 0; 81; 0) | 0.3791 (277/277; 0; 81; 0) | 0.7212 (264/264; 0) | 0.5909 | `1bae`, `8e5f`, `febb` |
+| `rrf` | 1024 | `f47e` | 0.4332 (277/277; 1; 78; 0) | 0.4079 (277/277; 1; 78; 0) | 0.7940 (263/264; 1) | 0.6730 | `86ed`, `fc79`, `e480` |
+| `slot-table` | 256 | `e57f` | 0.0830 (277/277; 0; 272; 0) | 0.0830 (277/277; 0; 272; 0) | 0.0000 (264/264; 0) | 0.0000 | `a659`, `09a7`, `b884` |
+| `slot-table` | 512 | `046e` | 0.0866 (277/277; 0; 270; 0) | 0.0866 (277/277; 0; 270; 0) | 0.0000 (264/264; 0) | 0.0000 | `b597`, `dd01`, `2955` |
+| `slot-table` | 1024 | `245b` | 0.1047 (277/277; 0; 264; 0) | 0.1047 (277/277; 0; 264; 0) | 0.0000 (264/264; 0) | 0.0000 | `3e19`, `043c`, `5c2b` |
+| `summary-rewrite` | 256 | `701f` | 0.0794 (277/277; 0; 273; 0) | 0.0794 (277/277; 0; 273; 0) | 0.0019 (264/264; 0) | 0.0000 | `fb68`, `3410`, `ee3b` |
+| `summary-rewrite` | 512 | `8cdd` | 0.0866 (277/277; 0; 271; 0) | 0.0866 (277/277; 0; 271; 0) | 0.0000 (264/264; 0) | 0.0000 | `c339`, `6345`, `85c2` |
+| `summary-rewrite` | 1024 | `eccd` | 0.0903 (277/277; 0; 271; 0) | 0.0903 (277/277; 0; 271; 0) | 0.0019 (264/264; 0) | 0.0000 | `5438`, `dbd9`, `e7bf` |
+| `summary-reuse` | 256 | `65d7` | 0.0758 (277/277; 0; 271; 0) | 0.0722 (277/277; 0; 271; 0) | 0.0000 (264/264; 0) | 0.0000 | `bd75`, `06bf`, `2081` |
+| `summary-reuse` | 512 | `8cda` | 0.0758 (277/277; 0; 265; 0) | 0.0758 (277/277; 0; 265; 0) | 0.0000 (264/264; 0) | 0.0000 | `3cfb`, `e6fc`, `2f30` |
+| `summary-reuse` | 1024 | `af4c` | 0.0794 (277/277; 0; 268; 0) | 0.0794 (277/277; 0; 268; 0) | 0.0000 (264/264; 0) | 0.0000 | `c52b`, `1d16`, `9d77` |
+| `mem0` | 256 | `cc97` | 0.4224 (277/277; 0; 96; 0) | 0.3935 (277/277; 0; 96; 0) | 0.6093 (264/264; 0) | 0.4129 | `50d0`, `8d5f`, `f698` |
+| `mem0` | 512 | `d656` | 0.4801 (277/277; 0; 70; 0) | 0.4565 (276/277; 0; 70; 1) | 0.7800 (264/264; 0) | 0.6364 | `1627`, `d9bb`, `7824` |
+| `mem0` | 1024 | `efb0` | 0.4729 (277/277; 0; 75; 0) | 0.4457 (276/277; 0; 75; 1) | 0.8814 (264/264; 0) | 0.7727 | `9517`, `f709`, `0835` |
+
+**Full history, Qwen3.5-27B (B-10).**
+
+| System | Budget | Run | Official judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Blind judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Evidence recall (scored / total; invalid outputs excluded) | Full-evidence hit | Score runs (official, blind, evidence) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `full-history-cached` | full | `01be` | 0.3971 (277/277; 0; 152; 0) | 0.3935 (277/277; 0; 152; 0) | 1.0000 (264/264; 0) | 1.0000 | `d965`, `deef`, `5d34` |
+
+**Full history, Gemma 4 31B IT (B-11).**
+
+| System | Budget | Run | Official judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Blind judge accuracy (scored / total; invalid outputs; unknown; judge-invalid) | Evidence recall (scored / total; invalid outputs excluded) | Full-evidence hit | Score runs (official, blind, evidence) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `full-history-cached` | full | `37cc` | 0.6065 (277/277; 0; 46; 0) | 0.5848 (277/277; 0; 46; 0) | 1.0000 (264/264; 0) | 1.0000 | `a931`, `79bc`, `03ba` |
+
+**Per question type** (official and blind judge accuracy; the knowledge-update stratum, 63 reads, is descriptive only).
+
+*Setting (a).*
+
+| System | Budget | Official knowledge-update (n) | Official multi-session (n) | Official temporal-reasoning (n) | Blind knowledge-update (n) | Blind multi-session (n) | Blind temporal-reasoning (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grace` | 256 | 0.6825 (63) | 0.2897 (107) | 0.3458 (107) | 0.6667 (63) | 0.2897 (107) | 0.2804 (107) |
+| `grace` | 512 | 0.7619 (63) | 0.4299 (107) | 0.4299 (107) | 0.7619 (63) | 0.4393 (107) | 0.3551 (107) |
+| `grace` | 1024 | 0.8095 (63) | 0.3551 (107) | 0.3738 (107) | 0.8095 (63) | 0.3458 (107) | 0.3271 (107) |
+| `grace-slots` | 256 | 0.4603 (63) | 0.1682 (107) | 0.1495 (107) | 0.4444 (63) | 0.1495 (107) | 0.1215 (107) |
+| `grace-slots` | 512 | 0.5079 (63) | 0.1682 (107) | 0.2056 (107) | 0.4921 (63) | 0.1682 (107) | 0.1682 (107) |
+| `grace-slots` | 1024 | 0.4921 (63) | 0.2056 (107) | 0.2243 (107) | 0.4762 (63) | 0.2056 (107) | 0.1776 (107) |
+| `grace-append-only` | 256 | 0.6508 (63) | 0.2897 (107) | 0.3458 (107) | 0.6349 (63) | 0.2897 (107) | 0.2710 (107) |
+| `grace-append-only` | 512 | 0.7460 (63) | 0.4393 (107) | 0.4486 (107) | 0.7460 (63) | 0.4393 (107) | 0.3738 (107) |
+| `grace-append-only` | 1024 | 0.8254 (63) | 0.4019 (107) | 0.3738 (107) | 0.8254 (63) | 0.4019 (107) | 0.3178 (107) |
+| `grace-template` | 256 | 0.6667 (63) | 0.2991 (107) | 0.3458 (107) | 0.6508 (63) | 0.2991 (107) | 0.2710 (107) |
+| `grace-template` | 512 | 0.7619 (63) | 0.4299 (107) | 0.4206 (107) | 0.7619 (63) | 0.4393 (107) | 0.3551 (107) |
+| `grace-template` | 1024 | 0.8095 (63) | 0.3832 (107) | 0.3832 (107) | 0.8095 (63) | 0.3738 (107) | 0.3271 (107) |
+| `rrf` | 256 | 0.6984 (63) | 0.2710 (107) | 0.4019 (107) | 0.6825 (63) | 0.2710 (107) | 0.3178 (107) |
+| `rrf` | 512 | 0.7302 (63) | 0.4673 (107) | 0.4579 (107) | 0.7302 (63) | 0.4673 (107) | 0.3738 (107) |
+| `rrf` | 1024 | 0.7937 (63) | 0.4112 (107) | 0.3925 (107) | 0.7937 (63) | 0.3925 (107) | 0.3364 (107) |
+| `slot-table` | 256 | 0.1270 (63) | 0.0935 (107) | 0.0467 (107) | 0.1270 (63) | 0.0935 (107) | 0.0467 (107) |
+| `slot-table` | 512 | 0.1429 (63) | 0.0935 (107) | 0.0561 (107) | 0.1429 (63) | 0.0935 (107) | 0.0561 (107) |
+| `slot-table` | 1024 | 0.1746 (63) | 0.1028 (107) | 0.0654 (107) | 0.1746 (63) | 0.1028 (107) | 0.0561 (107) |
+| `summary-reuse` | 256 | 0.0794 (63) | 0.1028 (107) | 0.0561 (107) | 0.0794 (63) | 0.1028 (107) | 0.0561 (107) |
+| `summary-reuse` | 512 | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) |
+| `summary-reuse` | 1024 | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) |
+| `mem0` | 256 | 0.6825 (63) | 0.3645 (107) | 0.4766 (107) | 0.6508 (63) | 0.3738 (107) | 0.3925 (107) |
+| `mem0` | 512 | 0.7143 (63) | 0.4766 (107) | 0.4486 (107) | 0.6984 (63) | 0.4766 (107) | 0.3738 (107) |
+| `mem0` | 1024 | 0.7778 (63) | 0.4953 (107) | 0.4486 (107) | 0.7302 (63) | 0.4860 (107) | 0.3738 (107) |
+
+*Setting (b).*
+
+| System | Budget | Official knowledge-update (n) | Official multi-session (n) | Official temporal-reasoning (n) | Blind knowledge-update (n) | Blind multi-session (n) | Blind temporal-reasoning (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `grace` | 256 | 0.6190 (63) | 0.2804 (107) | 0.2523 (107) | 0.6190 (63) | 0.2804 (107) | 0.1963 (107) |
+| `grace` | 512 | 0.6508 (63) | 0.3364 (107) | 0.2897 (107) | 0.6508 (63) | 0.3364 (107) | 0.2243 (107) |
+| `grace` | 1024 | 0.7778 (63) | 0.3738 (107) | 0.2897 (107) | 0.7619 (63) | 0.3738 (107) | 0.2243 (107) |
+| `grace-slots` | 256 | 0.4286 (63) | 0.1308 (107) | 0.1215 (107) | 0.4286 (63) | 0.1308 (107) | 0.0841 (107) |
+| `grace-slots` | 512 | 0.4444 (63) | 0.1589 (107) | 0.1682 (107) | 0.4444 (63) | 0.1589 (107) | 0.1121 (107) |
+| `grace-slots` | 1024 | 0.4444 (63) | 0.1682 (107) | 0.1776 (107) | 0.4444 (63) | 0.1682 (107) | 0.1402 (107) |
+| `grace-append-only` | 256 | 0.6508 (63) | 0.2710 (107) | 0.2710 (107) | 0.6508 (63) | 0.2710 (107) | 0.2170 (106) |
+| `grace-append-only` | 512 | 0.6984 (63) | 0.3178 (107) | 0.2710 (107) | 0.6984 (63) | 0.3178 (107) | 0.1963 (107) |
+| `grace-append-only` | 1024 | 0.7460 (63) | 0.3364 (107) | 0.2991 (107) | 0.7302 (63) | 0.3271 (107) | 0.2523 (107) |
+| `grace-template` | 256 | 0.6032 (63) | 0.2710 (107) | 0.2523 (107) | 0.6032 (63) | 0.2710 (107) | 0.1963 (107) |
+| `grace-template` | 512 | 0.6508 (63) | 0.3458 (107) | 0.2710 (107) | 0.6508 (63) | 0.3458 (107) | 0.2150 (107) |
+| `grace-template` | 1024 | 0.7778 (63) | 0.3645 (107) | 0.2804 (107) | 0.7619 (63) | 0.3551 (107) | 0.2336 (107) |
+| `rrf` | 256 | 0.6508 (63) | 0.2523 (107) | 0.2617 (107) | 0.6508 (63) | 0.2523 (107) | 0.2243 (107) |
+| `rrf` | 512 | 0.6825 (63) | 0.3364 (107) | 0.2897 (107) | 0.6825 (63) | 0.3364 (107) | 0.2430 (107) |
+| `rrf` | 1024 | 0.7937 (63) | 0.3645 (107) | 0.2897 (107) | 0.7778 (63) | 0.3645 (107) | 0.2336 (107) |
+| `slot-table` | 256 | 0.1270 (63) | 0.0935 (107) | 0.0467 (107) | 0.1270 (63) | 0.0935 (107) | 0.0467 (107) |
+| `slot-table` | 512 | 0.1429 (63) | 0.0935 (107) | 0.0467 (107) | 0.1429 (63) | 0.0935 (107) | 0.0467 (107) |
+| `slot-table` | 1024 | 0.2222 (63) | 0.0935 (107) | 0.0467 (107) | 0.2222 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-rewrite` | 256 | 0.1111 (63) | 0.0935 (107) | 0.0467 (107) | 0.1111 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-rewrite` | 512 | 0.1429 (63) | 0.0935 (107) | 0.0467 (107) | 0.1429 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-rewrite` | 1024 | 0.1587 (63) | 0.0935 (107) | 0.0467 (107) | 0.1587 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-reuse` | 256 | 0.0952 (63) | 0.0935 (107) | 0.0467 (107) | 0.0794 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-reuse` | 512 | 0.0952 (63) | 0.0935 (107) | 0.0467 (107) | 0.0952 (63) | 0.0935 (107) | 0.0467 (107) |
+| `summary-reuse` | 1024 | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) | 0.0794 (63) | 0.1121 (107) | 0.0467 (107) |
+| `mem0` | 256 | 0.7143 (63) | 0.3645 (107) | 0.3084 (107) | 0.6825 (63) | 0.3645 (107) | 0.2523 (107) |
+| `mem0` | 512 | 0.7937 (63) | 0.3738 (107) | 0.4019 (107) | 0.7619 (63) | 0.3832 (107) | 0.3491 (106) |
+| `mem0` | 1024 | 0.7619 (63) | 0.4019 (107) | 0.3738 (107) | 0.7302 (63) | 0.4112 (107) | 0.3113 (106) |
+
+*Full history, Qwen3.5-27B.*
+
+| System | Budget | Official knowledge-update (n) | Official multi-session (n) | Official temporal-reasoning (n) | Blind knowledge-update (n) | Blind multi-session (n) | Blind temporal-reasoning (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `full-history-cached` | full | 0.7302 (63) | 0.2804 (107) | 0.3178 (107) | 0.7302 (63) | 0.2897 (107) | 0.2991 (107) |
+
+*Full history, Gemma 4 31B IT.*
+
+| System | Budget | Official knowledge-update (n) | Official multi-session (n) | Official temporal-reasoning (n) | Blind knowledge-update (n) | Blind multi-session (n) | Blind temporal-reasoning (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `full-history-cached` | full | 0.7619 (63) | 0.5701 (107) | 0.5514 (107) | 0.7460 (63) | 0.5794 (107) | 0.4953 (107) |
+
+**Descriptive note on B-10 (not a registered analysis; Log 2026-12-04).** Qwen3.5-27B answered `unknown` on 152 of the 277 questions (Gemma 4 31B IT: 46). These are well-formed abstentions, scored as wrong on answerable questions; they are not invalid outputs and not an infrastructure failure. The integration owner's descriptive check found them concentrated in the question types that need aggregation or date arithmetic (multi-session 59/97, temporal-reasoning 62/102), not explained by context length.
+
+**Disclosures.**
+
+- D012 decision (34) and (35): both formal `mem0` ingests failed on code defects (`6a99`, `878e`; extraction entries that are not objects, and an adapter that was not thread-safe). The adapter was corrected (PR #279) and both ingests were run again as second attempts (`3936` setting (b), `1a10` setting (a), code `06f1862`); the six `mem0` reads read from them. The failed attempts stay listed.
+- D012 decision (36) (i): E019 part B ran the budgets 256, 512 and 1,024 before that decision; those runs stay registered and are reported. Budget `full` of the nine budgeted systems is not run (D012 decision 31). No registered hypothesis uses a budget other than 1,024.
+- D012 decision (40): the first evidence-score of B-10 (`2ceb`) failed on a code defect in the JSON Lines readers (`str.splitlines` broke lines at Unicode separators inside strings); every reader now splits on "\n" only (PR #289, `de7b057`). The evidence-score of B-10 was run again (`5d34`, second attempt) and that of B-11 (`03ba`) ran on the corrected code; `2ceb` stays listed. Earlier results cannot have been changed by the defect (a broken line never parses). Disclosed deviation from the tagged implementation (protocol section 11).
+- D012 decision (29): the two full-history runs use the window of the long-context model (262,144 tokens) instead of the frozen 32,768 (deviation recorded 2026-12-02).
+- Blind judge served with `--gpu-memory-utilization 0.57 --max-num-seqs 16` instead of the frozen 0.80 (user decision 2026-12-02, as T037; scheduling settings only; recorded in every judge run).
+- The knowledge-update stratum (63 reads) is descriptive only (protocol section 2).
 
 ## Conclusion
 
@@ -280,5 +1163,18 @@ Pending.
   - not exercised: the blind judge (no judge server was up) and the official judge on real calls: the Azure variables were not set in this session. The official-judge stage is covered by unit tests with a scripted transport (templates by question type, deployment as `model`, `api-key` header, usage and spend recorded, key absent from every file, spend cap stops the run). It must be dry-run on development reads before any held-out use (decision 30).
 - 2026-12-02: **user decisions** (relayed by the integration owner `s01-integration`): the official judge's spend cap for E019 is USD 10 (`--max-usd 10`; earlier project spend on the E001 comparison judge is accounted separately against D006); the blind-judge server runs with a memory fraction below the frozen 0.80, as in E018, disclosed with the results (open point 5); the setting (a) write sides of the baselines run without a separate cost measurement; the two long-context models are served on GPU 6, one after the other; the Azure credentials come from a file the user keeps outside the repository, loaded into the run's environment by the launcher and never read into a record.
 - 2026-12-02: **changes after the independent review of PR #269 at `f1b3ce0`** (driver and tests only; no run): (1) official judge model check: pre-flight call before the run directory exists, every reply checked against `gpt-4.1-mini-2025-04-14` (prefix), mismatch fails the run, `judge-score` refuses such a run; (2) spend: `--max-usd` is the E019 cap over all official judge runs of E019 (formal, scratch and development roots), every attempt logged as it happens (`judge-attempts.jsonl`) and counted, fallback to `calls.jsonl` with proxy counts for a run cut off before its log, Ctrl-C writes the records, prices and cap must be finite; (3) a formal run reads only the committed `accuracy.yaml`; (4) D012 Log reading (32): read-side transport failures make a read or system run an infrastructure failure (section "The part B driver"); (5) a new run of a cell is refused while a completed earlier attempt has no post-run counts (`postrun --run`).
+- 2026-12-02: **official judge price read again** (D012 decision 30) by `m02-E019` before any official judge call: Azure Retail Prices API (`https://prices.azure.com/api/retail/prices`, service `Foundry Models`, meters `gpt 4.1 mini` input / cached input / output, standard consumption), read 2026-12-02 19:25 UTC. The deployment type of the project's resource is not recorded (`configs/judges/blind.yaml` documents Sweden Central, standard: regional USD 0.484 / 0.121 / 1.936 per million tokens; Global 0.40 / 0.10 / 1.60). Every official judge run uses the highest standard price over all regions and deployment types, USD 0.55 / 0.138 / 2.20 per million input / cached input / output tokens (`--price 0.55,0.138,2.2`), an upper bound; the price and its source are recorded in `formal-run.json` of each judge run. Cap `--max-usd 10` over all official judge runs of E019 (user decision).
+- 2026-12-02: **development dry runs of the official judge and of the run path** (decision 30: dry-run on development reads before any held-out use), by `m02-E019` from a clean detached worktree at `f8f7255e3421a078501bf090a1cad53884c60b47` (`origin/main` after PR #269), smoke root `runs/E019/artifacts/m02-E019-dev/`, every run marked `SMOKE.txt`; no result is reported. Credentials were loaded into the launcher's shell only (never read, printed or recorded).
+  - `E019-20261202T192555Z-75d3`: `official-judge` on the smoke read `E019-20261202T181641Z-5a77` (3 development histories): completed; pre-flight and every reply reported `gpt-4.1-mini-2025-04-14`; 1 judged prediction, USD 0.0001.
+  - `official-judge` on the smoke runs `-181709Z-efce` (`rrf`) and `-182318Z-d9b6` (`slot-table`): pre-flight passed, then "nothing to judge" (no prediction to send; no run directory).
+  - `E019-20261202T192759Z-1c95`: `read --system grace --reader qwen3-8b --budget 1024` on the development ingest `E007-20261128T174321Z-ac51`, 12 development histories, Qwen3-8B 8252 and embeddings 8251: completed (21 s), 12 predictions.
+  - `E019-20261202T192914Z-e07d`: `official-judge` on `1c95`: completed; 9 judged predictions, all replies `gpt-4.1-mini-2025-04-14`, USD 0.0006 (E019 total then USD 0.0007).
+  - `E019-20261202T193010Z-c20f`: `judge-score` on `1c95` with `e07d` (metric `official-judge-accuracy`): completed.
+- 2026-12-02: **formal part B runs started** by `m02-E019` on the instruction of the integration owner `s01-integration`, from a clean detached worktree at `f8f7255e3421a078501bf090a1cad53884c60b47`; `uv run python -m grace.cli.preregistration check` clean (checked by the driver before each formal run). Launchers (outside the repository): `runs/E019/artifacts/m02-E019-launch/chain.sh` runs the driver commands of one tab-separated list one after the other, each detached (`setsid nohup`) with its log under `runs/E019/artifacts/logs/`; `auto_official.py` starts, every 120 s, `official.sh` (B-13 official judge, then its `judge-score`, then B-14 `evidence-score`) for every completed read or system run whose post-run counts show no infrastructure failure; one official judge at a time (lock). Servers (`runs/compute.yaml`): Qwen3-32B 8255 (GPU 6) and 8258 (GPU 7), embeddings 8256 (GPU 7), all `s01-integration`; Qwen3-8B 8252 and embeddings 8251 (GPU 3, `s00-super`, shared). 8253 (GPU 0) is not used. Chains started 19:20 to 19:23 UTC: B-1 and B-4 reads in setting (a) on 8255 (embeddings 8251) and in setting (b) on 8252; the writer passes B-2 (`grace-slots`, writer 8255) and B-3 (`grace-append-only`, writer 8258), embeddings 8256; the setting (b) write side B-7 (`summary-rewrite`), and B-6 (`slot-table`), then B-8 (`summary-reuse`), then B-9 (`mem0`) in setting (b), on 8252 and 8251. Runs and attempts: table "Attempts" above.
+- 2026-12-02: manager session `m03-E019` (integration owner `s01-integration`) takes over from `m02-E019`, whose session ended; its detached processes kept running and were checked alive (all chains, `auto_official.py`). Follow-on launchers, outside the repository in `runs/E019/artifacts/m03-E019-launch/` (`followon.sh` waits for a named run of a chain to end and starts the next list only if it exited 0 with no infrastructure failure by its post-run counts; otherwise it logs BLOCKED and starts nothing): B-5 `rrf` system runs (3 per setting; setting (a) on 8255 with embeddings 8256, setting (b) on 8252 with 8251), started 19:41 UTC; reads of B-2 and B-3 in setting (b) (8252, 8251) and setting (a) (B-2 on 8255, B-3 on 8258; embeddings 8256) once their write side ends; then the setting (a) write sides on Qwen3-32B with embeddings 8256: B-6 `slot-table` on 8255 after the B-2 reads; B-8 `summary-reuse` on 8258 after the B-3 reads; B-9 `mem0` on 8258 from the end of B-3; each write side's three reads once it ends. 8253 is not used without the integration owner's consent.
 - 2026-12-03: **`mem0` ingests failed on a code defect; corrected (D012 decision 34)**. Both formal ingests of `mem0` failed with `AttributeError: 'str' object has no attribute 'get'` raised inside Mem0 2.2.1 (`Memory._add_to_vector_store`), on an extraction reply whose `memory` list held plain strings instead of objects: `E019-20261202T210434Z-6a99` (setting (b), Qwen3-8B, failed after about 10 minutes, no history finished) and `E019-20261202T225554Z-878e` (setting (a), Qwen3-32B, failed after 2.75 hours, 39 of 277 histories finished (saved in its snapshot)). The call records hold no reply text, so the reply itself is not on file; the shape follows from the traceback (an entry of `memory` was a string). The user decided to treat it as a code defect (D012 Log decision 34): the adapter now rejects such a reply as invalid output (retried once; if the final reply still has that shape, Mem0 stores nothing for the message, as for an unparsable reply) and lists every affected write in the ingest snapshot (`malformed_writes` in each history's `state.json`) and as a warning in `run.log`. The failed runs stay listed. Both ingests are rerun with the corrected code, each with `--another-attempt` citing decision 34, and the six `mem0` reads (two settings, budgets 256, 512 and 1,024) and their judge runs wait for them. This is a disclosed deviation from the tagged implementation; the number of affected writes is reported with the results.
 - 2026-12-03: **`mem0` adapter not thread-safe; corrected (D012 decision 35)**. The time of the message being written, put into Mem0's extraction prompt, was kept in one module-level slot, and Mem0's provider factories were swapped without a lock while an engine built its Mem0 instance; with the 8 worker threads of the formal ingests a prompt could carry another history's date or the wall-clock date. The user approved the correction (thread-local time, lock on construction; single-threaded behaviour unchanged; PR #279). No formal `mem0` run had completed; the development `mem0` runs (T037, E014, E022; 2 workers) were exposed and are disclosed as such. Both `mem0` ingests are rerun with 8 workers on the code corrected under decisions 34 and 35, each with `--another-attempt` citing both decisions. This is a disclosed deviation from the tagged implementation.
+- 2026-12-04: manager session `m04-E019-partB` (operations; integration owner `s01-integration`), runs B-10 to B-12 of part B, user approval 2026-12-04. Servers 8255, 8258 (Qwen3-32B) and 8256 (embeddings) were stopped and their reservations removed, after checking that no running or pending run used them (all setting (a) runs complete). **B-10** `full-history-cached` on Qwen3.5-27B (revision `81a287c`, GPU 6, port 8257, default window 262,144 accepted by the driver), code `321c0c3`: `E019-20261204T002553Z-01be` completed, 277 read-side calls, 0 failed attempts, no infrastructure failure under readings (26) and (32). Official judge `E019-20261204T010544Z-a1e6`, judge-score `-010555Z-d965`. Its evidence-score `E019-20261204T010621Z-2ceb` failed with `EvaluationError: unparsable_line: 71` on a valid `contexts.jsonl` (all 277 lines parse when split on "\n"). Cause: a code defect, `read_jsonl` split on Unicode line separators (`str.splitlines`) that occur in raw history text. **Deviation, D012 (40)**: every JSON Lines reader now splits on "\n" only (PR #289, main `de7b057`). The evidence-score was rerun on `de7b057` with `--another-attempt` citing D012 (40) and PR #289: `E019-20261204T145733Z-5d34`, completed. `2ceb` stays listed as a failed attempt. The Qwen3.5-27B server then sat idle on GPU 6 from 01:04 to 14:01 UTC (about 13 h), because the session's wait loop matched its own command line (`pgrep -f`) and never returned. No run was affected. **B-11** `full-history-cached` on Gemma 4 31B IT (revision `842da37`, GPU 6, port 8257, window 262,144), code `321c0c3`: `E019-20261204T140440Z-37cc` completed, 277 read-side calls, 0 failed attempts, no infrastructure failure. The official judge auto-runner `m02-E019-launch/auto_official.py` was stopped around 14:50 UTC with its STOP file, because its `official.sh` runs evidence-score right after the judge and B-11's evidence-score had to wait for D012 (40). All other 52 answer-producing runs had been officially judged by then. B-11 was judged by a copy of `official.sh` without the evidence step (`m04-E019-partB/official-noevidence.sh`, same code `f8f7255`, price and `--max-usd 10`): official judge `E019-20261204T151033Z-cfef`, judge-score `-151101Z-a931`. Evidence-score on `de7b057`: `E019-20261204T151128Z-03ba`, completed. Official judge spend of E019 after B-11: USD 0.5712. **B-12** blind judge: DeepSeek-V4-Flash-0731 on GPUs 6,7, port 8254, frozen serve block except `--gpu-memory-utilization 0.57 --max-num-seqs 16` (user decision 2026-12-02, as T037; recorded in every judge run). `judge` then `judge-score` for the 53 answer-producing runs, code `de7b057` (results: see Results).
+- 2026-12-04: descriptive check of B-10's abstentions (integration owner, read-only, from `01be` and `37cc` predictions, call records and the LongMemEval-S question types; not a registered analysis). Qwen3.5-27B answered "unknown" on 152 of 277 questions (Gemma 4 31B IT, B-11: 46). Context length does not explain it: median input 122,864 tokens for "unknown" and 123,144 for answered questions. The position of the evidence explains little: by quartile of the earliest evidence session, 57/125, 48/83, 21/36 and 6/13 abstained. It is concentrated in question types that need aggregation or date arithmetic: multi-session 59/97 (B-11: 11/97), temporal-reasoning 62/102 (17/102), knowledge-update 11/58 (2/58); all 20 abstention questions abstained (B-11: 16/20). Where B-10 answered, its official accuracy is roughly 0.72 (B-11 roughly 0.66). Thinking was off as registered (`thinking: false`; median output 14 tokens, maximum 147). Reading: under the registered setting without thinking, Qwen3.5-27B abstains rather than compute across sessions. The raw answer text is not recorded, so this is not checked per answer. No rerun; B-10 is reported with this breakdown as a descriptive note.
+- 2026-12-04: **part B Runs, Attempts and copied results** (session `m04-E019-partB`, sole writer of `task/E019-part-b-runs` on the instruction of the integration owner `s01-integration`). `report.yaml` written (experiment-report skill) in all 330 part B run directories, filled from `run.json`, `formal-run.json`, `formal-postrun.json`, `resolved-config.yaml` and `metrics.json` only (script outside the repository, `runs/E019/artifacts/m04-E019-partB/reports.py`, adapted from the E018 one). Runs and Attempts list every part B run with its status, code SHA and attempt reason; the Results tables are copied from the registered score runs (`runs/E019/artifacts/m04-E019-partB/results_md.py`; no value computed). All 53 answer-producing runs completed with no infrastructure failure; 3 of the 330 runs failed and stay listed: the two first `mem0` ingests `6a99` and `878e` (D012 (34)) and the first evidence-score of B-10, `2ceb` (D012 (40)); each was followed by a completed second attempt. Paired differences and cost are pending reporting code (D012 (41), user decisions 2026-12-04): `grace.cli.formal_longmemeval_b_report` in a separate PR (`task/E019-report`), then run once from a clean worktree at its merge SHA.
+- 2026-12-04: **part B paired differences (D012 decision (41))** (session `m04-E019-partB`). One formal run of `grace.cli.formal_longmemeval_b_report tables` at `f25e1796af87e95721240c51b18784cd1f0f7728` (clean worktree; 318 inputs, 0 missing; 2026-12-04T17:07Z to 17:17Z, exit 0), output `runs/E019/analysis/tables-20261204T170702Z/`; the table is copied into Results, Part B. Three blind pairs are not computed (one left-out blind judgement each). Cost pending.
